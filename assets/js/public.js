@@ -37,12 +37,98 @@
   function roundNumber(label) {
     return label.normalize("NFKC").match(/^(?:おねがい(?:アイプリ)?\s*)?([1-9]\d*)\s*(?:弾|だん)$/u)?.[1];
   }
+  const fieldCodes = Object.freeze({
+    series: "s", type: "t", rarity: "r", category: "c", brand: "b",
+    character: "ch", variant: "v", songs: "m", group: "g", "primagi-verse-compat": "p",
+  });
+  const fieldsByCode = new Map(Object.entries(fieldCodes).map(([key, code]) => [code, key]));
+  const unknown = () => Error("URLの絞り込み条件を特定できませんでした。指定されたURLを確認してください。");
+  // Keep a previous label here when renaming a catalog option, within its original scope and field.
+  // Entries use [scope, field, previousLabel, currentLabel]. Keep older entries pointing to the current label.
+  const renamedChoices = [];
+
+  function readableCode(type, key, value) {
+    if (key === "rarity") {
+      const star = value.match(/^☆([１-４])$/u);
+      if (star) return "r" + star[1].normalize("NFKC");
+    }
+    if (type === "onegai") {
+      if (key === "character" && value === "フォーチュ") return "fortune";
+      if (key === "series") {
+        const bracketed = value.match(/^【(おねがいアイプリ\s*[1-9]\d*\s*(?:だん|弾))】$/u);
+        const round = roundNumber(bracketed?.[1] || value);
+        if (round && round.length <= 6) return round;
+        const gumi = value.match(/^アイプリカード♪コレクショングミ Vol\.([1-9]\d{0,5})$/u);
+        if (gumi) return "gumi" + gumi[1];
+      }
+    }
+    return "";
+  }
+
+  // The namespace and exact string are part of the format. Do not normalize or reorder them.
+  async function digest(parts) {
+    const data = new TextEncoder().encode(JSON.stringify(parts));
+    const bytes = new Uint8Array(await crypto.subtle.digest("SHA-256", data));
+    return Array.from(bytes.subarray(0, 12), byte => byte.toString(16).padStart(2, "0")).join("");
+  }
+
+  function addCode(index, code, value) {
+    if (index.has(code) && index.get(code) !== value) index.set(code, null);
+    else index.set(code, value);
+  }
+
+  const automaticCode = (type, key, value) =>
+    digest(["browse-value-1", type, key, value]).then(hash => "x" + hash);
+
+  async function choiceIndex(type, key, choices, needAutomatic) {
+    const index = new Map();
+    const entries = [...new Set(choices)].filter(value => typeof value === "string" && value)
+      .map(value => [value, value]);
+    const current = new Set(entries.map(([value]) => value));
+    for (const [scope, field, oldLabel, newLabel] of renamedChoices) {
+      if (scope === type && field === key && current.has(newLabel)) entries.push([oldLabel, newLabel]);
+    }
+    for (const [label, value] of entries) {
+      const readable = readableCode(type, key, label);
+      if (readable) addCode(index, readable, value);
+    }
+    if (needAutomatic) {
+      await Promise.all(entries.map(async ([label, value]) => {
+        addCode(index, await automaticCode(type, key, label), value);
+      }));
+    }
+    return index;
+  }
+
+  const archiveCode = key => digest(["browse-field-1", key]).then(hash => "a" + hash);
+
+  async function resolveShort(preset, allowed, choices) {
+    if (!Object.keys(preset.codes).length) return preset.filters;
+    const filters = Object.assign(Object.create(null), preset.filters);
+    const archiveFields = new Map();
+    if (Object.keys(preset.codes).some(code => code.startsWith("a"))) {
+      await Promise.all([...allowed].filter(key => key.startsWith("archive:")).map(async key => {
+        addCode(archiveFields, await archiveCode(key), key);
+      }));
+    }
+    await Promise.all(Object.entries(preset.codes).map(async ([code, tokens]) => {
+      const key = fieldsByCode.get(code) || archiveFields.get(code);
+      if (!key || !allowed.has(key) || Object.hasOwn(filters, key)) throw unknown();
+      const index = await choiceIndex(preset.type, key, choices(key), tokens.some(token => token.startsWith("x")));
+      const values = tokens.map(token => index.get(token));
+      if (values.some(value => !value)) throw unknown();
+      filters[key] = values;
+    }));
+    return cleanFilters(filters);
+  }
+
   function parseShort(hash) {
     if (hash.length > 24000) throw Error("URLが長すぎます。");
     const [type, ...segments] = (hash.slice(1) || "aikatsu").split("/");
     if (!Object.hasOwn(labels, type)) throw Error("指定されたシリーズを確認してください。");
     const params = new URLSearchParams({type});
     const filters = Object.create(null);
+    const codes = Object.create(null);
     let round;
     for (const segment of segments) {
       if (type === "onegai" && /^[1-9]\d{0,5}$/.test(segment) && !round) {
@@ -54,6 +140,10 @@
         (filters.series ||= []).push("アイプリカード♪コレクショングミ Vol." + gummy[1]);
         continue;
       }
+      if (/^r[1-4]$/.test(segment)) {
+        (codes.r ||= []).push(segment);
+        continue;
+      }
       const star = segment.match(/^rarity([1-4])$/);
       if (star) {
         (filters.rarity ||= []).push("☆" + String.fromCharCode(0xff10 + Number(star[1])));
@@ -61,7 +151,14 @@
       }
       const separator = segment.indexOf("=");
       if (separator < 1) throw Error("URLの絞り込み条件を確認してください。");
-      const key = decodeURIComponent(segment.slice(0, separator));
+      const encodedKey = segment.slice(0, separator);
+      if (fieldsByCode.has(encodedKey) || /^a[0-9a-f]{24}$/.test(encodedKey)) {
+        const token = segment.slice(separator + 1);
+        if (!/^(?:x[0-9a-f]{24}|[a-z][a-z0-9]{0,11}|[1-9][0-9]{0,5})$/.test(token)) throw unknown();
+        (codes[encodedKey] ||= []).push(token);
+        continue;
+      }
+      const key = decodeURIComponent(encodedKey);
       const value = decodeURIComponent(segment.slice(separator + 1));
       if (["q","size","cols"].includes(key)) {
         if (params.has(key)) throw Error("URLの表示設定を確認してください。");
@@ -70,33 +167,42 @@
         (filters[key] ||= []).push(value);
       }
     }
-    if (round && filters.series) throw Error("弾数の指定が重複しています。");
+    if (Object.keys(codes).length > 24 || Object.values(codes).some(tokens => tokens.length > 32)) throw unknown();
+    if (round && (filters.series || codes.s)) throw Error("弾数の指定が重複しています。");
     params.set("f", JSON.stringify(cleanFilters(filters)));
-    return {...parse(params), round};
+    return {...parse(params), round, codes};
   }
-  function build(base, state) {
+  async function build(base, state, choices = new Map()) {
     const url = new URL(base);
     if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost","127.0.0.1"].includes(url.hostname))) throw Error("一般サイトのURLを確認してください。");
     if (url.username || url.password) throw Error("一般サイトのURLを確認してください。");
     if (!Object.hasOwn(labels, state.type)) throw Error("指定されたシリーズを確認してください。");
     const filters = cleanFilters(state.filters || {});
     const segments = [state.type];
-    const round = state.type === "onegai" && filters.series?.length === 1 &&
-      roundNumber(filters.series[0]);
-    if (round && round.length <= 6) {
-      segments.push(round);
-      delete filters.series;
+    const entries = Object.entries(filters);
+    const archiveFields = new Map();
+    if (entries.some(([key]) => key.startsWith("archive:"))) {
+      await Promise.all([...choices.keys()].filter(key => key.startsWith("archive:")).map(async key => {
+        addCode(archiveFields, await archiveCode(key), key);
+      }));
     }
-    for (const [key, values] of Object.entries(filters)) {
-      for (const value of values) {
-        const star = key === "rarity" && value.match(/^☆([１-４])$/u);
-        const gummy = key === "series" && state.type === "onegai" &&
-          value.match(/^アイプリカード♪コレクショングミ Vol\.([1-9]\d*)$/u);
-        if (star) segments.push("rarity" + star[1].normalize("NFKC"));
-        else if (gummy) segments.push("gummy" + gummy[1]);
-        else segments.push(encodeURIComponent(key) + "=" + encodeURIComponent(value));
-      }
-    }
+    const encoded = await Promise.all(entries.map(async ([key, values]) => {
+      const code = fieldCodes[key] || await archiveCode(key);
+      if (key.startsWith("archive:") && archiveFields.get(code) !== key) throw unknown();
+      const available = choices.get(key) || [];
+      if (values.some(value => !available.includes(value))) throw unknown();
+      const aliases = await choiceIndex(state.type, key, available, false);
+      const readable = values.map(value => readableCode(state.type, key, value));
+      const needsAutomatic = values.some((value, i) => !readable[i] || aliases.get(readable[i]) !== value);
+      const index = needsAutomatic ? await choiceIndex(state.type, key, available, true) : aliases;
+      return Promise.all(values.map(async (value, i) => {
+        const alias = readable[i];
+        const token = alias && index.get(alias) === value ? alias : await automaticCode(state.type, key, value);
+        if (index.get(token) !== value) throw unknown();
+        return key === "rarity" && /^r[1-4]$/.test(token) ? token : code + "=" + token;
+      }));
+    }));
+    segments.push(...encoded.flat());
     if (state.q) segments.push("q=" + encodeURIComponent(state.q));
     if (state.size && String(state.size) !== "20") segments.push("size=" + encodeURIComponent(state.size));
     if (state.columns && String(state.columns) !== "3") segments.push("cols=" + encodeURIComponent(state.columns));
@@ -107,7 +213,7 @@
     if (url.href.length > 24000) throw Error("URLが長すぎます。選択項目を減らしてください。");
     return url.href;
   }
-  window.CARD_BROWSE_LINKS = Object.freeze({labels,cleanFilters,parse,parseShort,roundNumber,build});
+  window.CARD_BROWSE_LINKS = Object.freeze({labels,cleanFilters,parse,parseShort,roundNumber,resolveShort,build});
 })();
 
 /* Card Album: public.js. Original vendor notices: assets/licenses. */
@@ -956,10 +1062,18 @@
           }
           if (browseOnly && !browsePresetApplied && initialBrowsePreset) {
             const allowed = new Set(fields().map(([key]) => key));
-            if (Object.keys(initialBrowsePreset.filters).some(key => !allowed.has(key)))
+            let presetFilters = initialBrowsePreset.filters;
+            if (initialBrowsePreset.codes && Object.keys(initialBrowsePreset.codes).length) {
+              const choices = key => key === "primagi-verse-compat"
+                ? Object.values(window.CARD_PRIMAGI_VERSE_COMPAT.labels)
+                : [...new Set(items.flatMap(card => fieldValues(card, key)))];
+              presetFilters = await window.CARD_BROWSE_LINKS.resolveShort(initialBrowsePreset, allowed, choices);
+              if (g !== generation) return;
+            }
+            if (Object.keys(presetFilters).some(key => !allowed.has(key)))
               throw Error("このシリーズでは使えない絞り込み項目が指定されています。");
             if (initialBrowsePreset.explicit) {
-              filters = Object.fromEntries(Object.entries(initialBrowsePreset.filters).map(([key,values]) => [key,window.CARD_MULTI_FILTER.pack(values)]));
+              filters = Object.fromEntries(Object.entries(presetFilters).map(([key,values]) => [key,window.CARD_MULTI_FILTER.pack(values)]));
               if (initialBrowsePreset.round) {
                 const round = initialBrowsePreset.round;
                 const labels = [...new Set(items.flatMap(series))].filter(
