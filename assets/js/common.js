@@ -274,7 +274,7 @@
     (() => {
       "use strict";
       const browse =
-        new URLSearchParams(location.search).get("view") === "browse";
+        document.documentElement.dataset.cardPage === "browse";
       const nativeFetch = window.fetch.bind(window);
       let enabled = false,
         flight = null,

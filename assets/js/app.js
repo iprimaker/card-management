@@ -1,4 +1,4 @@
-window.CARD_BUILD = "v181r2";
+window.CARD_BUILD = "v181r5";
 window.CARD_LIST_QUANTITY = (n, busy) => {
   const disabled = busy ? ' disabled' : '';
   if (!n) return `<button type="button" class="ownership-button" data-list-delta="1" aria-pressed="false"${disabled}>持ってない ＋</button>`;
@@ -15,15 +15,15 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "a4488f0c8ada",
+    "album.js": "d0e6bb36e6b5",
     "archive.js": "7fd75986d851",
-    "common.js": "f60d84505cc9",
+    "common.js": "f67667c54207",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
     "image-share.js": "1e101e155b66",
     "list.js": "b37850959b23",
     "login.js": "d66508302aa8",
-    "public.js": "c966700a6499",
+    "public.js": "b6f5a2e43768",
     "qr-encoder.js": "081f298a0ce2",
     "qr-tools.js": "bcc43b9ba4ec",
     "qr.js": "6c663015921d",
@@ -131,7 +131,11 @@ window.APP_CONFIG = Object.freeze({
     ensureQRBundle,
   });
   const params = new URLSearchParams(location.search);
-  const requestedPage = params.get("view") === "contact" && params.get("faq") === "1" ? "faq" : params.get("view");
+  const shortBrowse = document.documentElement.dataset.browseRoute === "short";
+  if (shortBrowse) window.addEventListener("hashchange", () => location.reload());
+  const requestedPage = shortBrowse
+    ? "browse"
+    : params.get("view") === "contact" && params.get("faq") === "1" ? "faq" : params.get("view");
   const route =
     ["contact", "faq"].includes(requestedPage)
       ? "contact"
@@ -624,7 +628,7 @@ window.APP_CONFIG = Object.freeze({
             ? "shared"
             : page),
     );
-    const rootURL = new URL("./", location.href);
+    const rootURL = new URL("./", document.baseURI);
     document.title =
       page === "browse"
         ? "カード検索｜カードアルバム"
