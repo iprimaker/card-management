@@ -787,6 +787,7 @@
           if (user === uid() && g === generation) {
             saving.delete(id);
             render();
+            document.dispatchEvent(new CustomEvent("card-album-archive-changed", {detail:{userId:user}}));
           }
         }
       }
@@ -1094,6 +1095,17 @@
         }
       });
       window.CARD_ALL = {
+        canPullRefresh() {
+          return !saving.size && !favoriteSaving.size && !inventoryRequest &&
+            !favoritesRequest && !panel.hidden && !!catalog;
+        },
+        async pullRefresh() {
+          if (!this.canPullRefresh()) return;
+          const user = uid(), view = viewGeneration;
+          inventoryChecked = favoritesChecked = 0;
+          await Promise.all([loadInventory(), loadFavorites()]);
+          if (user === uid() && view === viewGeneration && !panel.hidden) render();
+        },
         active,
         openSelection,
         openSystem,
@@ -1138,6 +1150,63 @@
           if (dialog.open) dialog.close();
         },
       };
+      // 2026/11/29〜12/5（日本時間）の期間限定ショートカット。
+      function setupStarsShortcut() {
+        const start = Date.parse("2026-11-29T00:00:00+09:00");
+        const end = Date.parse("2026-12-06T00:00:00+09:00");
+        const options = document.querySelector("#selection .album-options");
+        if (!options || Date.now() < start || Date.now() >= end) return;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.id = "stars-week-album";
+        button.className = "album aikatsu";
+        button.setAttribute("aria-label", "アイカツスターズ！のアルバムを開く");
+        Object.assign(button.style, {
+          gridColumn: "1 / -1",
+          justifySelf: "center",
+          width: "calc((100% - clamp(10px, 3vw, 28px)) / 2)",
+          background: "#fff2fb",
+          borderColor: "#e9bce5",
+        });
+        button.innerHTML = `<div class="album-images">
+          <span class="album-card-frame"><img
+            src="https://card.aikatsu.net/stars/images/cardlist/card/391801/ps-134_01.png"
+            alt="虹野ゆめのカード（P S-134 エターナルレインボードレス）"
+            loading="lazy" decoding="async" /></span>
+          <span class="album-card-frame"><img
+            src="https://card.aikatsu.net/stars/images/cardlist/card/391102/sprs2-22_00.png"
+            alt="桜庭ローラのカード（SPR S2-22 ロックマイハートトップス）"
+            loading="lazy" decoding="async" /></span>
+        </div><span>アイカツスターズ！</span>`;
+        let timer;
+        const cleanup = () => {
+          clearTimeout(timer);
+          button.remove();
+          window.removeEventListener("focus", refresh);
+          document.removeEventListener("visibilitychange", refresh);
+        };
+        const refresh = () => {
+          clearTimeout(timer);
+          const now = Date.now();
+          if (now < start || now >= end) {
+            cleanup();
+            return;
+          }
+          timer = setTimeout(refresh, Math.min(end - now, 2147483647));
+        };
+        button.onclick = () => {
+          if (Date.now() < start || Date.now() >= end) {
+            cleanup();
+            return;
+          }
+          openSystem("stars");
+        };
+        options.append(button);
+        window.addEventListener("focus", refresh);
+        document.addEventListener("visibilitychange", refresh);
+        refresh();
+      }
+      setupStarsShortcut();
       syncNavigation();
     })();
   };

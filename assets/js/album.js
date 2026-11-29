@@ -811,6 +811,7 @@
     const adminOverrides = new Map();
     let marqueePaused = false;
     const saving = new Set();
+    const uncertainOwnership = new Set();
     let pageSize = 20;
     let aipriFamily = "おねがい",
       headerImageKey = "";
@@ -976,7 +977,11 @@
       closeMenu();
       updateHeader();
       syncBackToTop();
-      if (id === "selection") loadAlbumNews();
+      if (id === "selection") {
+        resetOwnerCardPreview();
+        loadAlbumNews();
+        void refreshAlbumOwnerSummary();
+      }
       window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     }
     let albumIdentity = "";
@@ -1030,12 +1035,32 @@
         ? navigator.locks.request(signupIssueStorageKey, readOrCreate)
         : readOrCreate();
     }
+    let signupReservationConnection = null;
+    let signupReservationConnectionKey = "";
+    function anonymousReservationClient() {
+      const config = window.APP_CONFIG;
+      const key = config.supabaseUrl + "|" + config.supabaseKey;
+      if (!signupReservationConnection || signupReservationConnectionKey !== key) {
+        signupReservationConnection = window.CARD_DB.createClient(
+          config.supabaseUrl, config.supabaseKey, {
+            auth: {
+              persistSession: false,
+              autoRefreshToken: false,
+              detectSessionInUrl: false,
+              storageKey: "card-reservation-anon:" + crypto.randomUUID(),
+            },
+          },
+        );
+        signupReservationConnectionKey = key;
+      }
+      return signupReservationConnection;
+    }
     async function signupIssueRPC(issue) {
       const key = await signupIssueKey();
       const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(new DOMException("CardAlbumDeadline", "TimeoutError")), 12000);
+      const timeout = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 12000 })), 12000);
       try {
-        let request = db.rpc("card_album_reservation_v1", {
+        let request = anonymousReservationClient().rpc("card_album_reservation_v1", {
           p_key: key,
           p_issue: issue,
         });
@@ -1334,7 +1359,7 @@
       }
       signupRegistrationFlight = (async () => {
         const controller = new AbortController(),
-          timeout = setTimeout(() => controller.abort(new DOMException("CardAlbumDeadline", "TimeoutError")), 10000);
+          timeout = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 10000 })), 10000);
         try {
           if (mode === "signup" && !session && !signupReservation) {
             const recovered = await readSignupReservation();
@@ -1442,7 +1467,7 @@
             "この招待URLは利用できません。使用済み、期限切れ、または無効なURLです。",
           );
         const controller = new AbortController(),
-          timer = setTimeout(() => controller.abort(new DOMException("CardAlbumDeadline", "TimeoutError")), 20000);
+          timer = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 20000 })), 20000);
         let result;
         try {
           let request = db.rpc("card_album_invitation_claim", {
@@ -1566,7 +1591,7 @@
         owned = new Set();
         ownedCounts = new Map();
       }
-      if (!uid) return;
+      if (!uid || !session?.access_token) return;
       const client = db;
       const mutation = ownershipMutation;
       let all = [],
@@ -1591,7 +1616,9 @@
           all.map((r) => [r.card_id, Number(r.quantity) || 1]),
         );
         owned = new Set(ownedCounts.keys());
+        uncertainOwnership.clear();
         ownershipReady = true;
+        renderAlbumOwnerSummary();
         if (game) render();
         return true;
       } catch (e) {
@@ -1605,32 +1632,37 @@
 
     let accountPresencePending = Promise.resolve(),
       accountPresenceLoggingOut = false,
-      accountPresenceSent = 0;
+      accountPresenceSent = 0,
+      accountPresenceBusy = false,
+      accountPresenceRetryAt = 0,
+      accountPresenceFailures = 0;
     function recordAccountPresence(logout = false) {
       if (
         !db ||
-        !session ||
+        !session?.access_token ||
         navigator.onLine === false ||
         (!logout &&
           (document.hidden ||
-            accountPresenceLoggingOut ||
-            Date.now() - accountPresenceSent < 40000))
+            accountPresenceLoggingOut || accountPresenceBusy ||
+            Date.now() < accountPresenceRetryAt ||
+            Date.now() - accountPresenceSent < 55000))
       )
         return Promise.resolve();
       const client = db,
         uid = session.user.id;
       accountPresenceSent = Date.now();
+      accountPresenceBusy = true;
       accountPresencePending = accountPresencePending
         .catch(() => {})
         .then(async () => {
           if (
             db !== client ||
             session?.user.id !== uid ||
-            (!logout && accountPresenceLoggingOut)
+            (!logout && (accountPresenceLoggingOut || document.hidden))
           )
             return;
           const controller = new AbortController(),
-            timer = setTimeout(() => controller.abort(new DOMException("CardAlbumDeadline", "TimeoutError")), 4000);
+            timer = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 10000 })), 10000);
           const requestToken = session?.access_token;
           try {
             let request = client.rpc("card_account_presence_touch", {
@@ -1640,13 +1672,16 @@
             if (typeof request.abortSignal === "function")
               request = request.abortSignal(controller.signal);
             const result = await request;
+            if (db !== client || session?.user?.id !== uid) return;
             if (result.error) {
+              accountPresenceFailures = Math.min(accountPresenceFailures + 1, 4);
+              accountPresenceRetryAt = Date.now() + Math.min(300000, 60000 * 2 ** (accountPresenceFailures - 1));
               const invalidSession =
-                result.status === 403 &&
+                [401, 403].includes(result.status) &&
                 result.error.code === "42501" &&
-                ["認証が必要です", "認証セッションが無効です"].includes(
-                  String(result.error.message || "").trim(),
-                );
+                (result.error.card_auth_invalid === true ||
+                 ["認証が必要です", "認証セッションが無効です"].includes(
+                   String(result.error.message || "").trim()));
               if (
                 !logout &&
                 invalidSession &&
@@ -1661,19 +1696,24 @@
                 );
                 void client.auth.signOut({ scope: "local" }).catch(() => {});
               }
+            } else {
+              accountPresenceFailures = 0;
+              accountPresenceRetryAt = 0;
             }
           } catch {
-            // Keep the normal interval after a failed background update.
+            if (db !== client || session?.user?.id !== uid) return;
+            accountPresenceFailures = Math.min(accountPresenceFailures + 1, 4);
+            accountPresenceRetryAt = Date.now() + Math.min(300000, 60000 * 2 ** (accountPresenceFailures - 1));
           } finally {
             clearTimeout(timer);
           }
-        });
+        }).finally(() => { accountPresenceBusy = false; });
       return accountPresencePending;
     }
     async function recordConfirmedLogout(previous, all = true) {
       if (!previous?.access_token) return;
       const controller = new AbortController(),
-        timer = setTimeout(() => controller.abort(new DOMException("CardAlbumDeadline", "TimeoutError")), 3000);
+        timer = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 3000 })), 3000);
       try {
         await fetch(
           new URL(
@@ -1697,7 +1737,7 @@
         clearTimeout(timer);
       }
     }
-    setInterval(() => recordAccountPresence(), 45000);
+    setInterval(() => recordAccountPresence(), 60000);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) recordAccountPresence();
     });
@@ -1743,15 +1783,20 @@
       const previous = session?.user.id;
       session = next;
       if (previous !== session?.user.id) stopAccountRequests();
-      if (previous !== session?.user.id) accountPresenceSent = 0;
+      if (previous !== session?.user.id)
+        accountPresenceSent = accountPresenceRetryAt = accountPresenceFailures = 0;
       if (next) {
         accountPresenceLoggingOut = false;
         recordAccountPresence();
       }
       if (previous !== session?.user.id) {
+        albumIdentity = "";
+        $("account-album-id").textContent = "";
+        resetAlbumOwnerSummary();
         resetContactReplyNews();
         resetFavorites();
         saving.clear();
+        uncertainOwnership.clear();
         window.CARD_VERSE?.reset();
         window.CARD_ALL?.reset();
       }
@@ -2563,7 +2608,7 @@
       window.CARD_TRADE?.patchBadges?.();
     }
     function listQuantityMarkup(id) {
-      const n = quantityOf(id), disabled = !ownershipReady || saving.has(id);
+      const n = quantityOf(id), disabled = !ownershipReady || (saving.has(id) || uncertainOwnership.has(id));
       return `<div class="list-quantity-slot" data-toggle="${esc(id)}">${window.CARD_LIST_QUANTITY(n, disabled)}</div>`;
     }
     function quantityOf(id) {
@@ -2577,6 +2622,7 @@
         owned.delete(id);
         ownedCounts.delete(id);
       }
+      renderAlbumOwnerSummary();
     }
     function syncOwnershipCardNodes() {
       for (const button of $("cards").querySelectorAll("[data-toggle]")) {
@@ -2584,7 +2630,7 @@
         const active = owned.has(id);
         const article = button.closest(".card");
         article.classList.toggle("owned", active);
-        const markup = window.CARD_LIST_QUANTITY(quantityOf(id), !ownershipReady || saving.has(id));
+        const markup = window.CARD_LIST_QUANTITY(quantityOf(id), !ownershipReady || (saving.has(id) || uncertainOwnership.has(id)));
         if (button.innerHTML !== markup) button.innerHTML = markup;
         const frame = article.querySelector(".card-image-frame");
         frame.querySelector(".owned-badge")?.remove();
@@ -2601,7 +2647,7 @@
     }
     async function saveQuantity(id, delta, clear = false) {
       if (!requireEditingSession()) return;
-      if (!session || !ownershipReady || saving.has(id) || maintenanceActive)
+      if (!session || !ownershipReady || (saving.has(id) || uncertainOwnership.has(id)) || maintenanceActive)
         return;
       if (navigator.onLine === false) {
         toast(
@@ -2631,7 +2677,7 @@
           clear ? { p_card_id: id } : { p_card_id: id, p_delta: delta },
         );
         if (session?.user.id !== uid || generation !== loadGeneration) return;
-        if (result.error) throw result.error;
+        if (result.error) throw { ...result.error, status: result.status };
         const count = Number(result.data);
         if (
           result.data === null ||
@@ -2655,6 +2701,9 @@
         );
       } catch (caughtError) {
         if (session?.user.id !== uid || generation !== loadGeneration) return;
+        if (!caughtError?.status || caughtError.status >= 500 ||
+            ["TimeoutError", "AbortError"].includes(caughtError.name))
+          uncertainOwnership.add(id);
         setLocalQuantity(id, before);
         render(true);
         toast(caughtError, "error");
@@ -2672,10 +2721,16 @@
             generation === loadGeneration
           ) {
             const count = check.data ? Number(check.data.quantity) : 0;
-            if (Number.isInteger(count) && count >= 0 && count <= 1000000)
+            if (Number.isInteger(count) && count >= 0 && count <= 1000000) {
               setLocalQuantity(id, count);
+              uncertainOwnership.delete(id);
+            }
           }
         } catch {}
+        if (uncertainOwnership.has(id)) {
+          ownershipCheckedAt = 0;
+          toast("保存結果を確認できません。画面先頭を下に引くか、画面を開き直して所持状況を更新してください。", "error");
+        }
       } finally {
         if (session?.user.id === uid && generation === loadGeneration) {
           saving.delete(id);
@@ -2737,10 +2792,16 @@
           .join("");
       } else {
         $("modal-fields").innerHTML = fields[c.game]
-          .map(
-            ([k, label]) =>
-              `<dt>${c.game === "aipri" && k === "family" ? "シリーズ" : label}</dt><dd>${esc(k === "series" ? window.CARD_MULTI_FILTER.edition(values(c[k]).join(" ／ ") || "未取得") : values(c[k]).join(" ／ ") || "未取得")}</dd>`,
-          )
+          .map(([k, label]) => {
+            const entries = values(c[k]);
+            const text = (k === "series"
+              ? entries.filter(
+                  (value) => value !== "アイプリカード♪コレクショングミ（すべて）",
+                )
+              : entries
+            ).join(" ／ ") || "未取得";
+            return `<dt>${c.game === "aipri" && k === "family" ? "シリーズ" : label}</dt><dd>${esc(k === "series" ? window.CARD_MULTI_FILTER.edition(text) : text)}</dd>`;
+          })
           .join("");
       }
       if (c.game === "aikatsu") {
@@ -2846,7 +2907,8 @@
       accountRequests.clear();
     }
     function requireEditingSession() {
-      if (session?.user?.id) return true;
+      if (session?.user?.id && session.access_token &&
+          (!session.expires_at || session.expires_at * 1000 > Date.now())) return true;
       showLoginRequired();
       return false;
     }
@@ -3313,6 +3375,7 @@
       albumIdentity = result.album_id;
       $("account-album-id").textContent =
         "アルバムID：" + window.CARD_DB.display(albumIdentity);
+      renderAlbumOwnerSummary();
     }
     $("auth-form").onsubmit = async (event) => {
       event.preventDefault();
@@ -3591,6 +3654,7 @@
       $("account-id-value").textContent = window.CARD_DB.display(data);
       $("account-album-id").textContent =
         "アルバムID：" + window.CARD_DB.display(data);
+      renderAlbumOwnerSummary();
     }
     $("account-id-copy").onclick = () => copyAlbumID(albumIdentity);
     $("forgot").onclick = () => $("id-password-help").showModal();
@@ -3679,7 +3743,7 @@
         const { error } = await db.auth.signOut({ scope: "local" });
         if (error) {
           accountPresenceLoggingOut = false;
-          accountPresenceSent = 0;
+          accountPresenceSent = accountPresenceRetryAt = accountPresenceFailures = 0;
           recordAccountPresence();
         }
         if (error) throw error;
@@ -3688,7 +3752,7 @@
         await authChanged("SIGNED_OUT", null);
       } catch (error) {
         accountPresenceLoggingOut = false;
-        accountPresenceSent = 0;
+        accountPresenceSent = accountPresenceRetryAt = accountPresenceFailures = 0;
         recordAccountPresence();
         $("account-action-message").textContent = translatedError(error);
       } finally {
@@ -3994,6 +4058,7 @@
       $("header-card").hidden = true;
       $("header-card").removeAttribute("src");
       window.CARD_ALL?.syncNavigation();
+      renderAlbumOwnerSummary();
     }
     function updateSyncIndicator() {
       const busy = catalogLoading || !!catalog.sync?.running;
@@ -5152,7 +5217,277 @@
         void loadContactReplyNews();
     });
 
-    $("selection").append($("account-album-id"));
+    let ownerPreviewUser = null, ownerPreviewId = "", ownerPreviewSequence = 0;
+    let ownerPreviewFlight = null, ownerPreviewDrawn = "", ownerPreviewResolved = null, ownerPreviewFailures = new Set();
+    function resetOwnerCardPreview() {
+      ownerPreviewSequence++;
+      ownerPreviewUser = null;
+      ownerPreviewId = ownerPreviewDrawn = "";
+      ownerPreviewFlight = null;
+      ownerPreviewResolved = null;
+      ownerPreviewFailures.clear();
+      const avatar = $("owner-avatar");
+      if (avatar) {
+        avatar.textContent = "確認中";
+        avatar.classList.remove("has-owner-card");
+        avatar.removeAttribute("aria-hidden");
+        avatar.removeAttribute("title");
+      }
+    }
+    function ownerPreviewCandidates() {
+      const user = session?.user?.id;
+      if (!user) return [];
+      const candidates = [];
+      if (ownershipReady && ownershipLoadedUser === user) {
+        for (const card of catalog.cards) {
+          if (Number(ownedCounts.get(card.id)) > 0 && card.front &&
+              !card._visibility?.image && /^https:\/\//i.test(card.front) &&
+              !ownerPreviewFailures.has(card.id))
+            candidates.push({id:card.id, card, weight:1});
+        }
+      }
+      if (ownerSummaryUser === user && ownerSummary) {
+        for (const value of Object.values(ownerSummary)) {
+          if (value.types > 0 && value.preview_card_id && !ownerPreviewFailures.has(value.preview_card_id))
+            candidates.push({id:value.preview_card_id, card:null, weight:value.types});
+        }
+      }
+      return candidates;
+    }
+    function chooseOwnerPreview(candidates) {
+      const total = candidates.reduce((sum, candidate) => sum + candidate.weight, 0);
+      let n = Math.random() * total;
+      for (const candidate of candidates) {
+        n -= candidate.weight;
+        if (n < 0) return candidate;
+      }
+      return candidates.at(-1) || null;
+    }
+    function renderOwnerCardPreview() {
+      const avatar = $("owner-avatar"), user = session?.user?.id;
+      if (!avatar || $("selection").hidden) return;
+      if (ownerPreviewUser !== user) { resetOwnerCardPreview(); ownerPreviewUser = user; }
+      const candidates = ownerPreviewCandidates();
+      const complete = ownershipReady && ownershipLoadedUser === user && ownerSummaryUser === user && !!ownerSummary;
+      if (!complete && !ownerSummaryError) return;
+      let candidate = candidates.find(item => item.id === ownerPreviewId);
+      if (!candidate) {
+        ownerPreviewSequence++;
+        ownerPreviewId = ownerPreviewDrawn = "";
+        ownerPreviewFlight = null;
+        ownerPreviewResolved = null;
+        candidate = ownerPreviewFailures.size < 2 ? chooseOwnerPreview(candidates) : null;
+      }
+      if (!candidate) {
+        avatar.classList.remove("has-owner-card");
+        const anyOwned = [...ownedCounts.values()].some(n => Number(n) > 0) ||
+          (ownerSummaryUser === user && Object.values(ownerSummary || {}).some(row => row.quantity > 0));
+        avatar.textContent = complete && !anyOwned ? "未所持" : "画像なし";
+        avatar.removeAttribute("title");
+        return;
+      }
+      ownerPreviewId = candidate.id;
+      const sequence = ownerPreviewSequence;
+      const current = () => user === session?.user?.id && sequence === ownerPreviewSequence && ownerPreviewId === candidate.id;
+      const fail = () => {
+        if (!current()) return;
+        ownerPreviewFailures.add(candidate.id);
+        ownerPreviewId = ownerPreviewDrawn = "";
+        ownerPreviewFlight = null;
+        renderOwnerCardPreview();
+      };
+      const draw = (source) => {
+        if (!current() || $("selection").hidden) return;
+        const card = window.CARD_VISIBILITY?.mask([source])?.[0] || source;
+        if (!card?.front || card._visibility?.image || !/^https:\/\//i.test(card.front)) return fail();
+        const key = card.id + "|" + card.front + "|" + JSON.stringify(card.frontTransform || null);
+        if (ownerPreviewDrawn === key) return;
+        ownerPreviewDrawn = key;
+        ownerPreviewResolved = {id:candidate.id, card:source};
+        avatar.classList.add("has-owner-card");
+        avatar.title = `${card.code || ""} ${card.name || "所持カード"}`.trim();
+        avatar.innerHTML = window.CARD_IMAGE_TRANSFORM.wrap(
+          `<img src="${esc(card.front)}" alt="所持カード：${esc(card.name || card.code || "カード")}" decoding="async">`, card.frontTransform);
+        avatar.querySelector("img").onerror = fail;
+      };
+      if (candidate.card || ownerPreviewResolved?.id === candidate.id)
+        draw(candidate.card || ownerPreviewResolved.card);
+      else if (!ownerPreviewFlight) {
+        avatar.textContent = "確認中";
+        const flight = (async () => {
+          if (!window.CARD_ALL) await window.CARD_RUNTIME.loadModule("aikatsu-all.js");
+          const card = await window.CARD_ALL.resolve(candidate.id);
+          if (!card) throw Error("Preview unavailable");
+          draw(card);
+        })().catch(fail).finally(() => {
+          if (ownerPreviewFlight === flight) ownerPreviewFlight = null;
+        });
+        ownerPreviewFlight = flight;
+      }
+    }
+    document.addEventListener("card-visibility-updated", () => {
+      resetOwnerCardPreview();
+      renderOwnerCardPreview();
+    });
+    // Album-owner overview: reuse the loaded card inventory; aggregate only the archive on the DB.
+    const ownerSeries = [
+      ["encore", "アイカツ！アンコール"],
+      ["onegai", "おねがいアイプリ"],
+      ["himitsu", "ひみつのアイプリ"],
+      ["cardlist", "アイカツ！"],
+      ["stars", "アイカツスターズ！"],
+      ["friends", "アイカツフレンズ！"],
+      ["onparade", "アイカツオンパレード！"],
+      ["planet", "アイカツプラネット！"],
+      ["academy", "アイカツアカデミー！"],
+    ];
+    let ownerSummary = null, ownerSummaryUser = null, ownerSummaryAt = 0;
+    let ownerSummaryFlight = null, ownerSummaryEpoch = 0, ownerSummaryError = false;
+    let ownerSummaryRetryAt = 0;
+    function resetAlbumOwnerSummary() {
+      resetOwnerCardPreview();
+      ownerSummaryEpoch++;
+      ownerSummaryFlight?.controller.abort(new DOMException("CardAlbumSuperseded", "AbortError"));
+      ownerSummaryFlight = null;
+      ownerSummary = null;
+      ownerSummaryUser = null;
+      ownerSummaryAt = ownerSummaryRetryAt = 0;
+      ownerSummaryError = false;
+      $("owner-breakdown").open = false;
+      renderAlbumOwnerSummary();
+    }
+    function ownerCardTotals(cards, quantities) {
+      const index = new Map(cards.map(card => [card.id, card]));
+      const totals = Object.fromEntries(["encore", "onegai", "himitsu", "other"].map(key => [key, {quantity:0, types:0}]));
+      for (const [id, value] of quantities) {
+        const n = Number(value);
+        if (!Number.isSafeInteger(n) || n <= 0) continue;
+        const card = index.get(id);
+        const key = card?.game === "aikatsu" ? "encore" :
+          card?.game === "aipri" && card.family === "おねがい" ? "onegai" :
+          card?.game === "aipri" && card.family === "ひみつ" ? "himitsu" : "other";
+        totals[key].quantity += n;
+        totals[key].types++;
+      }
+      return totals;
+    }
+    function renderAlbumOwnerSummary() {
+      const profile = $("album-owner-profile");
+      if (!profile || $("selection").hidden) return;
+      const user = session?.user?.id;
+      const name = user ? nickname() : "あなた";
+      $("owner-profile-name").textContent = name + "のアルバム";
+      renderOwnerCardPreview();
+      $("owner-profile-copy").disabled = !user || !albumIdentity;
+      if (!albumIdentity) $("account-album-id").textContent = "アルバムID：—";
+      const mainReady = !!user && ownershipReady && ownershipLoadedUser === user;
+      const archiveReady = !!user && ownerSummaryUser === user && !!ownerSummary;
+      const totals = ownerCardTotals(catalog.cards, mainReady ? ownedCounts : new Map());
+      const archive = archiveReady ? ownerSummary : {};
+      let quantity = 0, types = 0;
+      const grid = $("owner-series-grid");
+      const rows = [];
+      for (const [key, label] of ownerSeries) {
+        const regular = ["encore", "onegai", "himitsu"].includes(key);
+        const ready = regular ? mainReady : archiveReady;
+        const value = (regular ? totals[key] : archive[key]) || {quantity:0, types:0};
+        if (ready) { quantity += value.quantity; types += value.types; }
+        rows.push(`<div class="owner-series-item"><span class="owner-series-name">${esc(label)}</span><div class="owner-series-count"><strong>${ready ? value.quantity.toLocaleString("ja-JP") : "—"}</strong><span>枚</span><small>${ready ? value.types.toLocaleString("ja-JP") + "種類" : "未取得"}</small></div></div>`);
+      }
+      const other = { quantity: totals.other.quantity + (archive.other?.quantity || 0),
+        types: totals.other.types + (archive.other?.types || 0) };
+      if (other.quantity) {
+        quantity += other.quantity; types += other.types;
+        rows.push(`<div class="owner-series-item"><span class="owner-series-name">その他・分類確認中</span><div class="owner-series-count"><strong>${other.quantity.toLocaleString("ja-JP")}</strong><span>枚</span><small>${other.types.toLocaleString("ja-JP")}種類</small></div></div>`);
+      }
+      const html = rows.join("");
+      if (grid.innerHTML !== html) grid.innerHTML = html;
+      const complete = mainReady && archiveReady;
+      $("owner-total-quantity").textContent = complete ? quantity.toLocaleString("ja-JP") : "—";
+      $("owner-total-types").textContent = complete ? `${types.toLocaleString("ja-JP")}種類のカード` :
+        mainReady || archiveReady ? `取得できた分：${quantity.toLocaleString("ja-JP")}枚` : "所持状況を確認中";
+      $("owner-profile-status").textContent = ownerSummaryError ? "一部の所持状況を確認できませんでした。" : "";
+      $("owner-profile-retry").hidden = !ownerSummaryError;
+      $("owner-profile-retry").disabled = !!ownerSummaryFlight;
+      profile.setAttribute("aria-busy", String(!!ownerSummaryFlight));
+    }
+    function refreshAlbumOwnerSummary(force = false) {
+      const user = session?.user?.id;
+      if (!user || !db || maintenanceActive || document.hidden || $("selection").hidden) return Promise.resolve();
+      if (navigator.onLine === false) {
+        ownerSummaryError = true;
+        renderAlbumOwnerSummary();
+        return Promise.resolve();
+      }
+      if (ownerSummaryFlight?.user === user) return ownerSummaryFlight.promise;
+      renderAlbumOwnerSummary();
+      if (Date.now() < ownerSummaryRetryAt && !force) return Promise.resolve();
+      const epoch = ownerSummaryEpoch, client = db;
+      const controller = new AbortController();
+      const flight = { user, controller, promise: null };
+      const current = () => user === session?.user?.id && epoch === ownerSummaryEpoch && db === client;
+      const timer = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), {timeoutMs:12000})), 12000);
+      flight.promise = (async () => {
+        try {
+          const startedAt = Date.now();
+          const reads = [loadOwnership(force).then(() => {
+            if (current() && force && ownershipCheckedAt < startedAt)
+              throw Error("所持状況を確認できませんでした。");
+          }), loadAlbumIdentity()];
+          if (force || ownerSummaryUser !== user || !ownerSummary || Date.now() - ownerSummaryAt >= 300000) {
+            reads.push((async () => {
+              let request = client.rpc("card_album_archive_summary_v181");
+              if (typeof request.abortSignal === "function") request = request.abortSignal(controller.signal);
+              const result = await request;
+              if (!current()) return;
+              if (result.error) throw result.error;
+              const systems = result.data?.systems;
+              if (!systems || typeof systems !== "object" || Array.isArray(systems)) throw Error("所持状況を確認できませんでした。");
+              const clean = {};
+              for (const [key, value] of Object.entries(systems)) {
+                if (!["cardlist","stars","friends","onparade","planet","academy","other"].includes(key) ||
+                    !Number.isSafeInteger(value?.quantity) || value.quantity < 0 ||
+                    !Number.isSafeInteger(value?.types) || value.types < 0 || value.types > value.quantity)
+                  throw Error("所持状況を確認できませんでした。");
+                const previewID = typeof value.preview_card_id === "string" &&
+                  /^aikatsu-all:(cardlist|stars|friends|onparade|planet|academy):[a-f0-9]{20}$/.test(value.preview_card_id) &&
+                  value.preview_card_id.split(":")[1] === key ? value.preview_card_id : "";
+                clean[key] = {quantity:value.quantity, types:value.types, preview_card_id:previewID};
+              }
+              ownerSummary = clean; ownerSummaryUser = user; ownerSummaryAt = Date.now();
+            })());
+          }
+          const results = await Promise.allSettled(reads);
+          if (!current()) return;
+          ownerSummaryError = results.some(result => result.status === "rejected") ||
+            !ownershipReady || ownershipLoadedUser !== user;
+          ownerSummaryRetryAt = ownerSummaryError ? Date.now() + 30000 : 0;
+        } finally {
+          clearTimeout(timer);
+          if (ownerSummaryFlight === flight) ownerSummaryFlight = null;
+          if (current()) renderAlbumOwnerSummary();
+        }
+      })();
+      ownerSummaryFlight = flight;
+      renderAlbumOwnerSummary();
+      return flight.promise;
+    }
+    $("owner-profile-copy").onclick = () => albumIdentity && copyAlbumID(albumIdentity);
+    let lastOwnerRetry = 0;
+    $("owner-profile-retry").onclick = () => {
+      if (Date.now() - lastOwnerRetry < 10000) return;
+      lastOwnerRetry = Date.now();
+      void refreshAlbumOwnerSummary(true);
+    };
+    document.addEventListener("card-album-archive-changed", event => {
+      if (event.detail?.userId !== session?.user?.id) return;
+      ownerSummaryAt = -Infinity;
+      if (!$("selection").hidden) void refreshAlbumOwnerSummary();
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!document.hidden && !$("selection").hidden) void refreshAlbumOwnerSummary();
+    });
+
     const displaySettingsButton = document.createElement("button");
     displaySettingsButton.id = "display-settings-open";
     displaySettingsButton.type = "button";
@@ -5250,6 +5585,124 @@
     );
     if (confirmPasswordButton)
       confirmPasswordButton.textContent = "パスワードを確定する";
+    // ページ先頭から下へ引いて、表示中の情報だけを更新する。
+    (() => {
+      if (!("ontouchstart" in window) && !navigator.maxTouchPoints) return;
+      const style = document.createElement("style");
+      style.textContent = `
+        html.card-pull-refresh { overscroll-behavior-y: none; }
+        #card-pull-status { position:fixed;z-index:10000;left:50%;
+          top:calc(env(safe-area-inset-top, 0px) + 12px);transform:translateX(-50%);
+          padding:10px 18px;border:1px solid #d5e3eb;border-radius:24px;
+          background:#fff;color:#496674;box-shadow:0 3px 14px #0002;
+          font-size:13px;line-height:1.5;white-space:nowrap;pointer-events:none; }
+        #card-pull-status[hidden] { display:none !important; }
+      `;
+      document.head.append(style);
+      document.documentElement.classList.add("card-pull-refresh");
+      const indicator = document.createElement("div");
+      indicator.id = "card-pull-status";
+      indicator.hidden = true;
+      indicator.setAttribute("role", "status");
+      indicator.setAttribute("aria-live", "polite");
+      document.body.append(indicator);
+      let gesture = null, refreshing = false, lastRefresh = 0;
+      const top = () => (document.scrollingElement?.scrollTop || window.scrollY || 0) <= 1;
+      const visible = (id) => $(id) && !$(id).hidden;
+      const currentView = () => ["selection", "collection", "all-collection", "verse"].find(visible);
+      function available() {
+        if (!session || !db || maintenanceActive || catalogLoading || refreshing ||
+            document.hidden || saving.size || favoriteSaving.size ||
+            document.querySelector("dialog[open], #nav.open") ||
+            (window.visualViewport && Math.abs(window.visualViewport.scale - 1) > 0.05)) return false;
+        const view = currentView();
+        if (view === "all-collection") return !!window.CARD_ALL?.canPullRefresh();
+        if (view === "verse") return !!window.CARD_VERSE?.canPullRefresh();
+        return !!view;
+      }
+      function nestedScroll(target) {
+        for (let el = target; el && el !== document.body; el = el.parentElement) {
+          if (el.scrollHeight > el.clientHeight + 1 &&
+              /auto|scroll/.test(getComputedStyle(el).overflowY)) return true;
+        }
+        return false;
+      }
+      function cancel() {
+        gesture = null;
+        if (!refreshing) indicator.hidden = true;
+      }
+      document.addEventListener("touchstart", (event) => {
+        cancel();
+        if (event.touches.length !== 1 || !top() || !available() ||
+            event.target.closest("input,textarea,select,button,a,label,summary,[contenteditable]:not([contenteditable='false'])") ||
+            nestedScroll(event.target)) return;
+        const touch = event.touches[0];
+        gesture = { x: touch.clientX, y: touch.clientY, id: touch.identifier,
+          view: currentView(), distance: 0 };
+      }, { passive: true });
+      document.addEventListener("touchmove", (event) => {
+        if (!gesture) return;
+        const touch = event.touches[0];
+        if (event.touches.length !== 1 || touch.identifier !== gesture.id ||
+            !top() || !available() || currentView() !== gesture.view) return cancel();
+        const dy = touch.clientY - gesture.y, dx = Math.abs(touch.clientX - gesture.x);
+        if (dy < -4 || dx > Math.max(12, dy * 0.7)) return cancel();
+        if (dy <= 8) {
+          gesture.distance = 0;
+          indicator.hidden = true;
+          return;
+        }
+        if (!event.cancelable) return cancel();
+        event.preventDefault();
+        gesture.distance = dy;
+        const message = dy >= 110 ? "指を離して更新" : "下に引っ張って更新";
+        if (indicator.textContent !== message) indicator.textContent = message;
+        indicator.hidden = false;
+      }, { passive: false });
+      document.addEventListener("touchend", async (event) => {
+        if (!gesture) return;
+        const pull = gesture;
+        const released = Array.from(event.changedTouches).some(t => t.identifier === pull.id);
+        cancel();
+        if (!released || event.touches.length || pull.distance < 110 || !top() ||
+            !available() || currentView() !== pull.view) return;
+        if (lastRefresh && Date.now() - lastRefresh < 10000) {
+          toast("少し待ってから更新してください");
+          return;
+        }
+        if (navigator.onLine === false) {
+          toast("インターネット接続を確認してください");
+          return;
+        }
+        lastRefresh = Date.now();
+        refreshing = true;
+        indicator.textContent = "更新中…";
+        indicator.hidden = false;
+        indicator.setAttribute("aria-busy", "true");
+        try {
+          if (pull.view === "selection") {
+            albumNewsFetchedAt = 0;
+            await Promise.all([loadAlbumNews(), refreshAlbumOwnerSummary(true)]);
+          } else if (pull.view === "all-collection") {
+            await window.CARD_ALL.pullRefresh();
+          } else if (pull.view === "verse") {
+            await window.CARD_VERSE.pullRefresh();
+          } else {
+            await Promise.all([loadOwnership(true), loadFavorites(true)]);
+            if (currentView() === pull.view) await catalogRefreshButton.onclick();
+          }
+        } catch (error) {
+          toast(window.CARD_ERROR.message(error));
+        } finally {
+          refreshing = false;
+          indicator.hidden = true;
+          indicator.removeAttribute("aria-busy");
+        }
+      }, { passive: true });
+      document.addEventListener("touchcancel", cancel, { passive: true });
+      document.addEventListener("visibilitychange", cancel);
+      window.addEventListener("pagehide", cancel);
+    })();
     window.CARD_ALL_HOST = {
       client: () => db,
       session: () => session,
@@ -5330,6 +5783,7 @@
     const verseScript = document.createElement("script");
     window.CARD_TRADE_HOST = {
       async refreshCommandData() {
+        ownerSummaryAt = -Infinity;
         await Promise.all([loadOwnership(true), loadFavorites(true)]);
         window.CARD_VERSE?.reset();
         window.CARD_TRADE?.reset();
@@ -7356,25 +7810,24 @@
         relatedTimer = null,
         relatedController = null;
       const relatedCounts = new Map();
+      const relatedRetryAt = new Map();
+      let relatedKey = "";
       function renderRelatedSearch(hasResults) {
-        const ticket = ++relatedSequence;
-        clearTimeout(relatedTimer);
-        relatedController?.abort(new DOMException("CardAlbumSuperseded", "AbortError"));
-        const hint = $("verse-related-search");
-        hint.hidden = true;
-        const needle = compact(query),
-          source = family;
-        if (
-          family === "primagi" ||
-          panel.hidden ||
-          hasResults ||
-          !needle ||
-          query.length > 500 ||
-          !window.CARD_VERSE_CATALOG.peek(family)
-        )
-          return;
+        const needle = compact(query), source = family;
         const target = family === "onegai" ? "himitsu" : "onegai";
         const key = [catalog?.version, target, needle].join(":");
+        const eligible = family !== "primagi" && !panel.hidden && !hasResults &&
+          !!needle && query.length <= 500 && !!window.CARD_VERSE_CATALOG.peek(family);
+        if (eligible && relatedKey === key && (relatedTimer || relatedController)) return;
+        const ticket = ++relatedSequence;
+        clearTimeout(relatedTimer);
+        relatedTimer = null;
+        relatedController?.abort(new DOMException("CardAlbumSuperseded", "AbortError"));
+        relatedController = null;
+        relatedKey = key;
+        const hint = $("verse-related-search");
+        hint.hidden = true;
+        if (!eligible || navigator.onLine === false || document.hidden) return;
         function show(count) {
           if (
             ticket !== relatedSequence ||
@@ -7399,10 +7852,12 @@
           show(relatedCounts.get(key));
           return;
         }
+        if (Date.now() < (relatedRetryAt.get(key) || 0)) return;
         relatedTimer = setTimeout(async () => {
+          relatedTimer = null;
           const controller = new AbortController();
           relatedController = controller;
-          const timeout = setTimeout(() => controller.abort(new DOMException("CardAlbumDeadline", "TimeoutError")), 10000);
+          const timeout = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 10000 })), 10000);
           try {
             const search = query;
             const { data, error } = await window.CARD_READ_RETRY(
@@ -7422,17 +7877,27 @@
               !Number.isInteger(data?.count) ||
               data.count < 0 ||
               controller.signal.aborted
-            )
+            ) {
+              if (controller.signal.reason?.message !== "CardAlbumSuperseded") {
+                if (relatedRetryAt.size > 30) relatedRetryAt.clear();
+                relatedRetryAt.set(key, Date.now() + 60000);
+              }
               return;
+            }
+            relatedRetryAt.delete(key);
             if (relatedCounts.size > 30) relatedCounts.clear();
             relatedCounts.set(key, data.count);
             show(data.count);
           } catch {
+            if (controller.signal.reason?.message !== "CardAlbumSuperseded") {
+              if (relatedRetryAt.size > 30) relatedRetryAt.clear();
+              relatedRetryAt.set(key, Date.now() + 60000);
+            }
           } finally {
             clearTimeout(timeout);
             if (relatedController === controller) relatedController = null;
           }
-        }, 300);
+        }, 600);
       }
       function filtered(includeOwnership = true, local = null) {
         const needle = compact(local?.query ?? query);
@@ -8861,6 +9326,13 @@
           });
       });
       window.CARD_VERSE = {
+        canPullRefresh() {
+          return !refreshing && !busy.size && !favoriteBusy.size && !panel.hidden;
+        },
+        async pullRefresh() {
+          if (!this.canPullRefresh()) return;
+          await $("verse-sync").onclick();
+        },
         refreshOwnershipFilter() {
           if (!panel.hidden) {
             page = 1;
@@ -10869,7 +11341,7 @@
       routes = window.CARD_DB;
     section(list, "アプリ情報");
     row(list, "アプリ更新版", "v181");
-    row(list, "ビルド識別子", "v181-r2");
+    row(list, "ビルド識別子", "v181r2");
     section(list, "利用環境");
     const ua = navigator.userAgent || "";
     const os = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iOS / iPadOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Macintosh/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "未確認";
@@ -10916,7 +11388,7 @@
         rpc: "card_visibility_public_status",
       },
     ];
-    const timer = setTimeout(() => localController.abort(new DOMException("CardAlbumDeadline", "TimeoutError")), 8000);
+    const timer = setTimeout(() => localController.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 8000 })), 8000);
     try {
       await Promise.all(
         probes.map(async (probe) => {

@@ -1,4 +1,4 @@
-window.CARD_BUILD = "v181";
+window.CARD_BUILD = "v181r2";
 window.CARD_LIST_QUANTITY = (n, busy) => {
   const disabled = busy ? ' disabled' : '';
   if (!n) return `<button type="button" class="ownership-button" data-list-delta="1" aria-pressed="false"${disabled}>持ってない ＋</button>`;
@@ -15,9 +15,9 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "6995a09a5e3f",
-    "archive.js": "1289f018016a",
-    "common.js": "648d6a4a4663",
+    "album.js": "c33a5a0781e1",
+    "archive.js": "7fd75986d851",
+    "common.js": "f60d84505cc9",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
     "image-share.js": "1e101e155b66",
@@ -28,7 +28,7 @@ window.APP_CONFIG = Object.freeze({
     "qr-tools.js": "bcc43b9ba4ec",
     "qr.js": "6c663015921d",
     "supabase.js": "546c8475d523",
-    "album.css": "16595753c5e5",
+    "album.css": "3eee6fd1e9d8",
     "contact.css": "1c973b01391f",
     "shared.css": "eb5794622c5d",
     "db-shards.js": "dc4641ec1491",

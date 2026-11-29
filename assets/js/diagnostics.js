@@ -203,10 +203,11 @@ const CARD_ERROR_OPERATIONS_V180 = [
     if (signal?.aborted) {
       return signal.reason?.name === "TimeoutError" ? "TimeoutError" : "AbortError";
     }
+    if (error?.name === "AbortError" || error?.name === "TimeoutError") return error.name;
     if (/^Request was aborted \(/i.test(error?.hint || "") ||
         /^AbortError:/i.test(error?.message || "")) return "AbortError";
     if (/^TimeoutError:/i.test(error?.message || "")) return "TimeoutError";
-    if (/^TypeError: (?:Failed to fetch|Load failed|NetworkError|Network request failed)/i.test(error?.message || ""))
+    if (/^(?:TypeError: )?(?:Failed to fetch|Load failed|NetworkError|Network request failed)/i.test(error?.message || ""))
       return "TypeError";
     return "";
   }
@@ -272,6 +273,62 @@ const CARD_ERROR_OPERATIONS_V180 = [
       return "runtime";
     }
   }
+  function sendReport(record, who, requestBearer = "") {
+      const currentMinute = Math.floor(Date.now() / 60000);
+      if (currentMinute !== minute) {
+        minute = currentMinute;
+        perMinute = 0;
+      }
+      if (++perMinute <= 10) {
+        const candidate =
+          requestBearer || (who.token ? "Bearer " + who.token : "");
+        const bearer = /^Bearer eyJ[A-Za-z0-9_.-]+$/.test(candidate)
+          ? candidate
+          : "";
+        const headers = {
+          "Content-Type": "application/json",
+          apikey: KEY,
+          ...(bearer ? { Authorization: bearer } : {}),
+        };
+        const controller = new AbortController(),
+          timer = setTimeout(() => controller.abort(), 20000);
+        void nativeFetch(OPS + "/functions/v1/error-report", {
+          method: "POST",
+          headers,
+          body: JSON.stringify({ database: who.database, report: record }),
+          signal: controller.signal,
+          credentials: "omit",
+          cache: "no-store",
+          keepalive: true,
+          redirect: "error",
+        })
+          .then((response) => {
+            response.body?.cancel().catch(() => {});
+          })
+          .catch(() => {})
+          .finally(() => clearTimeout(timer));
+      }
+  }
+  function flush(entry) {
+    clearTimeout(entry.timer);
+    entry.timer = null;
+    if (!entry.dirty) return;
+    entry.dirty = false;
+    sendReport(entry.record, entry.who, entry.bearer);
+  }
+  function changed(entry) {
+    entry.dirty = true;
+    if (!entry.timer) entry.timer = setTimeout(() => flush(entry), 60000);
+  }
+  function retryOutcome(receipt, count, outcome) {
+    if (!["recovered", "failed"].includes(outcome)) return;
+    const entry = [...seen.values()].find(item => item.receipt === receipt);
+    if (!entry) return;
+    entry.record.telemetry.retry_count = Math.max(0, Math.min(3, count | 0));
+    entry.record.telemetry.retry_outcome = outcome;
+    changed(entry);
+  }
+  window.addEventListener("pagehide", () => { for (const entry of seen.values()) flush(entry); });
   function report(error, context = {}) {
     try {
       if (
@@ -284,6 +341,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
         typeof error === "string" ? error : error?.message || "",
       );
       if (existing) return existing[0];
+      if (transportException(error, context.signal) === "AbortError") return null;
       const who = identity();
       // Scope deduplication to the request's user during authentication transitions.
       // This local value is never accepted as a server identity or written to a report.
@@ -343,16 +401,39 @@ const CARD_ERROR_OPERATIONS_V180 = [
           Number.isInteger(status) && status >= 0 && status <= 599 ? status : 0,
         upstream: up,
         exception,
-        version: "v181",
+        version: /^v[0-9]{1,5}(?:-?r[0-9]{1,5})?$/.test(window.CARD_BUILD || "")
+          ? window.CARD_BUILD : "v181r2",
         target_database: context.target || "unknown",
       };
+      // Timing and network state must not split the same failure into separate groups.
       const dedup = JSON.stringify([who.database, who.scope, record]);
+      const telemetry = context.telemetry || {};
+      record.telemetry = {
+        duration_ms: Math.max(0, Math.min(3600000, Math.round(Number(telemetry.duration_ms) || 0))),
+        timeout_ms: Math.max(0, Math.min(3600000, Number(telemetry.timeout_ms) || 0)),
+        online: navigator.onLine !== false,
+        visibility: document.hidden ? "hidden" : "visible",
+        operation_kind: ["read", "write"].includes(telemetry.operation_kind) ? telemetry.operation_kind : "unknown",
+        abort_reason: ["timeout", "superseded", "cancelled"].includes(telemetry.abort_reason) ? telemetry.abort_reason : "none",
+        client_request_id: /^[0-9a-f-]{36}$/i.test(telemetry.client_request_id || "") ? telemetry.client_request_id : "",
+        server_request_id: /^[A-Za-z0-9_-]{1,128}$/.test(telemetry.server_request_id || "") ? telemetry.server_request_id : "",
+        occurrences: 1, retry_count: 0, retry_outcome: "not_retried",
+      };
+      if (context.stage === "response" && !status) {
+        const request = [...recent].reverse().find(r => Date.now() - r.time < 10000 &&
+          r.scope === who.scope && r.database === who.database && r.operation === operation &&
+          r.target_database === record.target_database && r.stage === "request");
+        if (request) return request.receipt;
+      }
       const previous = seen.get(dedup);
-      if (previous && Date.now() - previous.time < 60000)
+      if (previous && Date.now() - previous.time < 60000) {
+        previous.record.telemetry.occurrences = Math.min(10000, previous.record.telemetry.occurrences + 1);
+        changed(previous);
         return previous.receipt;
+      }
       const receipt = getReceipt();
       record.receipt = receipt;
-      seen.set(dedup, { receipt, time: Date.now() });
+      seen.set(dedup, { receipt, time: Date.now(), record, who, bearer: context.bearer || "", dirty: false, timer: null });
       if (seen.size > 100) seen.delete(seen.keys().next().value);
       recent.push({
         ...record,
@@ -361,40 +442,11 @@ const CARD_ERROR_OPERATIONS_V180 = [
         time: Date.now(),
       });
       if (recent.length > 30) recent.shift();
-      const currentMinute = Math.floor(Date.now() / 60000);
-      if (currentMinute !== minute) {
-        minute = currentMinute;
-        perMinute = 0;
-      }
-      if (++perMinute <= 10) {
-        const candidate =
-          context.bearer || (who.token ? "Bearer " + who.token : "");
-        const bearer = /^Bearer eyJ[A-Za-z0-9_.-]+$/.test(candidate)
-          ? candidate
-          : "";
-        const headers = {
-          "Content-Type": "application/json",
-          apikey: KEY,
-          ...(bearer ? { Authorization: bearer } : {}),
-        };
-        const controller = new AbortController(),
-          timer = setTimeout(() => controller.abort(), 20000);
-        void nativeFetch(OPS + "/functions/v1/error-report", {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ database: who.database, report: record }),
-          signal: controller.signal,
-          credentials: "omit",
-          cache: "no-store",
-          keepalive: true,
-          redirect: "error",
-        })
-          .then((response) => {
-            response.body?.cancel().catch(() => {});
-          })
-          .catch(() => {})
-          .finally(() => clearTimeout(timer));
-      }
+      const entry = seen.get(dedup);
+      entry.record = record;
+      entry.who = who;
+      entry.bearer = context.bearer || "";
+      sendReport(record, who, entry.bearer);
       return receipt;
     } catch {
       return null;
@@ -488,6 +540,21 @@ const CARD_ERROR_OPERATIONS_V180 = [
     } catch {
       return nativeFetch(input, options);
     }
+    const began = performance.now();
+    const clientRequestID = crypto.randomUUID();
+    const method = (options.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
+    const isRead = method === "GET" || method === "HEAD" ||
+      /(?:_list|_status|_load|_count|_counts|_cached|_my_inventory|_my_id|_ownership|_favorites|_trade_requests)$/.test(operation);
+    const signal = options.signal ?? (input instanceof Request ? input.signal : null);
+    const telemetry = (response) => ({
+      duration_ms: performance.now() - began,
+      timeout_ms: signal?.reason?.name === "TimeoutError" ? (Number(signal.reason.timeoutMs) || 0) : 0,
+      operation_kind: isRead ? "read" : "write",
+      abort_reason: signal?.aborted ? (signal.reason?.name === "TimeoutError" ? "timeout" :
+        signal.reason?.message === "CardAlbumSuperseded" ? "superseded" : "cancelled") : "none",
+      client_request_id: clientRequestID,
+      server_request_id: response?.headers.get("sb-request-id") || response?.headers.get("x-request-id") || "",
+    });
     try {
       const response = await nativeFetch(input, options);
       try {
@@ -505,7 +572,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
             return response;
           const receipt = report(
             { code, status: response.status },
-            { operation, stage: "response", target: target(url), bearer },
+            { operation, stage: "response", target: target(url), bearer, telemetry: telemetry(response) },
           );
           if (data && receipt) {
             const headers = new Headers(response.headers);
@@ -525,6 +592,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
                 details: null,
                 hint: null,
                 card_receipt: receipt,
+                card_auth_invalid: response.status === 401 || (code === "42501" &&
+                  ["認証が必要です", "認証セッションが無効です"].includes(String(data.message || "").trim())),
               }),
               {
                 status: response.status,
@@ -539,7 +608,6 @@ const CARD_ERROR_OPERATIONS_V180 = [
       }
       return response;
     } catch (error) {
-      const signal = options.signal ?? (input instanceof Request ? input.signal : null);
       const name = transportException(error, signal) || error?.name;
       if (name !== "AbortError")
         report({ name, code: error?.code }, {
@@ -547,6 +615,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
           stage: "request",
           target: target(url),
           bearer,
+          signal,
+          telemetry: telemetry(),
         });
       throw error;
     }
@@ -581,7 +651,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
       (flight ||= Promise.resolve(query).then((result) => {
         if (
           !result?.error ||
-          query.signal?.reason?.message === "CardAlbumSuperseded" ||
+          transportException(result.error, query.signal) === "AbortError" ||
           credentials(result.error) ||
           result.error.message === "CARD_ALBUM_MAINTENANCE"
         )
@@ -593,7 +663,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
           status: result.status,
           operation,
           stage: "response",
-          target: target(new URL(origin)),
+          signal: query.signal,
+          target: target(new URL(query.url || origin)),
         });
         if (!receipt) return result;
         return {
@@ -659,5 +730,5 @@ const CARD_ERROR_OPERATIONS_V180 = [
     clients.set(client, proxy);
     return proxy;
   }
-  window.CARD_DIAGNOSTICS = Object.freeze({ report, feedback, wrapClient });
+  window.CARD_DIAGNOSTICS = Object.freeze({ report, feedback, wrapClient, retryOutcome });
 })();
