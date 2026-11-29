@@ -5590,26 +5590,48 @@
       if (!("ontouchstart" in window) && !navigator.maxTouchPoints) return;
       const style = document.createElement("style");
       style.textContent = `
-        html.card-pull-refresh { overscroll-behavior-y: none; }
-        #card-pull-status { position:fixed;z-index:10000;left:50%;
-          top:calc(env(safe-area-inset-top, 0px) + 12px);transform:translateX(-50%);
-          padding:10px 18px;border:1px solid #d5e3eb;border-radius:24px;
-          background:#fff;color:#496674;box-shadow:0 3px 14px #0002;
-          font-size:13px;line-height:1.5;white-space:nowrap;pointer-events:none; }
-        #card-pull-status[hidden] { display:none !important; }
+        html.card-pull-refresh { overscroll-behavior-y:none; }
+        html.card-pull-active { overflow-anchor:none; }
+        #card-pull-status { display:flex;flex-direction:column;justify-content:center;align-items:center;
+          gap:7px;height:0;max-width:850px;margin:0 auto;padding:0;box-sizing:border-box;
+          overflow:hidden;color:var(--accent,#a36389);background:transparent;text-align:center;
+          pointer-events:none;user-select:none;transition:height 200ms ease,opacity 180ms ease; }
+        #card-pull-status[hidden] { display:none!important; }
+        #card-pull-status[data-dragging] { transition:none; }
+        #card-pull-status .card-pull-wheel { display:block;flex:0 0 32px;width:32px;height:32px; }
+        #card-pull-status svg { display:block;width:32px;height:32px;overflow:visible; }
+        #card-pull-status .card-pull-track { stroke:var(--line,#eadfe7); }
+        #card-pull-status .card-pull-arc { stroke:currentColor;stroke-linecap:round; }
+        #card-pull-status .card-pull-label { margin:0;font-size:11px;font-weight:600;line-height:1.5;
+          color:var(--muted,#8c7787);letter-spacing:.02em;white-space:nowrap; }
+        #card-pull-status[data-state="ready"] .card-pull-label { color:var(--accent,#a36389); }
+        #card-pull-status[data-state="busy"] .card-pull-wheel { animation:card-pull-spin .85s linear infinite; }
+        @keyframes card-pull-spin { to {transform:rotate(360deg);} }
+        @media(prefers-reduced-motion:reduce) {
+          #card-pull-status {transition:none;}
+          #card-pull-status[data-state="busy"] .card-pull-wheel {animation:none;}
+        }
       `;
       document.head.append(style);
-      document.documentElement.classList.add("card-pull-refresh");
+      const root = document.documentElement;
+      root.classList.add("card-pull-refresh");
       const indicator = document.createElement("div");
       indicator.id = "card-pull-status";
       indicator.hidden = true;
       indicator.setAttribute("role", "status");
       indicator.setAttribute("aria-live", "polite");
-      document.body.append(indicator);
+      indicator.setAttribute("aria-atomic", "true");
+      indicator.innerHTML = `<span class="card-pull-wheel" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><circle class="card-pull-track" cx="20" cy="20" r="15" stroke-width="3"/><circle class="card-pull-arc" cx="20" cy="20" r="15" stroke-width="3" stroke-dasharray="94.248" stroke-dashoffset="94.248" transform="rotate(-90 20 20)"/></svg></span><span class="card-pull-label"></span>`;
+      const wheel = indicator.querySelector(".card-pull-wheel");
+      const arc = indicator.querySelector(".card-pull-arc");
+      const label = indicator.querySelector(".card-pull-label");
       let gesture = null, refreshing = false, lastRefresh = 0;
+      let frame = null, closeTimer = null, busyView = null, busyUser = null;
+      const threshold = 110;
       const top = () => (document.scrollingElement?.scrollTop || window.scrollY || 0) <= 1;
       const visible = (id) => $(id) && !$(id).hidden;
-      const currentView = () => ["selection", "collection", "all-collection", "verse"].find(visible);
+      const viewIds = ["selection", "collection", "all-collection", "verse"];
+      const currentView = () => viewIds.find(visible);
       function available() {
         if (!session || !db || maintenanceActive || catalogLoading || refreshing ||
             document.hidden || saving.size || favoriteSaving.size ||
@@ -5622,86 +5644,115 @@
       }
       function nestedScroll(target) {
         for (let el = target; el && el !== document.body; el = el.parentElement) {
-          if (el.scrollHeight > el.clientHeight + 1 &&
-              /auto|scroll/.test(getComputedStyle(el).overflowY)) return true;
+          if (el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(el).overflowY)) return true;
         }
         return false;
       }
-      function cancel() {
-        gesture = null;
-        if (!refreshing) indicator.hidden = true;
+      function mount(view) { $(view)?.before(indicator); }
+      function clearFrame() { if (frame !== null) cancelAnimationFrame(frame); frame = null; }
+      function hide(immediate = false) {
+        clearFrame(); clearTimeout(closeTimer);
+        indicator.removeAttribute("data-dragging");
+        indicator.removeAttribute("aria-busy");
+        indicator.style.height = "0px";
+        if (immediate) { indicator.hidden = true; root.classList.remove("card-pull-active"); }
+        else closeTimer = setTimeout(() => {
+          indicator.hidden = true;
+          root.classList.remove("card-pull-active");
+          label.textContent = "";
+        },220);
       }
+      function paint(distance) {
+        clearTimeout(closeTimer);
+        const progress = Math.min(1, Math.max(0, distance / threshold));
+        const height = Math.min(112, distance <= threshold ? distance * .72 : threshold * .72 + (distance-threshold) * .18);
+        indicator.hidden = false;
+        indicator.setAttribute("data-dragging", "");
+        indicator.dataset.state = progress >= 1 ? "ready" : "pull";
+        root.classList.add("card-pull-active");
+        indicator.style.height = height + "px";
+        arc.style.strokeDashoffset = String(94.248 * (1 - progress * .86));
+        wheel.style.transform = `rotate(${progress * 130}deg)`;
+        const text = progress >= 1 ? "離すと更新" : "下に引いて更新";
+        if (label.textContent !== text) label.textContent = text;
+      }
+      function showBusy(view) {
+        clearFrame(); clearTimeout(closeTimer); mount(view);
+        indicator.removeAttribute("data-dragging");
+        indicator.dataset.state = "busy";
+        indicator.setAttribute("aria-busy", "true");
+        indicator.hidden = false;
+        root.classList.add("card-pull-active");
+        wheel.style.transform = "";
+        arc.style.strokeDashoffset = String(94.248 * .25);
+        indicator.style.height = "78px";
+        label.textContent = "更新中…";
+      }
+      function cancel(immediate = false) { gesture = null; if (!refreshing) hide(immediate); }
       document.addEventListener("touchstart", (event) => {
-        cancel();
+        cancel(true);
         if (event.touches.length !== 1 || !top() || !available() ||
             event.target.closest("input,textarea,select,button,a,label,summary,[contenteditable]:not([contenteditable='false'])") ||
             nestedScroll(event.target)) return;
         const touch = event.touches[0];
-        gesture = { x: touch.clientX, y: touch.clientY, id: touch.identifier,
-          view: currentView(), distance: 0 };
-      }, { passive: true });
+        gesture = { x:touch.clientX, y:touch.clientY, id:touch.identifier, view:currentView(), distance:0 };
+        mount(gesture.view);
+      }, {passive:true});
       document.addEventListener("touchmove", (event) => {
         if (!gesture) return;
         const touch = event.touches[0];
         if (event.touches.length !== 1 || touch.identifier !== gesture.id ||
             !top() || !available() || currentView() !== gesture.view) return cancel();
         const dy = touch.clientY - gesture.y, dx = Math.abs(touch.clientX - gesture.x);
-        if (dy < -4 || dx > Math.max(12, dy * 0.7)) return cancel();
-        if (dy <= 8) {
-          gesture.distance = 0;
-          indicator.hidden = true;
-          return;
-        }
+        if (dy < -4 || dx > Math.max(12, dy * .7)) return cancel();
+        if (dy <= 8) { gesture.distance = 0; hide(); return; }
         if (!event.cancelable) return cancel();
-        event.preventDefault();
-        gesture.distance = dy;
-        const message = dy >= 110 ? "指を離して更新" : "下に引っ張って更新";
-        if (indicator.textContent !== message) indicator.textContent = message;
-        indicator.hidden = false;
-      }, { passive: false });
+        event.preventDefault(); gesture.distance = dy;
+        if (frame === null) frame = requestAnimationFrame(() => {
+          frame = null;
+          if (gesture) paint(gesture.distance);
+        });
+      }, {passive:false});
       document.addEventListener("touchend", async (event) => {
         if (!gesture) return;
-        const pull = gesture;
+        const pull = gesture; gesture = null;
         const released = Array.from(event.changedTouches).some(t => t.identifier === pull.id);
-        cancel();
-        if (!released || event.touches.length || pull.distance < 110 || !top() ||
-            !available() || currentView() !== pull.view) return;
+        if (!released || event.touches.length || pull.distance < threshold || !top() ||
+            !available() || currentView() !== pull.view) { hide(); return; }
         if (lastRefresh && Date.now() - lastRefresh < 10000) {
-          toast("少し待ってから更新してください");
-          return;
+          hide();toast("少し待ってから更新してください");return;
         }
-        if (navigator.onLine === false) {
-          toast("インターネット接続を確認してください");
-          return;
-        }
-        lastRefresh = Date.now();
-        refreshing = true;
-        indicator.textContent = "更新中…";
-        indicator.hidden = false;
-        indicator.setAttribute("aria-busy", "true");
+        if (navigator.onLine === false) { hide();toast("インターネット接続を確認してください");return; }
+        lastRefresh = Date.now(); refreshing = true; busyView = pull.view; busyUser = session?.user?.id;
+        showBusy(pull.view);
         try {
           if (pull.view === "selection") {
             albumNewsFetchedAt = 0;
             await Promise.all([loadAlbumNews(), refreshAlbumOwnerSummary(true)]);
-          } else if (pull.view === "all-collection") {
-            await window.CARD_ALL.pullRefresh();
-          } else if (pull.view === "verse") {
-            await window.CARD_VERSE.pullRefresh();
-          } else {
+          } else if (pull.view === "all-collection") await window.CARD_ALL.pullRefresh();
+          else if (pull.view === "verse") await window.CARD_VERSE.pullRefresh();
+          else {
             await Promise.all([loadOwnership(true), loadFavorites(true)]);
             if (currentView() === pull.view) await catalogRefreshButton.onclick();
           }
-        } catch (error) {
-          toast(window.CARD_ERROR.message(error));
-        } finally {
-          refreshing = false;
-          indicator.hidden = true;
-          indicator.removeAttribute("aria-busy");
+        } catch (error) { toast(window.CARD_ERROR.message(error)); }
+        finally { refreshing = false; busyView = busyUser = null; hide(); }
+      }, {passive:true});
+      document.addEventListener("touchcancel", () => cancel(), {passive:true});
+      document.addEventListener("visibilitychange", () => {
+        gesture = null;
+        if (document.hidden) hide(true);
+        else if (refreshing && busyView === currentView() && busyUser === session?.user?.id) showBusy(busyView);
+      });
+      window.addEventListener("pagehide", () => { gesture = null; hide(true); });
+      const viewObserver = new MutationObserver(records => {
+        if (!records.some(record => viewIds.includes(record.target.id))) return;
+        if ((gesture && currentView() !== gesture.view) || (busyView && currentView() !== busyView)) {
+          gesture = null; hide(true);
         }
-      }, { passive: true });
-      document.addEventListener("touchcancel", cancel, { passive: true });
-      document.addEventListener("visibilitychange", cancel);
-      window.addEventListener("pagehide", cancel);
+      });
+      viewObserver.observe(document.querySelector("main") || document.body,
+        {attributes:true, subtree:true, attributeFilter:["hidden"]});
     })();
     window.CARD_ALL_HOST = {
       client: () => db,
@@ -11341,7 +11392,7 @@
       routes = window.CARD_DB;
     section(list, "アプリ情報");
     row(list, "アプリ更新版", "v181");
-    row(list, "ビルド識別子", "v181r3");
+    row(list, "ビルド識別子", "v181r2");
     section(list, "利用環境");
     const ua = navigator.userAgent || "";
     const os = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iOS / iPadOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Macintosh/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "未確認";
