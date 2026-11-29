@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="ja" data-browse-route="short">
+  <head>
+    <base href="../" />
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>カード検索｜カードアルバム</title>
+    <link rel="icon" type="image/png" href="./assets/images/icon.png" />
+    <link rel="apple-touch-icon" href="./assets/images/icon.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <meta name="apple-mobile-web-app-title" content="カードアルバム" />
+    <meta name="theme-color" content="#f6b5ce" />
+    <link
+      rel="stylesheet"
+      href="./assets/css/developer-info.css?v=20261124-v179"
+    />
+    <script defer src="./assets/js/diagnostics.js?v=v181r5-085d19228b81"></script>
+    <script
+      defer
+      src="./assets/js/app.js?v=v181r5-52e2b0337bb5"
+    ></script>
+    <link rel="stylesheet" href="./assets/css/card-list-quantity.css?v=180-r22">
+  <link rel="stylesheet" href="./assets/css/fade-unowned.css?v=180-r25">
+  <style>
+    footer .footer-note { line-height: 1.1; }
+    footer .footer-links { flex-wrap: nowrap; align-items: center; justify-content: center; gap: clamp(2px, 1.5vw, 10px); }
+    footer .footer-links button, footer .footer-links .contact-footer-link { white-space: nowrap; margin: 0; }
+    footer .footer-support-links { margin-top: 0; }
+    @media (max-width: 760px) {
+      footer .footer-links button, footer .footer-links .contact-footer-link { font-size: clamp(9px, 2.6vw, 11px); padding: 6px 2px; }
+    }
+  </style>
+</head>
+  <body>
+    <template id="page-shared" data-body-class="public-share">
+      <header class="public-header">
+        <a id="public-owner" href="./">カードアルバム</a>
+        <span class="public-readonly"
+          ><svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z"></path>
+            <circle cx="12" cy="12" r="3"></circle></svg
+          >閲覧専用</span
+        >
+      </header>
+      <main>
+        <section id="public-unavailable" hidden="">
+          <h1>このアルバムは閲覧できません</h1>
+          <p>URLや公開設定をご確認ください。</p>
+        </section>
+        <p id="public-status" role="status">所持状況を読み込み中…</p>
+        <section id="public-album" hidden="">
+          <div class="public-heading">
+            <h1 id="public-title">公開アルバム</h1>
+            <button
+              type="button"
+              id="public-refresh"
+              aria-label="所持状況を再読み込み"
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M20 8a8.5 8.5 0 1 0 .3 7M20 3v5h-5"></path></svg
+              ><span>再読み込み</span>
+            </button>
+          </div>
+          <nav id="public-scopes" aria-label="公開中のアルバム"></nav>
+          <aside
+            id="public-scope-note"
+            aria-label="表示中の公開範囲"
+            hidden=""
+          ></aside>
+          <div class="public-progress">
+            <span>総取得率</span><strong id="public-rate"></strong>
+            <div class="public-progress-track">
+              <span id="public-progress-bar"></span>
+            </div>
+            <div class="public-progress-bottom">
+              <p id="public-count"></p>
+              <details id="public-progress-details">
+                <summary aria-label="弾ごとの取得率を表示">
+                  <span aria-hidden="true"></span>
+                </summary>
+                <div id="public-series-progress"></div>
+              </details>
+            </div>
+            <div id="public-filtered-rate"></div>
+          </div>
+          <details class="public-filters">
+            <summary>
+              <span id="public-filter-label">カードを絞り込む</span
+              ><span id="public-filter-count"></span>
+            </summary>
+            <div>
+              <label
+                >フリーワード検索<input
+                  id="public-query"
+                  type="search"
+                  placeholder="名前・コードなど"
+                  autocomplete="off"
+              /></label>
+              <div id="public-fields"></div>
+              <button id="public-reset" type="button">
+                すべての絞り込みを解除
+              </button>
+            </div>
+          </details>
+          <div
+            id="public-tags"
+            class="active-filters"
+            aria-label="適用中の絞り込み"
+          ></div>
+          <div class="public-owned-wrap">
+            <div
+              id="public-owned"
+              class="owned-tabs"
+              role="group"
+              aria-label="所持状況"
+            ></div>
+          </div>
+          <div class="public-toolbar results-heading">
+            <h2 id="public-found"></h2>
+            <div class="public-display-controls">
+              <label class="display-count"
+                ><span class="display-control-label">表示件数</span
+                ><select id="public-size">
+                  <option value="20">20枚</option>
+                  <option value="50">50枚</option>
+                  <option value="100">100枚</option>
+                  <option value="all">すべて</option>
+                </select></label
+              >
+              <div
+                class="public-layout mobile-column-control"
+                role="group"
+                aria-label="一覧の並び"
+              >
+                <span id="public-layout-label" class="mobile-column-label"
+                  >カードの並び</span
+                >
+                <div class="mobile-column-buttons">
+                  <button
+                    type="button"
+                    data-public-columns="2"
+                    aria-pressed="false"
+                  >
+                    2列</button
+                  ><button
+                    type="button"
+                    data-public-columns="3"
+                    aria-pressed="true"
+                  >
+                    3列
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div id="public-cards"></div>
+          <p id="public-empty" hidden="">
+            見つかりませんでした。条件を変えて探してみてください。
+          </p>
+          <nav id="public-pages" aria-label="ページ切り替え"></nav>
+        </section>
+      </main>
+      <footer id="public-site-footer">
+        <p class="footer-note">
+          非公式のカードアルバム共有画面 ·
+          画像・カード情報は各権利者に帰属します。
+        </p>
+        <div>
+          <a
+            href="https://dcd.aikatsu.com/encore/cardlist/"
+            rel="noopener"
+            target="_blank"
+            >アイカツ！公式</a
+          ><a
+            href="https://aipri.jp/card/oa4.html"
+            rel="noopener"
+            target="_blank"
+            >アイプリ公式</a
+          >
+          <a
+            href="https://www.takaratomy-arts.co.jp/specials/primagi/"
+            target="_blank"
+            rel="noopener noreferrer"
+            >プリマジ公式</a
+          >
+        </div>
+        <div class="footer-links">
+          <button data-share-info="terms" type="button">利用規約</button
+          ><button data-share-info="privacy" type="button">
+            プライバシーポリシー</button
+          ><button data-share-info="about" type="button">
+            このサイトについて
+          </button>
+        </div>
+        <div class="footer-links footer-support-links">
+          <a class="contact-footer-link" href="./?view=contact">お問い合わせ</a>
+          <a class="contact-footer-link" href="./?view=faq">よくある質問</a>
+        </div>
+      </footer>
+      <aside
+        id="public-banner"
+        class="public-signup-banner"
+        aria-label="新規登録のご案内"
+      >
+        <button
+          type="button"
+          id="public-banner-close"
+          aria-label="新規登録の案内を閉じる"
+        >
+          ×
+        </button>
+        <div class="public-banner-copy">
+          <span>MY CARD ALBUM</span
+          ><strong>あなたのカードも、ひとつのアルバムに。</strong>
+          <p>集めたカードを記録して、コレクションを共有。</p>
+        </div>
+        <div class="public-banner-marquee" aria-hidden="true">
+          <div id="public-banner-cards"></div>
+        </div>
+        <a href="./#signup">アルバムを作成する</a>
+      </aside>
+      <dialog id="public-detail">
+        <button
+          type="button"
+          id="public-close"
+          aria-label="閉じる"
+          tabindex="-1"
+        >
+          ×
+        </button>
+        <div id="public-detail-content"></div>
+      </dialog>
+
+      <dialog id="public-info-dialog" aria-labelledby="public-info-title">
+        <div class="modal-top">
+          <h2 id="public-info-title" tabindex="-1"></h2>
+          <button type="button" id="public-info-close" aria-label="閉じる">
+            ×
+          </button>
+        </div>
+        <div class="legal-body" id="public-info-body"></div>
+      </dialog>
+    </template>
+  </body>
+</html>
