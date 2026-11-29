@@ -23,14 +23,14 @@ window.APP_CONFIG = Object.freeze({
     "image-share.js": "1e101e155b66",
     "list.js": "b37850959b23",
     "login.js": "d66508302aa8",
-    "public.js": "ca821069d6d2",
+    "public.js": "c966700a6499",
     "qr-encoder.js": "081f298a0ce2",
     "qr-tools.js": "bcc43b9ba4ec",
     "qr.js": "6c663015921d",
     "supabase.js": "546c8475d523",
     "album.css": "3eee6fd1e9d8",
     "contact.css": "1c973b01391f",
-    "shared.css": "eb5794622c5d",
+    "shared.css": "f4e5b7bc8472",
     "db-shards.js": "dc4641ec1491",
   };
   const moduleFiles = {

@@ -1,3 +1,56 @@
+/* Public browse URLs contain presentation filters only, never account/session data. */
+(() => {
+  if (window.CARD_BROWSE_LINKS) return;
+  const labels = Object.freeze({aikatsu:"アイカツ！アンコール",onegai:"おねがいアイプリ",himitsu:"ひみつのアイプリ",
+    "verse-onegai":"おねがいアイプリバース","verse-himitsu":"ひみつのアイプリバース","verse-primagi":"ワッチャプリマジ！",
+    "all-cardlist":"アイカツ！","all-stars":"アイカツスターズ！","all-friends":"アイカツフレンズ！",
+    "all-onparade":"アイカツオンパレード！","all-planet":"アイカツプラネット！","all-academy":"アイカツアカデミー！"});
+  const keys = new Set(["series","type","rarity","category","brand","character","variant","songs","group","primagi-verse-compat"]);
+  function cleanFilters(input) {
+    if (!input || typeof input !== "object" || Array.isArray(input)) throw Error("絞り込み条件の形式を確認してください。");
+    if (Object.keys(input).length > 24) throw Error("絞り込み条件が多すぎます。");
+    const result = Object.create(null);
+    for (const [key, value] of Object.entries(input)) {
+      if (!keys.has(key) && !(key.startsWith("archive:") && key.length > 8 && key.length <= 100)) throw Error("絞り込み項目を確認してください。");
+      const choices = Array.isArray(value) ? value : [value];
+      if (choices.length > 32 || choices.some(s => typeof s !== "string" || s.length > 500 || /[\u0000-\u001f]/.test(s))) throw Error("絞り込み条件を確認してください。");
+      const values = [...new Set(choices.filter(Boolean))];
+      if (values.length) result[key] = values;
+    }
+    if (JSON.stringify(result).length > 6000) throw Error("条件が長すぎます。選択項目を減らしてください。");
+    return result;
+  }
+  function parse(params) {
+    const type = params.get("type") || "aikatsu";
+    if (!Object.hasOwn(labels,type)) throw Error("指定されたシリーズを確認してください。");
+    const q = params.get("q") || "";
+    if (q.length > 500 || /[\u0000-\u001f]/.test(q)) throw Error("検索語を確認してください。");
+    const raw = params.get("f");
+    if (raw && raw.length > 6000) throw Error("絞り込み条件が長すぎます。");
+    let filters;
+    try { filters = cleanFilters(raw ? JSON.parse(raw) : {}); }
+    catch { throw Error("URLの絞り込み条件を確認してください。"); }
+    const size = params.get("size") || "20", columns = params.get("cols") || "3";
+    if (!["20","50","100","all"].includes(size) || !["2","3"].includes(columns)) throw Error("表示設定を確認してください。");
+    return {type,q,filters,size,columns,explicit:["f","q","size","cols"].some(key=>params.has(key))};
+  }
+  function build(base, state) {
+    const url = new URL(base);
+    if (url.protocol !== "https:" && !(url.protocol === "http:" && ["localhost","127.0.0.1"].includes(url.hostname))) throw Error("一般サイトのURLを確認してください。");
+    if (url.username || url.password) throw Error("一般サイトのURLを確認してください。");
+    url.search = "";url.hash = "";
+    url.searchParams.set("view","browse");url.searchParams.set("type",state.type);
+    if (state.q) url.searchParams.set("q",state.q);
+    url.searchParams.set("f",JSON.stringify(cleanFilters(state.filters || {})));
+    if (state.size && String(state.size)!=="20")url.searchParams.set("size",String(state.size));
+    if (state.columns && String(state.columns)!=="3")url.searchParams.set("cols",String(state.columns));
+    parse(url.searchParams);
+    if (url.href.length > 24000)throw Error("URLが長すぎます。選択項目を減らしてください。");
+    return url.href;
+  }
+  window.CARD_BROWSE_LINKS = Object.freeze({labels,cleanFilters,parse,build});
+})();
+
 /* Card Album: public.js. Original vendor notices: assets/licenses. */
 (() => {
   const { modules, loadModule, ensureQRBundle, ensureQREncoder } = window.CARD_RUNTIME;
@@ -159,6 +212,11 @@
         liveWanted = false,
         refreshTimer = null,
         pendingRefresh = false;
+      let initialBrowsePreset = null, browsePresetError = "", browsePresetApplied = false;
+      if (browseOnly) {
+        try { initialBrowsePreset = window.CARD_BROWSE_LINKS.parse(new URLSearchParams(location.search)); }
+        catch (error) { browsePresetError = error.message; }
+      }
       let shareReadBlockedUntil = 0;
       function showShareReadLimit(data) {
         const seconds = Math.min(300, Math.max(1, Number(data.retry_after) || 60));
@@ -204,7 +262,7 @@
         if (c.game === "aipri") {
           const code = String(c.code || "").toUpperCase();
           if (code.endsWith("P")) return "パラレル";
-          if (code.includes("M")) return "ミラクル";
+          if (/^(?:AP(?:R)?\d+|OA\d+)M-\d+/.test(code)) return "ミラクル";
         }
         return window.CARD_VISIBILITY.rarity(c.rarity || "記載なし");
       }
@@ -621,7 +679,6 @@
       document.addEventListener("card-visibility-updated", () => {
         publicCatalog = window.CARD_VISIBILITY.cache();
         if (!publicCatalog || !scope || scope.startsWith("verse-") || archive()) return;
-        const byId = new Map(publicCatalog.cards.map((c) => [c.id, c]));
         const scroll = { x: window.scrollX, y: window.scrollY };
         const dialog = $("public-detail"),
           content = $("public-detail-content");
@@ -642,9 +699,9 @@
         render();
         fillBanner();
         if (selectedId && dialog.open) {
-          selected = byId.get(selectedId) || selected;
-          if (!selected.back) side = 0;
-          detail();
+          selected = items.find(card => card.id === selectedId) || null;
+          if (!selected) { content.replaceChildren(); dialog.close(); }
+          else { if (!selected.back) side = 0; detail(); }
           dialog.scrollTop = ds;
           content.scrollTop = cs;
         }
@@ -679,8 +736,9 @@
           render();
           fillBanner();
           if (selectedId && dialog.open) {
-            selected = items.find((c) => c.id === selectedId) || selected;
-            detail();
+            selected = items.find((c) => c.id === selectedId) || null;
+            if (selected) detail();
+            else { content.replaceChildren(); dialog.close(); }
             dialog.scrollTop = ds;
             content.scrollTop = cs;
           }
@@ -692,6 +750,11 @@
           });
       });
       async function load(wanted = scope, quiet = false) {
+        if (browseOnly && browsePresetError) {
+          unavailable();
+          $("public-status").textContent = browsePresetError;
+          return;
+        }
         if (Date.now() < shareReadBlockedUntil) {
           $("public-status").textContent =
             `アクセスが集中しています。あと${Math.ceil((shareReadBlockedUntil - Date.now()) / 1000)}秒ほど待ってから再読み込みしてください。`;
@@ -816,17 +879,31 @@
                 return n ? (x.includes("リング") ? 1000000 : 0) + Number(n[1]) : -1;
               };
               const latest = [...new Set(items.flatMap(series))]
-                .filter((t) => rank(t) >= 0)
+                .filter((t) => rank(t) >= 0 && (!(scope === "onegai" || scope === "verse-onegai") || Date.now() >= Date.parse("2026-12-03T00:00:00+09:00") || rank(t) <= 4))
                 .sort((a, b) => rank(b) - rank(a))[0];
-              if (latest && !archive()) filters.series = latest;
+              if (latest && !archive() && !(browseOnly && initialBrowsePreset?.explicit && !browsePresetApplied)) filters.series = latest;
               scopeFilters.set(scope, filters);
             }
             ownership = "all";
             page = 1;
             $("public-query").value = "";
           }
-          if (filters.series && !items.some((c) => series(c).includes(filters.series)))
-            delete filters.series;
+          if (browseOnly && !browsePresetApplied && initialBrowsePreset) {
+            const allowed = new Set(fields().map(([key]) => key));
+            if (Object.keys(initialBrowsePreset.filters).some(key => !allowed.has(key)))
+              throw Error("このシリーズでは使えない絞り込み項目が指定されています。");
+            if (initialBrowsePreset.explicit) {
+              filters = Object.fromEntries(Object.entries(initialBrowsePreset.filters).map(([key,values]) => [key,window.CARD_MULTI_FILTER.pack(values)]));
+              scopeFilters.set(scope,filters);
+              $("public-query").value = initialBrowsePreset.q;
+              size = initialBrowsePreset.size === "all" ? "all" : Number(initialBrowsePreset.size);
+              $("public-size").value = String(size);
+              $("public-cards").style.setProperty("--public-columns",initialBrowsePreset.columns);
+              document.querySelectorAll("[data-public-columns]").forEach(button => button.setAttribute("aria-pressed",String(button.dataset.publicColumns===initialBrowsePreset.columns)));
+            }
+            browsePresetApplied = true;
+          }
+          // Keep multiple selections and stale bookmarks; zero matches must not widen the filter.
           fillFields();
           render();
           $("public-unavailable").hidden = true;
@@ -903,6 +980,8 @@
           detail();
           $("public-detail").tabIndex = -1;
           $("public-detail").showModal();
+          $("public-detail-content").scrollTop = 0;
+          $("public-detail").scrollTop = 0;
           $("public-detail").focus({ preventScroll: true });
           return;
         }
@@ -927,9 +1006,11 @@
         }
         render();
       };
+      let publicQueryTimer = null;
       $("public-query").oninput = () => {
         page = 1;
-        render();
+        clearTimeout(publicQueryTimer);
+        publicQueryTimer = setTimeout(render,150);
       };
       $("public-reset").onclick = () => {
         filters = {};
