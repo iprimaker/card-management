@@ -13,10 +13,10 @@
       rel="stylesheet"
       href="./assets/css/developer-info.css?v=20261124-v179"
     />
-    <script defer src="./assets/js/diagnostics.js?v=v181-3b2b5c2a6367"></script>
+    <script defer src="./assets/js/diagnostics.js?v=v181r2-20c7dc365464"></script>
     <script
       defer
-      src="./assets/js/app.js?v=v181-f0d18eacc445"
+      src="./assets/js/app.js?v=v181r2-c2fbd97dd779"
     ></script>
     <link rel="stylesheet" href="./assets/css/card-list-quantity.css?v=180-r22">
   <link rel="stylesheet" href="./assets/css/fade-unowned.css?v=180-r25">
@@ -460,11 +460,31 @@
           </div>
         </section>
         <section hidden="" id="selection">
-          <div class="selection-title">
-            <span class="eyebrow">MY ALBUMS</span>
-            <h1>どのアルバムを開く？</h1>
-            <p id="account"></p>
-            <p class="account-album-id" id="account-album-id"></p>
+          <div class="selection-title owner-profile" id="album-owner-profile" aria-labelledby="owner-profile-name">
+            <div class="owner-profile-header">
+              <span class="owner-avatar" id="owner-avatar">確認中</span>
+              <div class="owner-heading">
+                <span class="owner-eyebrow">MY ALBUM</span>
+                <h1 id="owner-profile-name">あなたのアルバム</h1>
+                <div class="owner-id-row">
+                  <p class="account-album-id" id="account-album-id"></p>
+                  <button type="button" class="owner-copy" id="owner-profile-copy" aria-label="アルバムIDをコピー" disabled>コピー</button>
+                </div>
+              </div>
+            </div>
+            <div class="owner-total">
+              <span class="owner-total-label">総所持数</span>
+              <div class="owner-total-value"><strong id="owner-total-quantity">—</strong><span>枚</span></div>
+              <p id="owner-total-types">所持状況を確認中</p>
+            </div>
+            <details class="owner-breakdown" id="owner-breakdown">
+              <summary><span>シリーズ別の内訳</span><span class="owner-chevron" aria-hidden="true"></span></summary>
+              <div class="owner-series-grid" id="owner-series-grid"></div>
+              <p class="owner-count-note">枚数は重複分を含みます。カードの所持記録を集計しています。</p>
+            </details>
+            <div class="owner-profile-status" role="status" id="owner-profile-status"></div>
+            <button type="button" class="owner-retry" id="owner-profile-retry" hidden>所持状況を再確認</button>
+            <p id="account" hidden></p>
           </div>
           <div class="album-options">
             <button class="album aikatsu" data-game="aikatsu">
