@@ -402,7 +402,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
         upstream: up,
         exception,
         version: /^v[0-9]{1,5}(?:-?r[0-9]{1,5})?$/.test(window.CARD_BUILD || "")
-          ? window.CARD_BUILD : "v181r9",
+          ? window.CARD_BUILD : "v181r12",
         target_database: context.target || "unknown",
       };
       // Timing and network state must not split the same failure into separate groups.

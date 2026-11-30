@@ -977,6 +977,8 @@
       closeMenu();
       updateHeader();
       syncBackToTop();
+      if (id !== "selection") revealedOwnerAlbumId = "";
+      renderOwnerAlbumId();
       if (id === "selection") {
         resetOwnerCardPreview();
         loadAlbumNews();
@@ -985,6 +987,7 @@
       window.scrollTo({ top: 0, left: 0, behavior: "instant" });
     }
     let albumIdentity = "";
+    let revealedOwnerAlbumId = "";
     // Invitation proof stays in memory only; reloading cannot resume a claim.
     let invitationPage =
       new URLSearchParams(location.search).get("view") === "invite";
@@ -1791,7 +1794,8 @@
       }
       if (previous !== session?.user.id) {
         albumIdentity = "";
-        $("account-album-id").textContent = "";
+        revealedOwnerAlbumId = "";
+        renderOwnerAlbumId();
         resetAlbumOwnerSummary();
         resetContactReplyNews();
         resetFavorites();
@@ -1819,7 +1823,8 @@
         ownershipReady = false;
         game = null;
         albumIdentity = "";
-        $("account-album-id").textContent = "";
+        revealedOwnerAlbumId = "";
+        renderOwnerAlbumId();
         $("account-id-value").textContent = "";
         $("account-id-message").textContent = "";
         personalMetadata.clear();
@@ -3371,9 +3376,9 @@
     }
     async function applyAlbumSession(result) {
       await authChanged("SIGNED_IN", result.session);
+      if (session?.user?.id !== result.session.user.id) return;
       albumIdentity = result.album_id;
-      $("account-album-id").textContent =
-        "アルバムID：" + window.CARD_DB.display(albumIdentity);
+      renderOwnerAlbumId();
       renderAlbumOwnerSummary();
     }
     $("auth-form").onsubmit = async (event) => {
@@ -3651,8 +3656,7 @@
       }
       albumIdentity = data;
       $("account-id-value").textContent = window.CARD_DB.display(data);
-      $("account-album-id").textContent =
-        "アルバムID：" + window.CARD_DB.display(data);
+      renderOwnerAlbumId();
       renderAlbumOwnerSummary();
     }
     $("account-id-copy").onclick = () => copyAlbumID(albumIdentity);
@@ -5377,8 +5381,6 @@
       const name = user ? nickname() : "あなた";
       $("owner-profile-name").textContent = name;
       renderOwnerCardPreview();
-      $("owner-profile-copy").disabled = !user || !albumIdentity;
-      if (!albumIdentity) $("account-album-id").textContent = "アルバムID：—";
       const mainReady = !!user && ownershipReady && ownershipLoadedUser === user;
       const archiveReady = !!user && ownerSummaryUser === user && !!ownerSummary;
       const totals = ownerCardTotals(catalog.cards, mainReady ? ownedCounts : new Map());
@@ -5471,7 +5473,32 @@
       renderAlbumOwnerSummary();
       return flight.promise;
     }
-    $("owner-profile-copy").onclick = () => albumIdentity && copyAlbumID(albumIdentity);
+    function renderOwnerAlbumId() {
+      const button = $("account-album-id");
+      const available = !!session?.user?.id && !!albumIdentity;
+      const revealed = available && revealedOwnerAlbumId === albumIdentity;
+      const value = available
+        ? revealed ? window.CARD_DB.display(albumIdentity) : "••••••••••••"
+        : "—";
+      button.textContent = `アルバムID：${value}`;
+      button.disabled = !available;
+      if (available) {
+        button.setAttribute("aria-label", revealed
+          ? `アルバムID：${value}。コピーする`
+          : "アルバムIDを表示する");
+      } else {
+        button.removeAttribute("aria-label");
+      }
+    }
+    $("account-album-id").onclick = () => {
+      if (!session?.user?.id || !albumIdentity) return;
+      if (revealedOwnerAlbumId === albumIdentity) {
+        void copyAlbumID(albumIdentity);
+        return;
+      }
+      revealedOwnerAlbumId = albumIdentity;
+      renderOwnerAlbumId();
+    };
     let lastOwnerRetry = 0;
     $("owner-profile-retry").onclick = () => {
       if (Date.now() - lastOwnerRetry < 10000) return;
@@ -11390,7 +11417,7 @@
       routes = window.CARD_DB;
     section(list, "アプリ情報");
     row(list, "アプリ更新版", "v181");
-    row(list, "ビルド識別子", window.CARD_BUILD || "v181r9");
+    row(list, "ビルド識別子", window.CARD_BUILD || "v181r12");
     section(list, "利用環境");
     const ua = navigator.userAgent || "";
     const os = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iOS / iPadOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Macintosh/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "未確認";
