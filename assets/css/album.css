@@ -2907,12 +2907,6 @@ dialog::backdrop {
   color: #b44d85;
   background: #f7eef4;
 }
-#account-album-id {
-  display: block;
-  font-size: 12px;
-  color: #897887;
-  margin-top: 6px;
-}
 #album-id-open {
   background: transparent;
   border: 0;
@@ -6170,19 +6164,6 @@ body.game-aipri #album-back-to-top:active:where(.style-album, .style-album *) {
   overflow-wrap: anywhere;
 }
 #selection #account:where(.style-album, .style-album *) {
-  display: none;
-}
-#selection #account-album-id:where(.style-album, .style-album *) {
-  display: block;
-  font-size: 10px;
-  font-weight: 400;
-  color: var(--muted, #968b95);
-  opacity: 0.72;
-  text-align: right;
-  margin: 24px 0 0;
-  overflow-wrap: anywhere;
-}
-#selection #account-album-id:empty:where(.style-album, .style-album *) {
   display: none;
 }
 .album-news:where(.style-album, .style-album *) {
@@ -20359,17 +20340,17 @@ body #verse-cards .verse-card {
 #selection .owner-heading {min-width:0;}
 #selection .owner-eyebrow {font-size:10px;letter-spacing:.16em;color:var(--muted);font-weight:700;}
 #selection .owner-heading h1 {color:var(--owner-ink);margin:5px 0 8px;font-size:clamp(18px,3vw,24px);line-height:1.45;overflow-wrap:anywhere;}
-#selection .owner-id-row {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
-#selection .owner-profile #account-album-id {
-  display:block;margin:0;color:var(--muted);font-size:11px;opacity:1;text-align:left;
-  font-variant-numeric:tabular-nums;letter-spacing:.03em;overflow-wrap:anywhere;
+#selection #account-album-id {
+  display:block;max-width:100%;min-height:34px;margin:0;padding:3px 0;
+  appearance:none;border:0;background:none;box-shadow:none;color:var(--owner-ink);
+  font-size:11px;line-height:1.6;text-align:left;text-decoration:none;
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere;touch-action:manipulation;
+  -webkit-tap-highlight-color:transparent;
 }
-#selection .owner-profile #account-album-id:empty {display:none;}
-#selection .owner-copy {
-  min-height:28px;padding:3px 9px;border:1px solid var(--line);border-radius:8px;
-  color:var(--accent);background:#fff;box-shadow:none;font-size:10px;line-height:1.4;
+#selection #account-album-id:disabled {color:var(--muted);}
+#selection #account-album-id:focus-visible {
+  outline:none;text-decoration:underline;text-underline-offset:.2em;
 }
-#selection .owner-copy:disabled {opacity:.4;}
 #selection .owner-total {align-self:center;text-align:right;min-width:0;}
 #selection .owner-total-label {font-size:11px;font-weight:600;color:var(--muted);}
 #selection .owner-total-value {display:flex;align-items:baseline;justify-content:flex-end;gap:6px;margin:4px 0;}
@@ -20391,7 +20372,7 @@ body #verse-cards .verse-card {
 #selection .owner-profile-status {grid-column:1/-1;font-size:11px;color:var(--muted);line-height:1.6;}
 #selection .owner-profile-status:empty {display:none;}
 #selection .owner-retry {grid-column:1/-1;justify-self:start;box-shadow:none;background:#fff;border:1px solid var(--line);border-radius:9px;padding:7px 12px;font-size:11px;color:var(--accent);}
-#selection .owner-copy:focus-visible,#selection .owner-breakdown > summary:focus-visible,#selection .owner-retry:focus-visible {outline:2px solid var(--accent);outline-offset:4px;}
+#selection .owner-breakdown > summary:focus-visible,#selection .owner-retry:focus-visible {outline:2px solid var(--accent);outline-offset:4px;}
 @media(max-width:600px) {
   #selection .owner-profile {padding:18px;gap:16px 12px;margin-top:16px;border-radius:20px;grid-template-columns:minmax(0,1fr) auto;}
   #selection .owner-avatar {flex-basis:44px;width:44px;height:44px;border-radius:15px;font-size:20px;}
@@ -20423,9 +20404,7 @@ body #verse-cards .verse-card {
   #selection .owner-profile-header {gap:10px;align-items:center;}
   #selection .owner-heading h1 {font-size:16px;line-height:1.45;margin:4px 0 7px;}
   #selection .owner-eyebrow {font-size:8px;letter-spacing:.12em;}
-  #selection .owner-id-row {gap:5px;}
-  #selection .owner-profile #account-album-id {font-size:9px;line-height:1.6;letter-spacing:0;}
-  #selection .owner-copy {min-height:26px;padding:3px 7px;font-size:9px;}
+  #selection #account-album-id {font-size:10px;}
   #selection .owner-total-label {font-size:10px;}
   #selection .owner-total-value {gap:3px;margin:5px 0;}
   #selection .owner-total-value > span {font-size:10px;}
