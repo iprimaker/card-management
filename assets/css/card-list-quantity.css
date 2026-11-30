@@ -10,7 +10,7 @@
 .card.card-list-quantity .list-quantity-inner {
   position: absolute; inset: 0; display: grid;
   grid-template-columns: repeat(2, minmax(0,1fr));
-  align-items: stretch; gap: 0; color: #fff;
+  align-items: stretch; gap: 0; color: inherit;
   font-variant-numeric: tabular-nums;
 }
 .card.card-list-quantity .list-quantity-inner > button,
@@ -18,16 +18,16 @@
   display: flex !important; align-items: center; justify-content: center;
   width: 100%; height: 100%; min-width: 0; min-height: 0; max-width: none; max-height: none;
   margin: 0 !important; padding: 0 !important; border: 0 !important;
-  border-radius: 0; box-shadow: none; background: transparent; color: #fff !important;
+  border-radius: 0; box-shadow: none; background: transparent; color: inherit !important;
   font: inherit; font-weight: 600; line-height: 1; box-sizing: border-box;
 }
 .card.card-list-quantity .list-quantity-inner > button { cursor: pointer; }
 /* Two full-height hit targets; the centered count never intercepts clicks. */
 .card.card-list-quantity .list-quantity-inner > button:first-child { grid-column: 1; grid-row: 1; padding-right: 35% !important; }
 .card.card-list-quantity .list-quantity-inner > button:last-child { grid-column: 2; grid-row: 1; padding-left: 35% !important; }
-.card.card-list-quantity .list-quantity-inner > output { position: absolute; inset: 0 18%; width: 64%; pointer-events: none; font-size: 1.2em; font-weight: 700; white-space: nowrap; overflow: visible; }
+.card.card-list-quantity .list-quantity-inner > output { position: absolute; inset: auto 18%; top: 50%; width: 64%; height: 1.25em; transform: translateY(-50%); pointer-events: none; font-size: 1.2em; font-weight: 700; white-space: nowrap; overflow: visible; }
 .card.card-list-quantity .list-quantity-inner > button,
-.card.card-list-quantity .list-quantity-inner > button:is(:hover,:active,:focus,:disabled) { background: transparent !important; color: #fff !important; box-shadow: none !important; transform: none !important; opacity: 1 !important; filter: none !important; transition: none !important; animation: none !important; -webkit-tap-highlight-color: transparent; }
+.card.card-list-quantity .list-quantity-inner > button:is(:hover,:active,:focus,:disabled) { background: transparent !important; color: inherit !important; box-shadow: none !important; transform: none !important; opacity: 1 !important; filter: none !important; transition: none !important; animation: none !important; -webkit-tap-highlight-color: transparent; }
 .card.card-list-quantity .ownership-button.list-quantity-controls:is(:hover,:active,:focus-within) { background: var(--accent) !important; border-color: var(--accent) !important; color: #fff !important; transform: none !important; box-shadow: none !important; }
 .card.card-list-quantity .list-quantity-inner > button:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
 .card.card-list-quantity .list-quantity-inner > button:disabled { cursor: default; }
@@ -35,3 +35,21 @@
 .card.card-list-quantity .card-image-frame { position: relative; overflow: hidden; }
 .card.card-list-quantity .card-image-frame > .private-qr-tag { z-index: 3; pointer-events: none; max-height: calc(100% - 10px); }
 
+
+.card.card-list-quantity .list-quantity-inner > output { overflow: hidden; }
+.card.card-list-quantity .list-quantity-inner > output > span {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%;
+}
+.card.card-list-quantity .list-quantity-inner > output > .list-quantity-outgoing {
+  position: absolute; inset: 0;
+}
+
+.card.card-list-quantity .ownership-button:not(.list-quantity-controls),
+.card.card-list-quantity .ownership-button:not(.list-quantity-controls):is(:hover, :active, :focus, :disabled) {
+  background: #fff;
+  border-color: var(--line);
+  color: var(--accent);
+  opacity: 1;
+  filter: none;
+  box-shadow: none;
+}

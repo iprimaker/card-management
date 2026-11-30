@@ -9274,3 +9274,32 @@ body
   padding-bottom: 0;
   margin-bottom: -3px;
 }
+
+/* Crop wrappers need explicit rules on both shared albums and guest browse pages. */
+:is(.public-image,.public-banner-image,.public-modal-image) > .card-crop-frame {
+  display:block;position:relative;box-sizing:border-box;width:100%;height:100%;
+  aspect-ratio:460/670;overflow:hidden;border-radius:inherit;background:#f3eff5;line-height:0;
+}
+:is(.public-image,.public-banner-image,.public-modal-image) > .card-crop-frame > img {
+  position:absolute!important;inset:0!important;display:block!important;
+  width:100%!important;height:100%!important;max-width:none!important;max-height:none!important;
+  padding:0!important;margin:0!important;border:0!important;object-fit:contain!important;
+  transform:var(--card-crop)!important;transform-origin:center!important;
+}
+#public-detail .public-modal-layout > div {min-width:0;}
+#public-detail .public-modal-image:has(> .card-crop-frame) {
+  width:min(100%,calc(62vh * .686567),420px);height:auto;
+  aspect-ratio:460/670;max-height:62vh;margin-inline:auto;flex:none;
+}
+#public-detail .public-modal-image > .card-crop-frame {width:100%;height:100%;aspect-ratio:460/670;}
+#public-detail .public-modal-layout dd {min-width:0;overflow-wrap:anywhere;}
+#public-detail-content .public-modal-parts article {min-width:0;}
+@supports(height:1dvh) {
+  #public-detail .public-modal-image:has(> .card-crop-frame) {width:min(100%,calc(62dvh * .686567),420px);max-height:62dvh;}
+}
+@media(max-width:760px) {
+  #public-detail .public-modal-image:has(> .card-crop-frame) {width:min(100%,calc(52vh * .686567),340px);max-height:52vh;}
+  @supports(height:1dvh) {
+    #public-detail .public-modal-image:has(> .card-crop-frame) {width:min(100%,calc(52dvh * .686567),340px);max-height:52dvh;}
+  }
+}
