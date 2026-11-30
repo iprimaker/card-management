@@ -1,8 +1,43 @@
-window.CARD_BUILD = "v181r6";
+window.CARD_BUILD = "v181r8";
 window.CARD_LIST_QUANTITY = (n, busy) => {
   const disabled = busy ? ' disabled' : '';
   if (!n) return `<button type="button" class="ownership-button" data-list-delta="1" aria-pressed="false"${disabled}>持ってない ＋</button>`;
-  return `<div class="ownership-button list-quantity-controls" role="group" aria-label="所持数"><span class="list-quantity-size-reference" aria-hidden="true">持ってない ＋</span><div class="list-quantity-inner"><button type="button" data-list-delta="-1" aria-label="1枚減らす"${disabled}>−</button><output data-digits="${String(Math.min(n,9999)).length}" aria-label="所持数 ${Math.min(n,9999)}${n>9999?'（表示上限）':''}">${Math.min(n,9999)}</output><button type="button" data-list-delta="1" aria-label="1枚増やす"${busy || n>=1000000?' disabled':''}>＋</button></div></div>`;
+  const shown = Math.min(n, 9999);
+  return `<div class="ownership-button list-quantity-controls" role="group" aria-label="所持数"><span class="list-quantity-size-reference" aria-hidden="true">持ってない ＋</span><div class="list-quantity-inner"><button type="button" data-list-delta="-1" aria-label="1枚減らす"${disabled}>−</button><output data-digits="${String(shown).length}" aria-label="所持数 ${shown}${n > 9999 ? '（表示上限）' : ''}"><span data-quantity-value>${shown}</span></output><button type="button" data-list-delta="1" aria-label="1枚増やす"${busy || n >= 1000000 ? ' disabled' : ''}>＋</button></div></div>`;
+};
+window.CARD_LIST_QUANTITY.sync = (slot, count, busy) => {
+  const previous = slot.querySelector("[data-quantity-value]");
+  const before = Number(previous?.textContent || 0);
+  const after = Math.min(count, 9999);
+  if (!count || !previous) {
+    if (Boolean(count) !== Boolean(previous)) slot.innerHTML = window.CARD_LIST_QUANTITY(count, busy);
+    else slot.querySelector("[data-list-delta='1']").disabled = busy;
+  } else {
+    slot.querySelector("[data-list-delta='-1']").disabled = busy;
+    slot.querySelector("[data-list-delta='1']").disabled = busy || count >= 1000000;
+  }
+
+  const output = slot.querySelector("output");
+  if (!output) return;
+  output.dataset.digits = String(after).length;
+  output.setAttribute("aria-label", `所持数 ${after}${count > 9999 ? "（表示上限）" : ""}`);
+  if (before === after) return;
+  const current = output.querySelector("[data-quantity-value]");
+  current.textContent = after;
+  current.getAnimations?.().forEach(animation => animation.cancel());
+  output.querySelector(".list-quantity-outgoing")?.remove();
+  if (!current.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+
+  const outgoing = document.createElement("span");
+  outgoing.className = "list-quantity-outgoing";
+  outgoing.setAttribute("aria-hidden", "true");
+  outgoing.textContent = before;
+  output.append(outgoing);
+  const direction = after > before ? 1 : -1;
+  const timing = { duration: 180, easing: "ease-out" };
+  current.animate([{ transform: `translateY(${100 * direction}%)` }, { transform: "translateY(0)" }], timing);
+  const roll = outgoing.animate([{ transform: "translateY(0)" }, { transform: `translateY(${-100 * direction}%)` }], timing);
+  roll.onfinish = () => outgoing.remove();
 };
 window.APP_CONFIG = Object.freeze({
   supabaseUrl: "https://lwbzwxoilpwouwnjgsed.supabase.co",
@@ -15,8 +50,8 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "417ac82b6e45",
-    "archive.js": "7fd75986d851",
+    "album.js": "c4b53ed4272f",
+    "archive.js": "244767bfddef",
     "common.js": "f67667c54207",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
@@ -28,7 +63,7 @@ window.APP_CONFIG = Object.freeze({
     "qr-tools.js": "bcc43b9ba4ec",
     "qr.js": "6c663015921d",
     "supabase.js": "546c8475d523",
-    "album.css": "3eee6fd1e9d8",
+    "album.css": "08c97be67337",
     "contact.css": "1c973b01391f",
     "shared.css": "f4e5b7bc8472",
     "db-shards.js": "dc4641ec1491",

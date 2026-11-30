@@ -2630,8 +2630,7 @@
         const active = owned.has(id);
         const article = button.closest(".card");
         article.classList.toggle("owned", active);
-        const markup = window.CARD_LIST_QUANTITY(quantityOf(id), !ownershipReady || (saving.has(id) || uncertainOwnership.has(id)));
-        if (button.innerHTML !== markup) button.innerHTML = markup;
+        window.CARD_LIST_QUANTITY.sync(button, quantityOf(id), !ownershipReady || saving.has(id) || uncertainOwnership.has(id));
         const frame = article.querySelector(".card-image-frame");
         frame.querySelector(".owned-badge")?.remove();
         let repeated = frame.querySelector(".card-duplicate-tag");
@@ -5376,7 +5375,7 @@
       if (!profile || $("selection").hidden) return;
       const user = session?.user?.id;
       const name = user ? nickname() : "あなた";
-      $("owner-profile-name").textContent = name + "のアルバム";
+      $("owner-profile-name").textContent = name;
       renderOwnerCardPreview();
       $("owner-profile-copy").disabled = !user || !albumIdentity;
       if (!albumIdentity) $("account-album-id").textContent = "アルバムID：—";
@@ -11392,7 +11391,7 @@
       routes = window.CARD_DB;
     section(list, "アプリ情報");
     row(list, "アプリ更新版", "v181");
-    row(list, "ビルド識別子", window.CARD_BUILD || "v181r6");
+    row(list, "ビルド識別子", window.CARD_BUILD || "v181r8");
     section(list, "利用環境");
     const ua = navigator.userAgent || "";
     const os = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iOS / iPadOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Macintosh/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "未確認";

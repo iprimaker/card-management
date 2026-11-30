@@ -641,7 +641,7 @@
       } catch {
         applyColumns("3");
       }
-      function render() {
+      function render(keepCardNodes = false) {
         if (!catalog || panel.hidden) return;
         const cards = filtered(),
           limit = size === "all" ? Math.max(1, cards.length) : Number(size),
@@ -656,8 +656,26 @@
           : "所持状況を確認できていません";
         byId("all-filtered-count").textContent =
           `見つかったカード ${cards.length.toLocaleString("ja-JP")}枚`;
-        byId("all-cards").innerHTML = cards
-          .slice((page - 1) * limit, page * limit)
+        const list = byId("all-cards");
+        const visible = cards.slice((page - 1) * limit, page * limit);
+        const existing = keepCardNodes === true ? list.querySelectorAll("[data-all-own]") : null;
+        if (existing?.length === visible.length && visible.every((card, index) => existing[index].dataset.allOwn === card.id)) {
+          for (const slot of existing) {
+            const id = slot.dataset.allOwn;
+            const count = quantity(id);
+            const article = slot.closest(".card");
+            article.classList.toggle("owned", count > 0);
+            window.CARD_LIST_QUANTITY.sync(slot, count, !inventoryReady || saving.has(id));
+            const frame = article.querySelector(".card-image-frame");
+            const duplicate = frame.querySelector(".card-duplicate-tag");
+            if (count >= 2 && !duplicate) {
+              const tag = document.createElement("span");
+              tag.className = "card-duplicate-tag";
+              tag.textContent = "重複あり";
+              frame.append(tag);
+            } else if (count < 2) duplicate?.remove();
+          }
+        } else list.innerHTML = visible
           .map((c, i) => {
             const n = quantity(c.id),
               r = values(c, "レアリティ").join(" ／ ") || values(c, "カード種別").join(" ／ ");
@@ -765,7 +783,7 @@
         const user = uid(),
           g = generation;
         saving.add(id);
-        render();
+        render(true);
         try {
           const result = await host.client().rpc("card_all_change_quantity", {
             p_card_id: id,
@@ -786,7 +804,7 @@
         } finally {
           if (user === uid() && g === generation) {
             saving.delete(id);
-            render();
+            render(true);
             document.dispatchEvent(new CustomEvent("card-album-archive-changed", {detail:{userId:user}}));
           }
         }
