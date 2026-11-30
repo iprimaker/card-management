@@ -1,4 +1,4 @@
-window.CARD_BUILD = "v181r8";
+window.CARD_BUILD = "v181r9";
 window.CARD_LIST_QUANTITY = (n, busy) => {
   const disabled = busy ? ' disabled' : '';
   if (!n) return `<button type="button" class="ownership-button" data-list-delta="1" aria-pressed="false"${disabled}>持ってない ＋</button>`;
@@ -10,22 +10,25 @@ window.CARD_LIST_QUANTITY.sync = (slot, count, busy) => {
   const before = Number(previous?.textContent || 0);
   const after = Math.min(count, 9999);
   if (!count || !previous) {
-    if (Boolean(count) !== Boolean(previous)) slot.innerHTML = window.CARD_LIST_QUANTITY(count, busy);
-    else slot.querySelector("[data-list-delta='1']").disabled = busy;
-  } else {
-    slot.querySelector("[data-list-delta='-1']").disabled = busy;
-    slot.querySelector("[data-list-delta='1']").disabled = busy || count >= 1000000;
+    if (Boolean(count) !== Boolean(previous)) {
+      slot.innerHTML = window.CARD_LIST_QUANTITY(count, busy);
+    } else {
+      slot.querySelector("[data-list-delta='1']").disabled = busy;
+    }
+    return;
   }
 
+  slot.querySelector("[data-list-delta='-1']").disabled = busy;
+  slot.querySelector("[data-list-delta='1']").disabled = busy || count >= 1000000;
   const output = slot.querySelector("output");
-  if (!output) return;
   output.dataset.digits = String(after).length;
   output.setAttribute("aria-label", `所持数 ${after}${count > 9999 ? "（表示上限）" : ""}`);
   if (before === after) return;
+
   const current = output.querySelector("[data-quantity-value]");
-  current.textContent = after;
-  current.getAnimations?.().forEach(animation => animation.cancel());
+  output.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
   output.querySelector(".list-quantity-outgoing")?.remove();
+  current.textContent = after;
   if (!current.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
 
   const outgoing = document.createElement("span");
@@ -34,10 +37,20 @@ window.CARD_LIST_QUANTITY.sync = (slot, count, busy) => {
   outgoing.textContent = before;
   output.append(outgoing);
   const direction = after > before ? 1 : -1;
-  const timing = { duration: 180, easing: "ease-out" };
-  current.animate([{ transform: `translateY(${100 * direction}%)` }, { transform: "translateY(0)" }], timing);
-  const roll = outgoing.animate([{ transform: "translateY(0)" }, { transform: `translateY(${-100 * direction}%)` }], timing);
-  roll.onfinish = () => outgoing.remove();
+  const timing = { duration: 180, easing: "ease-out", fill: "both" };
+  const incoming = current.animate([
+    { transform: `translateY(${100 * direction}%)` },
+    { transform: "translateY(0)" },
+  ], timing);
+  const leaving = outgoing.animate([
+    { transform: "translateY(0)" },
+    { transform: `translateY(${-100 * direction}%)` },
+  ], timing);
+  leaving.onfinish = () => {
+    outgoing.remove();
+    incoming.cancel();
+    leaving.cancel();
+  };
 };
 window.APP_CONFIG = Object.freeze({
   supabaseUrl: "https://lwbzwxoilpwouwnjgsed.supabase.co",
@@ -50,7 +63,7 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "c4b53ed4272f",
+    "album.js": "c24268f140f3",
     "archive.js": "244767bfddef",
     "common.js": "f67667c54207",
     "contact.js": "9136d5256fda",
@@ -63,7 +76,7 @@ window.APP_CONFIG = Object.freeze({
     "qr-tools.js": "bcc43b9ba4ec",
     "qr.js": "6c663015921d",
     "supabase.js": "546c8475d523",
-    "album.css": "08c97be67337",
+    "album.css": "59e74b681eed",
     "contact.css": "1c973b01391f",
     "shared.css": "f4e5b7bc8472",
     "db-shards.js": "dc4641ec1491",

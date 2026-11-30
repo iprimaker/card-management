@@ -5820,7 +5820,6 @@
       cards: (family) => {
         if (family === "primagi") {
           game = null;
-          document.body.classList.remove("game-primagi");
           screen("selection");
           updateHeader();
           history.replaceState(null, "", location.pathname);
@@ -11391,7 +11390,7 @@
       routes = window.CARD_DB;
     section(list, "アプリ情報");
     row(list, "アプリ更新版", "v181");
-    row(list, "ビルド識別子", window.CARD_BUILD || "v181r8");
+    row(list, "ビルド識別子", window.CARD_BUILD || "v181r9");
     section(list, "利用環境");
     const ua = navigator.userAgent || "";
     const os = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iOS / iPadOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Macintosh/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "未確認";
