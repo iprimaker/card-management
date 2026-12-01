@@ -390,6 +390,30 @@
         }
       }
       let shareReadBlockedUntil = 0;
+      let shareDeadline = 0;
+      let shareExpiryTimer;
+      const shareVerificationMs = 120000;
+      function expireShare() {
+        if (browseOnly || !shareDeadline || Date.now() < shareDeadline) return;
+        unavailable({ invalidate: false });
+        $("public-status").textContent =
+          "共有状態を確認できません。通信状態を確認して再読み込みしてください。";
+      }
+      function renewShareDeadline(confirmedAt) {
+        if (browseOnly) return;
+        clearTimeout(shareExpiryTimer);
+        shareDeadline = confirmedAt + shareVerificationMs;
+        shareExpiryTimer = setTimeout(expireShare, Math.max(0, shareDeadline - Date.now()));
+      }
+      function readShare(wanted) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(
+          Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 10000 })
+        ), 10000);
+        return Promise.resolve(client.rpc("card_album_share_read", {
+          p_token: token, p_scope: wanted || null,
+        }).abortSignal(controller.signal)).finally(() => clearTimeout(timer));
+      }
       function showShareReadLimit(data) {
         const seconds = Math.min(300, Math.max(1, Number(data.retry_after) || 60));
         shareReadBlockedUntil = Date.now() + seconds * 1000;
@@ -402,9 +426,15 @@
       }
       const scopeFilters = new Map();
       const verse = () => scope?.startsWith("verse-");
-      function unavailable() {
-        generation++;
-        busy = false;
+      function unavailable({ invalidate = true } = {}) {
+        clearTimeout(shareExpiryTimer);
+        shareDeadline = 0;
+        if (invalidate) {
+          generation++;
+          busy = false;
+          pendingRefresh = false;
+          stopLive();
+        }
         snapshot = null;
         $("public-scope-note")?.replaceChildren();
         if ($("public-scope-note")) $("public-scope-note").hidden = true;
@@ -414,8 +444,12 @@
         parts.clear();
         selected = null;
         $("public-owner").textContent = "カードアルバム";
-        $("public-cards").replaceChildren();
-        $("public-detail-content").replaceChildren();
+        for (const id of [
+          "public-cards", "public-detail-content", "public-count", "public-rate",
+          "public-filtered-rate", "public-series-progress", "public-scopes",
+          "public-tags", "public-fields", "public-found", "public-pages",
+        ]) $(id)?.replaceChildren();
+        $("public-progress-bar").style.width = "0%";
         if ($("public-detail").open) $("public-detail").close();
         $("public-album").hidden = true;
         $("public-unavailable").hidden = false;
@@ -850,7 +884,7 @@
       }
       document.addEventListener("card-visibility-updated", () => {
         publicCatalog = window.CARD_VISIBILITY.cache();
-        if (!publicCatalog || !scope || scope.startsWith("verse-") || archive()) return;
+        if (!snapshot || !publicCatalog || !scope || scope.startsWith("verse-") || archive()) return;
         const scroll = { x: window.scrollX, y: window.scrollY };
         const dialog = $("public-detail"),
           content = $("public-detail-content");
@@ -927,6 +961,7 @@
           $("public-status").textContent = browsePresetError;
           return;
         }
+        expireShare();
         if (Date.now() < shareReadBlockedUntil) {
           $("public-status").textContent =
             `アクセスが集中しています。あと${Math.ceil((shareReadBlockedUntil - Date.now()) / 1000)}秒ほど待ってから再読み込みしてください。`;
@@ -951,10 +986,7 @@
                   scopes: browseScopes,
                 },
               }
-            : await client.rpc("card_album_share_read", {
-                p_token: token,
-                p_scope: wanted || null,
-              });
+            : await readShare(wanted);
           if (g !== generation) return;
           if (r.error) throw r.error;
           if (r.data?.rate_limited === true) {
@@ -963,10 +995,8 @@
           }
           if (r.data?.available !== true) {
             if (quiet && wanted) {
-              const retry = await client.rpc("card_album_share_read", {
-                p_token: token,
-                p_scope: null,
-              });
+              unavailable({ invalidate: false });
+              const retry = await readShare(null);
               if (g !== generation) return;
               if (retry.error) throw retry.error;
               if (retry.data?.rate_limited === true) {
@@ -985,6 +1015,7 @@
             }
           }
           const snap = r.data;
+          const confirmedAt = Date.now();
           let rows,
             partMap = new Map();
           if (Object.hasOwn(archiveSystems, snap.scope)) {
@@ -1011,7 +1042,7 @@
             rows = c.data.coordinates.filter((x) => x.family === family);
             partMap = new Map(c.data.parts.map((p) => [p.id, p]));
           } else {
-            const catalog = publicCatalog || (await window.PUBLIC_CATALOG_CACHE.load(client));
+            const catalog = await window.PUBLIC_CATALOG_CACHE.load({ force: !quiet });
             publicCatalog = catalog;
             const patches = new Map(catalog.overrides.map((r) => [r.card_id, r.patch]));
             rows = catalog.cards
@@ -1030,6 +1061,8 @@
             rows = rows.filter((row) => visible.has(row.id));
           }
           if (g !== generation) return;
+          if (!browseOnly && Date.now() >= confirmedAt + shareVerificationMs)
+            throw Error("共有状態を確認できません。再読み込みしてください。");
           const changed = scope !== snap.scope || !scopeFilters.has(snap.scope);
           scope = snap.scope;
           snapshot = snap;
@@ -1096,6 +1129,7 @@
           $("public-unavailable").hidden = true;
           $("public-album").hidden = false;
           $("public-status").textContent = "";
+          renewShareDeadline(confirmedAt);
           lastRead = Date.now();
           startLive();
           fillBanner();
@@ -1110,6 +1144,7 @@
         } catch (error) {
           if (g === generation) {
             if (!quiet) unavailable();
+            else expireShare();
             $("public-status").textContent = window.CARD_ERROR.message(error);
           }
         } finally {
@@ -1292,7 +1327,7 @@
         if (box.dataset.ready || bannerFlight) return;
         bannerFlight = true;
         try {
-          const catalog = publicCatalog || (await window.PUBLIC_CATALOG_CACHE.load(client));
+          const catalog = publicCatalog || (await window.PUBLIC_CATALOG_CACHE.load());
           publicCatalog = catalog;
           const candidates = catalog.cards.filter((c) => {
             try {
@@ -1370,17 +1405,27 @@
       );
       $("public-progress-details").addEventListener("toggle", renderProgressDetails);
       document.addEventListener("visibilitychange", () => {
+        expireShare();
         if (document.hidden) stopLive();
         else if (client) {
           startLive();
           if (!busy) load(scope, true);
         }
       });
+      if (!browseOnly) {
+        setInterval(() => {
+          expireShare();
+          if (client && !busy && !document.hidden && snapshot && Date.now() - lastRead >= 60000)
+            load(scope, true);
+        }, 10000);
+      }
       window.addEventListener("pagehide", stopLive);
       window.addEventListener("focus", () => {
+        expireShare();
         if (client && !busy && Date.now() - lastRead > 60000) load(scope, true);
       });
       window.addEventListener("pageshow", (event) => {
+        expireShare();
         if (client && event.persisted) {
           startLive();
           load(scope, true);

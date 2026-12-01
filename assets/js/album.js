@@ -1693,11 +1693,7 @@
                 session?.access_token === requestToken &&
                 !maintenanceActive
               ) {
-                accountPresenceLoggingOut = true;
-                showLoginRequired(
-                  "ログイン状態を確認できません。もう一度ログインしてください。",
-                );
-                void client.auth.signOut({ scope: "local" }).catch(() => {});
+                void recoverAlbumSession();
               }
             } else {
               accountPresenceFailures = 0;
@@ -1799,6 +1795,9 @@
         resetAlbumOwnerSummary();
         resetContactReplyNews();
         resetFavorites();
+        ownershipRequest = null;
+        loadGeneration++;
+        ownershipReady = false;
         saving.clear();
         uncertainOwnership.clear();
         window.CARD_VERSE?.reset();
@@ -1862,9 +1861,7 @@
         if (catalogFallback) await fetchCatalog();
       }
     }
-    let initialCatalogPromise;
     function loadInitialCatalog() {
-      if (initialCatalogPromise) return initialCatalogPromise;
       const saved = window.PUBLIC_CATALOG_CACHE?.peek();
       if (saved?.cards.length) {
         catalogFallback = saved;
@@ -1878,8 +1875,6 @@
         applyPersonalMetadata();
         art();
       }
-      initialCatalogPromise = Promise.resolve();
-      return initialCatalogPromise;
     }
     let catalogCheckedAt = 0;
     async function fetchCatalog(force = false) {
@@ -1890,11 +1885,10 @@
         document.hidden
       )
         return false;
-      if (force) window.PUBLIC_CATALOG_CACHE.invalidate();
       catalogLoading = true;
       updateSyncIndicator();
       try {
-        const data = await window.PUBLIC_CATALOG_CACHE.load(db);
+        const data = await window.PUBLIC_CATALOG_CACHE.load({ force });
         catalogCheckedAt = Date.now();
         catalogFallback = data;
         adminOverrides.clear();
@@ -1912,13 +1906,11 @@
           fillFilters();
           render();
         }
-        if (!data.cards.length)
-          $("auth-message").textContent =
-            "カード情報を読み込めませんでした。時間をおいて再度お試しください。";
         return true;
       } catch (e) {
-        catalog.errors = [e.message];
-        $("auth-message").textContent = window.CARD_ERROR.message(e);
+        catalog.errors = [e];
+        $("data-warning").textContent = window.CARD_ERROR.message(e);
+        $("data-warning").hidden = false;
         return false;
       } finally {
         catalogLoading = false;
@@ -2649,6 +2641,12 @@
         } else repeated?.remove();
       }
     }
+    async function readQuantity(user, id) {
+      const check = await db.from("card_ownership").select("quantity")
+        .eq("user_id", user).eq("card_id", id).maybeSingle();
+      if (check.error) throw check.error;
+      return check.data ? Number(check.data.quantity) : 0;
+    }
     async function saveQuantity(id, delta, clear = false) {
       if (!requireEditingSession()) return;
       if (!session || !ownershipReady || (saving.has(id) || uncertainOwnership.has(id)) || maintenanceActive)
@@ -2662,6 +2660,8 @@
       }
       const uid = session.user.id;
       const generation = loadGeneration;
+      const operationID = window.CARD_QUANTITY_OPERATION.createID();
+      const current = () => session?.user.id === uid && generation === loadGeneration;
       const before = quantityOf(id);
       const predicted = clear
         ? 0
@@ -2676,13 +2676,16 @@
         }),
       );
       try {
-        const result = await db.rpc(
-          clear ? "card_album_clear_quantity" : "card_album_change_quantity",
+        const result = await window.CARD_QUANTITY_OPERATION.send(
+          db,
+          clear ? "card_album_clear_quantity_once" : "card_album_change_quantity_once",
           clear ? { p_card_id: id } : { p_card_id: id, p_delta: delta },
+          uid, operationID, current,
         );
         if (session?.user.id !== uid || generation !== loadGeneration) return;
         if (result.error) throw { ...result.error, status: result.status };
-        const count = Number(result.data);
+        const count = result.quantityReplayed ? await readQuantity(uid, id) : Number(result.data);
+        if (!current()) return;
         if (
           result.data === null ||
           !Number.isInteger(count) ||
@@ -2705,7 +2708,7 @@
         );
       } catch (caughtError) {
         if (session?.user.id !== uid || generation !== loadGeneration) return;
-        if (!caughtError?.status || caughtError.status >= 500 ||
+        if (caughtError?.quantityUnconfirmed || !caughtError?.status || caughtError.status === 408 || caughtError.status >= 500 || caughtError.code === "57014" ||
             ["TimeoutError", "AbortError"].includes(caughtError.name))
           uncertainOwnership.add(id);
         setLocalQuantity(id, before);
@@ -2713,22 +2716,10 @@
         toast(caughtError, "error");
 
         try {
-          const check = await db
-            .from("card_ownership")
-            .select("quantity")
-            .eq("user_id", uid)
-            .eq("card_id", id)
-            .maybeSingle();
-          if (
-            !check.error &&
-            session?.user.id === uid &&
-            generation === loadGeneration
-          ) {
-            const count = check.data ? Number(check.data.quantity) : 0;
-            if (Number.isInteger(count) && count >= 0 && count <= 1000000) {
-              setLocalQuantity(id, count);
-              uncertainOwnership.delete(id);
-            }
+          const count = await readQuantity(uid, id);
+          if (current() && Number.isInteger(count) && count >= 0 && count <= 1000000) {
+            setLocalQuantity(id, count);
+            uncertainOwnership.delete(id);
           }
         } catch {}
         if (uncertainOwnership.has(id)) {
@@ -2737,6 +2728,7 @@
         }
       } finally {
         if (session?.user.id === uid && generation === loadGeneration) {
+          ownershipMutation++;
           saving.delete(id);
           render(true);
         }
@@ -2877,13 +2869,14 @@
       $("modal-owned").hidden = !session;
       $("quantity-controls").hidden = !session || !owned.has(selected.id);
       $("quantity-value").textContent = quantityOf(selected.id) + "枚";
-      $("quantity-minus").disabled = !ownershipReady;
+      const blocked = !ownershipReady || uncertainOwnership.has(selected.id);
+      $("quantity-minus").disabled = blocked;
       $("quantity-minus").setAttribute(
         "aria-disabled",
         String(saving.has(selected.id)),
       );
       $("quantity-plus").disabled =
-        !ownershipReady || quantityOf(selected.id) >= 1000000;
+        blocked || quantityOf(selected.id) >= 1000000;
       $("quantity-plus").setAttribute(
         "aria-disabled",
         String(saving.has(selected.id)),
@@ -2896,7 +2889,7 @@
         "aria-pressed",
         String(owned.has(selected.id)),
       );
-      $("modal-owned").disabled = !ownershipReady;
+      $("modal-owned").disabled = blocked;
       $("modal-owned").setAttribute(
         "aria-disabled",
         String(saving.has(selected.id)),
@@ -2907,13 +2900,72 @@
     const accountRequests = new Set();
     function stopAccountRequests() {
       accountRequestEpoch++;
+      albumSessionRecoveryCooldown = 0;
       for (const controller of accountRequests) controller.abort();
       accountRequests.clear();
     }
+    let albumSessionRecovery = null;
+    let albumSessionRecoveryCooldown = 0;
+    function albumSessionExpiresSoon(seconds = 0) {
+      return !!session?.expires_at && session.expires_at * 1000 <= Date.now() + seconds * 1000;
+    }
+    function recoverAlbumSession(interactive = false) {
+      const client = db;
+      const uid = session?.user?.id;
+      const epoch = accountRequestEpoch;
+      const isCurrent = () => db === client && session?.user?.id === uid &&
+        epoch === accountRequestEpoch && !maintenanceActive &&
+        !accountPresenceLoggingOut;
+      if (!client || !uid || !isCurrent()) return;
+      const pending = albumSessionRecovery;
+      if (pending?.client === client && pending.epoch === epoch) {
+        pending.interactive ||= interactive;
+        return;
+      }
+      if (navigator.onLine === false || Date.now() < albumSessionRecoveryCooldown) {
+        if (interactive) toast("通信状態を確認し、少し待ってからもう一度お試しください。");
+        return;
+      }
+      const recovery = { client, epoch, interactive };
+      albumSessionRecovery = recovery;
+      void Promise.resolve().then(async () => {
+        if (!isCurrent()) return;
+        const { data, error } = await client.auth.refreshSession();
+        if (!isCurrent()) return;
+        if (error || !data?.session) {
+          if (terminalRefreshCodes.has(error?.code) ||
+              error?.name === "AuthSessionMissingError") {
+            showLoginRequired("ログインの有効期限が切れました。もう一度ログインしてください。");
+            return;
+          }
+          throw error || new Error("Session refresh returned no session");
+        }
+        if (data.session.user?.id !== uid) return;
+        albumSessionRecoveryCooldown = 0;
+        if (recovery.interactive && isCurrent()) toast("接続を更新しました。もう一度操作してください。");
+      }).catch(() => {
+        if (!isCurrent()) return;
+        albumSessionRecoveryCooldown = Date.now() + 3000;
+        if (recovery.interactive)
+          toast("通信状態を確認し、少し待ってからもう一度お試しください。");
+      }).finally(() => {
+        if (albumSessionRecovery === recovery) albumSessionRecovery = null;
+      });
+    }
+    function refreshAlbumSessionOnResume() {
+      if (!document.hidden && session?.user?.id && albumSessionExpiresSoon(30))
+        recoverAlbumSession();
+    }
+    document.addEventListener("visibilitychange", refreshAlbumSessionOnResume);
+    window.addEventListener("pageshow", refreshAlbumSessionOnResume);
+    window.addEventListener("online", refreshAlbumSessionOnResume);
     function requireEditingSession() {
-      if (session?.user?.id && session.access_token &&
-          (!session.expires_at || session.expires_at * 1000 > Date.now())) return true;
-      showLoginRequired();
+      if (!session?.user?.id) {
+        showLoginRequired();
+        return false;
+      }
+      if (session.access_token && !albumSessionExpiresSoon()) return true;
+      recoverAlbumSession(true);
       return false;
     }
     function showLoginRequired(message = "ログインしてください") {
@@ -2951,7 +3003,7 @@
       const name = decodeURIComponent(url.pathname.split("/").pop());
       return (
         /^card_admin_/.test(name) ||
-        /^card_(?:album|verse)_(?:set_|change_|clear_|delete_|share_(?:issue|delete|restore|set_))/.test(
+        /^card_(?:album|verse|all)_(?:set_|change_|clear_|delete_|share_(?:issue|delete|restore|set_))/.test(
           name,
         )
       );
@@ -2977,6 +3029,8 @@
       return new Set([
         "card_ownership",
         "card_favorites",
+        "card_all_ownership",
+        "card_all_favorites",
         "card_trade_requests",
         "card_album_ids",
         "card_personal_metadata",
@@ -2997,7 +3051,39 @@
         { status: 401 },
       );
     }
-    async function accountGuardFetch(input, options = {}) {
+    const terminalRefreshCodes = new Set([
+      "session_expired", "session_not_found", "refresh_token_not_found",
+      "refresh_token_already_used", "user_not_found",
+    ]);
+    function storedAlbumSession(authOptions) {
+      try {
+        return JSON.parse(authOptions.storage.getItem(authOptions.storageKey));
+      } catch {
+        return null;
+      }
+    }
+    function retryableRefreshResponse() {
+      return Response.json({ message: "Session refresh temporarily unavailable" }, { status: 503 });
+    }
+    async function accountGuardFetch(input, options, authOptions, isCurrentClient) {
+      const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url, location.href);
+      if (url.origin === new URL(window.APP_CONFIG.supabaseUrl).origin &&
+          url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "refresh_token") {
+        const storedToken = storedAlbumSession(authOptions)?.refresh_token;
+        const sentToken = JSON.parse(options.body || "{}").refresh_token;
+        const stillCurrent = () => isCurrentClient() &&
+          storedAlbumSession(authOptions)?.refresh_token === storedToken;
+        if (!storedToken || storedToken !== sentToken || !stillCurrent())
+          return retryableRefreshResponse();
+        const response = await window.CARD_MAINTENANCE.fetch(input, options);
+        if (!stillCurrent()) return retryableRefreshResponse();
+        if (response.ok || [502, 503, 504].includes(response.status)) return response;
+        const body = await response.clone().json().catch(() => null);
+        if (stillCurrent() && terminalRefreshCodes.has(body?.code || body?.error_code))
+          return response;
+        // Keep the SDK's stored refresh token for transient/unclassified failures.
+        return retryableRefreshResponse();
+      }
       const editing = isAccountEditRequest(input, options);
       const privateRequest = isPrivateAccountRequest(input, options);
       if (!privateRequest) return window.CARD_MAINTENANCE.fetch(input, options);
@@ -3009,14 +3095,14 @@
         options.headers ?? (input instanceof Request ? input.headers : undefined),
       );
       const authorization = headers.get("Authorization");
-      if (
-        !authorization ||
-        authorization === "Bearer " + window.APP_CONFIG.supabaseKey
-      )
-        return accountLoginResponse();
-      const uid = session.user.id,
-        epoch = accountRequestEpoch,
-        token = session.access_token;
+      const uid = session.user.id;
+      const hasCurrentBearer = () => {
+        const stored = storedAlbumSession(authOptions);
+        return isCurrentClient() && stored?.user?.id === uid &&
+          !!stored.access_token && authorization === "Bearer " + stored.access_token;
+      };
+      if (!hasCurrentBearer()) return accountLoginResponse();
+      const epoch = accountRequestEpoch, token = session.access_token;
       const controller = new AbortController();
       const callerSignal =
         options.signal || (input instanceof Request ? input.signal : null);
@@ -3029,7 +3115,7 @@
         await window.CARD_MAINTENANCE.check();
         if (controller.signal.aborted)
           throw controller.signal.reason;
-        if (epoch !== accountRequestEpoch || session?.user?.id !== uid)
+        if (epoch !== accountRequestEpoch || session?.user?.id !== uid || !hasCurrentBearer())
           return accountLoginResponse();
         response = await window.CARD_MAINTENANCE.fetch(input, {
           ...options,
@@ -3046,14 +3132,12 @@
         session?.access_token === token &&
         !maintenanceActive
       ) {
-        const client = db;
-        showLoginRequired();
-        void client?.auth.signOut({ scope: "local" }).catch(() => {});
+        if (authorization === "Bearer " + token) recoverAlbumSession();
       }
       return response;
     }
     const editingControls =
-      "[data-toggle], [data-favorite], [data-verse-own], [data-verse-adjust], [data-verse-favorite], [data-trade-side], #modal-owned, #modal-favorite, #quantity-minus, #quantity-plus, #edit-nickname, #account-delete-confirm";
+      "[data-all-own] [data-list-delta], [data-all-favorite], #all-modal-owned, #all-minus, #all-plus, [data-toggle], [data-favorite], [data-verse-own], [data-verse-adjust], [data-verse-favorite], [data-trade-side], #modal-owned, #modal-favorite, #quantity-minus, #quantity-plus, #edit-nickname, #account-delete-confirm";
     document.addEventListener(
       "click",
       (event) => {
@@ -3087,13 +3171,18 @@
           "表示ファイルを更新してください。ページを再読み込みして、もう一度お試しください。",
         );
       }
-      const client = window.CARD_DB.createClient(c.supabaseUrl, c.supabaseKey, {
-        auth: {
-          ...albumSessionStorage.options(remember),
-          detectSessionInUrl: true,
-          flowType: "implicit",
+      const authOptions = {
+        ...albumSessionStorage.options(remember),
+        detectSessionInUrl: true,
+        flowType: "implicit",
+      };
+      let client;
+      client = window.CARD_DB.createClient(c.supabaseUrl, c.supabaseKey, {
+        auth: authOptions,
+        global: {
+          fetch: (input, options = {}) =>
+            accountGuardFetch(input, options, authOptions, () => !client || db === client),
         },
-        global: { fetch: accountGuardFetch },
       });
       db = client;
       if (mode === "signup") {
@@ -3101,9 +3190,14 @@
         if (signupIssueState === "unknown") void checkSignupIssue();
       }
       albumAuthSubscription = client.auth.onAuthStateChange(
-        (event, session) => {
+        (event, next) => {
           setTimeout(() => {
-            if (db === client) authChanged(event, session);
+            if (db !== client) return;
+            const stored = storedAlbumSession(authOptions);
+            if (event === "TOKEN_REFRESHED" &&
+                (accountPresenceLoggingOut || stored?.access_token !== next?.access_token)) return;
+            if (event === "SIGNED_OUT" && stored?.access_token) return;
+            void authChanged(event, next);
           }, 0);
         },
       ).data.subscription;
@@ -3138,17 +3232,16 @@
     });
 
     async function init() {
-      const initialCards = loadInitialCatalog();
+      loadInitialCatalog();
       if (!invitationPage) buildMarquee();
       try {
         configureAlbumAuth();
+        const catalogStartup = invitationPage ? null : fetchCatalog();
         await window.CARD_MAINTENANCE.check();
         if (invitationPage) {
           const { data, error } = await db.auth.getSession();
           if (error) throw error;
           await startInvitationRegistration(data.session);
-          await initialCards;
-          await fetchCatalog();
           return;
         }
         if (callbackError) {
@@ -3182,9 +3275,9 @@
             "メールアドレスの確認が完了しました。カードアルバムを使い始められます。",
           );
         }
-        await initialCards;
-        await fetchCatalog();
         if (session && startupProbabilityRoute) {
+          await catalogStartup;
+          if (!session) return;
           chooseGame(
             startupProbabilityRoute === "aikatsu" ? "aikatsu" : "aipri",
           );
@@ -5611,7 +5704,7 @@
     );
     if (confirmPasswordButton)
       confirmPasswordButton.textContent = "パスワードを確定する";
-    // ページ先頭から下へ引いて、表示中の情報だけを更新する。
+    // ログイン画面は再読み込みし、ログイン後は表示中の情報を更新する。
     (() => {
       if (!("ontouchstart" in window) && !navigator.maxTouchPoints) return;
       const style = document.createElement("style");
@@ -5656,14 +5749,19 @@
       const threshold = 110;
       const top = () => (document.scrollingElement?.scrollTop || window.scrollY || 0) <= 1;
       const visible = (id) => $(id) && !$(id).hidden;
-      const viewIds = ["selection", "collection", "all-collection", "verse"];
+      const viewIds = ["auth", "selection", "collection", "all-collection", "verse"];
       const currentView = () => viewIds.find(visible);
       function available() {
-        if (!session || !db || maintenanceActive || catalogLoading || refreshing ||
-            document.hidden || saving.size || favoriteSaving.size ||
+        if (refreshing || document.hidden ||
             document.querySelector("dialog[open], #nav.open") ||
             (window.visualViewport && Math.abs(window.visualViewport.scale - 1) > 0.05)) return false;
         const view = currentView();
+        if (view === "auth")
+          return !session && mode === "login" && !invitationPage &&
+            !callbackPending && !$("auth-submit").disabled &&
+            !document.body.classList.contains("auth-checking");
+        if (!session || !db || maintenanceActive || catalogLoading ||
+            saving.size || favoriteSaving.size) return false;
         if (view === "all-collection") return !!window.CARD_ALL?.canPullRefresh();
         if (view === "verse") return !!window.CARD_VERSE?.canPullRefresh();
         return !!view;
@@ -5748,11 +5846,13 @@
         if (lastRefresh && Date.now() - lastRefresh < 10000) {
           hide();toast("少し待ってから更新してください");return;
         }
-        if (navigator.onLine === false) { hide();toast("インターネット接続を確認してください");return; }
+        if (pull.view !== "auth" && navigator.onLine === false) { hide();toast("インターネット接続を確認してください");return; }
         lastRefresh = Date.now(); refreshing = true; busyView = pull.view; busyUser = session?.user?.id;
         showBusy(pull.view);
         try {
-          if (pull.view === "selection") {
+          if (pull.view === "auth") {
+            location.reload();
+          } else if (pull.view === "selection") {
             albumNewsFetchedAt = 0;
             await Promise.all([loadAlbumNews(), refreshAlbumOwnerSummary(true)]);
           } else if (pull.view === "all-collection") await window.CARD_ALL.pullRefresh();
@@ -7686,6 +7786,9 @@
       let partQuantities = new Map(),
         fullQuantities = new Map();
       const quantityQueues = new Map();
+      const quantityKey = (id, part) => part === null ? "full:" + id : "part:" + part;
+      const quantityUnconfirmed = (id, part) =>
+        !!quantityQueues.get(quantityKey(id, part))?.unconfirmed;
       let inventoryRevision = 0;
       const inventoryChanges = new Map();
       function markInventoryChange(key) {
@@ -7837,8 +7940,9 @@
       }
       function quantityControls(c, part = null) {
         const q = quantity(c, part),
+          blocked = !ready || quantityUnconfirmed(c.id, part),
           target = part === null ? "" : `data-verse-part="${part}"`;
-        return `<div class="verse-quantity" role="group" aria-label="${part === null ? "フルコーデ" : esc(parts.get(part)?.slot)}の所持数"><button type="button" data-verse-adjust="-1" data-verse-own="${esc(c.id)}" ${target} aria-label="所持数を1減らす" ${!ready || q === 0 ? "disabled" : ""}>−</button><span class="verse-quantity-value" data-verse-quantity="${esc(c.id)}" ${target} aria-live="polite">${q}枚</span><button type="button" data-verse-adjust="1" data-verse-own="${esc(c.id)}" ${target} aria-label="所持数を1増やす" ${!ready || q >= 9999 ? "disabled" : ""}>＋</button></div>`;
+        return `<div class="verse-quantity" role="group" aria-label="${part === null ? "フルコーデ" : esc(parts.get(part)?.slot)}の所持数"><button type="button" data-verse-adjust="-1" data-verse-own="${esc(c.id)}" ${target} aria-label="所持数を1減らす" ${blocked || q === 0 ? "disabled" : ""}>−</button><span class="verse-quantity-value" data-verse-quantity="${esc(c.id)}" ${target} aria-live="polite">${q}枚</span><button type="button" data-verse-adjust="1" data-verse-own="${esc(c.id)}" ${target} aria-label="所持数を1増やす" ${blocked || q >= 9999 ? "disabled" : ""}>＋</button></div>`;
       }
       function ownControl(c, part = null) {
         return `<div class="verse-own-control">${ownedButton(c, part, true)}${quantityControls(c, part)}</div>`;
@@ -8207,7 +8311,7 @@
             : active
               ? "他の登録で取得済みです。この項目の所持数を1枚にします"
               : "この項目を1枚登録します";
-        return `<button type="button" title="${hint}" class="verse-owned ${active ? "is-owned" : ""} ${repeated ? "is-duplicate" : ""}" data-verse-own="${esc(c.id)}" ${part === null ? "" : `data-verse-part="${part}"`} aria-pressed="${active}" ${ready ? "" : "disabled"}>${repeated ? "重複して所有" : part === null ? (active ? "✓ フルコーデ持ってる" : "フルコーデ未獲得") : active ? "✓ 持っている" : "＋ 持っていない"}</button>`;
+        return `<button type="button" title="${hint}" class="verse-owned ${active ? "is-owned" : ""} ${repeated ? "is-duplicate" : ""}" data-verse-own="${esc(c.id)}" ${part === null ? "" : `data-verse-part="${part}"`} aria-pressed="${active}" ${ready && !quantityUnconfirmed(c.id, part) ? "" : "disabled"}>${repeated ? "重複して所有" : part === null ? (active ? "✓ フルコーデ持ってる" : "フルコーデ未獲得") : active ? "✓ 持っている" : "＋ 持っていない"}</button>`;
       }
       function renderCollection() {
         const base = pool().filter(
@@ -8484,6 +8588,7 @@
             got(c),
             state(c),
             duplicate(c),
+            quantityUnconfirmed(c.id, null),
             favorites.has(c.id),
           ]),
         ]);
@@ -8604,6 +8709,7 @@
               active = isPart
                 ? owned.has(Number(b.dataset.versePart))
                 : full(c);
+            b.disabled = !ready || quantityUnconfirmed(c.id, isPart ? Number(b.dataset.versePart) : null);
             b.classList.toggle("is-owned", active);
             b.setAttribute("aria-pressed", String(active));
             b.title =
@@ -8637,10 +8743,9 @@
             q = quantity(c, part);
           value.textContent = q + "枚";
           const group = value.parentElement;
-          group.querySelector('[data-verse-adjust="-1"]').disabled =
-            !ready || q === 0;
-          group.querySelector('[data-verse-adjust="1"]').disabled =
-            !ready || q >= 9999;
+          const blocked = !ready || quantityUnconfirmed(c.id, part);
+          group.querySelector('[data-verse-adjust="-1"]').disabled = blocked || q === 0;
+          group.querySelector('[data-verse-adjust="1"]').disabled = blocked || q >= 9999;
         });
         renderProgress();
         const base = pool().filter(
@@ -8748,7 +8853,8 @@
         if (!ready || !currentUser() || host.maintenance()) return;
         const c = catalog.coordinates.find((c) => c.id === coordinateID);
         if (!c || (partID !== null && !c.part_ids.includes(partID))) return;
-        const key = partID === null ? "full:" + coordinateID : "part:" + partID;
+        if (navigator.onLine === false || quantityUnconfirmed(coordinateID, partID)) return;
+        const key = quantityKey(coordinateID, partID);
         // 所持ボタンの再タップで、保存中の登録を解除しない。枚数の±は従来通りキューへ追加。
         if (delta === null && busy.has(key)) return;
         const q = quantity(c, partID),
@@ -8778,6 +8884,7 @@
           quantityQueues.set(key, queue);
         }
         markInventoryChange(key);
+        operation.id = window.CARD_QUANTITY_OPERATION.createID();
         queue.operations.push(operation);
         busy.add(key);
         showQueuedQuantity(queue);
@@ -8785,79 +8892,96 @@
       }
       function showQueuedQuantity(queue) {
         let value = queue.base;
-        for (const op of queue.operations)
+        for (const op of queue.unconfirmed ? [] : queue.operations)
           value = op.clear ? 0 : Math.min(9999, Math.max(0, value + op.delta));
         const map = queue.partID === null ? fullQuantities : partQuantities,
           id = queue.partID === null ? queue.coordinateID : queue.partID;
         if (value > 0) map.set(id, value);
         else map.delete(id);
         refreshEffectiveOwnership();
-        patchOwnership();
+        if (catalog && !panel.hidden) patchOwnership();
       }
+      async function reconcileQuantity(queue) {
+        const full = queue.partID === null;
+        const result = await host.client()
+          .from(full ? "card_verse_coordinate_ownership" : "card_verse_ownership")
+          .select("quantity")
+          .eq("user_id", queue.uid)
+          .eq(full ? "coordinate_id" : "part_id", full ? queue.coordinateID : queue.partID)
+          .maybeSingle();
+        if (result.error) throw result.error;
+        const quantity = result.data ? Number(result.data.quantity) : 0;
+        if (!Number.isInteger(quantity) || quantity < 0 || quantity > 9999)
+          throw Error("Unexpected ownership quantity");
+        return quantity;
+      }
+      async function resumeQuantities() {
+        const paused = [...quantityQueues.values()].filter(q => q.unconfirmed && !q.running);
+        await Promise.all(paused.map(processQuantity));
+        if (paused.some(q => quantityQueues.get(q.key) === q && q.unconfirmed))
+          throw Object.assign(
+            Error("所持数の保存結果を確認できませんでした。通信が復旧してから更新してください。"),
+            { code: "CARD_QUANTITY_UNCONFIRMED" },
+          );
+      }
+      window.addEventListener("online", () => { void resumeQuantities().catch(() => {}); });
       async function processQuantity(queue) {
         queue.running = true;
+        busy.add(queue.key);
         const current = () =>
           queue.uid === currentUser() &&
           queue.generation === generation &&
           quantityQueues.get(queue.key) === queue;
         try {
-          while (queue.operations.length && current()) {
+          while (current()) {
+            if (queue.unconfirmed) {
+              try {
+                const value = await reconcileQuantity(queue);
+                if (!current()) return;
+                queue.base = value;
+                queue.unconfirmed = false;
+                markInventoryChange(queue.key);
+                showQueuedQuantity(queue);
+              } catch {
+                if (current())
+                  host.toast("保存結果を確認できません。同じ項目の操作を保留しました。", "error");
+                return;
+              }
+            }
             const operation = queue.operations[0];
+            if (!operation || host.maintenance()) return;
             try {
-              const result = await host
-                .client()
-                .rpc("card_verse_change_quantity", {
+              const result = await window.CARD_QUANTITY_OPERATION.send(
+                host.client(), "card_verse_change_quantity_once", {
                   p_coordinate_id: queue.coordinateID,
                   p_part_id: queue.partID,
                   p_delta: operation.delta,
                   p_clear: operation.clear,
-                });
+                }, queue.uid, operation.id, current,
+              );
               if (!current()) return;
               if (result.error) throw result.error;
-              if (
-                !Number.isInteger(result.data?.quantity) ||
-                result.data.quantity < 0 ||
-                result.data.quantity > 9999
-              )
+              const value = result.quantityReplayed ? await reconcileQuantity(queue) : result.data?.quantity;
+              if (!current()) return;
+              if (!Number.isInteger(value) || value < 0 || value > 9999)
                 throw Error("Quantity save failed");
-              queue.base = result.data.quantity;
+              queue.base = value;
               ownedCheckedAt = Date.now();
             } catch (caughtError) {
               if (!current()) return;
               host.toast(caughtError, "error");
-
-              try {
-                const table =
-                    queue.partID === null
-                      ? "card_verse_coordinate_ownership"
-                      : "card_verse_ownership",
-                  column = queue.partID === null ? "coordinate_id" : "part_id",
-                  id =
-                    queue.partID === null ? queue.coordinateID : queue.partID;
-                const result = await host
-                  .client()
-                  .from(table)
-                  .select("quantity")
-                  .eq("user_id", queue.uid)
-                  .eq(column, id)
-                  .maybeSingle();
-                if (!current()) return;
-                if (!result.error) {
-                  const value = result.data?.quantity || 0;
-                  if (Number.isInteger(value) && value >= 0 && value <= 9999)
-                    queue.base = value;
-                }
-              } catch {}
+              queue.unconfirmed = true;
             }
-            if (!current()) return;
-            markInventoryChange(queue.key);
+            // A sent operation always leaves the queue, including when its response is lost.
             queue.operations.shift();
+            markInventoryChange(queue.key);
             showQueuedQuantity(queue);
           }
         } finally {
+          queue.running = false;
           if (current()) {
-            quantityQueues.delete(queue.key);
             busy.delete(queue.key);
+            if (!queue.unconfirmed) quantityQueues.delete(queue.key);
           }
         }
       }
@@ -9010,6 +9134,7 @@
               }
             }),
             ensureInventory(),
+            resumeQuantities(),
           ]);
           if (!current()) return;
           fillFilters();
@@ -9353,6 +9478,8 @@
         $("verse-sync").disabled = true;
         syncUpdateText();
         try {
+          await resumeQuantities();
+          if (!current()) return;
           // Do not adopt a response for a screen the user has already left.
           const data = await window.CARD_VERSE_CATALOG.load(host.client(), {
             family: targetFamily, force: true,
@@ -9364,7 +9491,7 @@
           render();
           host.toast("最新のコーデ情報を確認しました");
         } catch (caughtError) {
-          if (current()) host.toast("コーデ情報を取得できませんでした。時間をおいてお試しください", "error");
+          if (current()) host.toast(caughtError, "error");
         } finally {
           refreshing = false;
           $("verse-sync").disabled = false;
@@ -10965,10 +11092,13 @@
         bodyScroll = body?.scrollTop || 0;
       const position = { x: window.scrollX, y: window.scrollY };
       catalogFallback = fresh;
+      catalogCheckedAt = Date.now();
+      $("data-warning").hidden = true;
       adminOverrides.clear();
       catalog = {
         ...catalog,
         cards: fresh.cards.map((c) => ({ ...c })),
+        errors: [],
         updatedAt: fresh.state.updated_at,
         source: "live",
       };
@@ -11417,7 +11547,7 @@
       routes = window.CARD_DB;
     section(list, "アプリ情報");
     row(list, "アプリ更新版", "v181");
-    row(list, "ビルド識別子", window.CARD_BUILD || "v181r12");
+    row(list, "ビルド識別子", window.CARD_BUILD || "v181r16");
     section(list, "利用環境");
     const ua = navigator.userAgent || "";
     const os = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iOS / iPadOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Macintosh/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "未確認";

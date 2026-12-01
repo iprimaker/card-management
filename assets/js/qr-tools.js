@@ -609,7 +609,7 @@
         if (row.kind === "card") {
           const card = String(row.target_id).startsWith("aikatsu-all:")
             ? await window.CARD_ALL.resolve(row.target_id)
-            : (await window.PUBLIC_CATALOG_CACHE.load(db()))?.cards?.find(
+            : (await window.PUBLIC_CATALOG_CACHE.load())?.cards?.find(
                 (c) => c.id === row.target_id,
               );
           if (!card) throw Error("カード情報を表示できません");

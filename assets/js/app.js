@@ -1,4 +1,39 @@
-window.CARD_BUILD = "v181r12";
+window.CARD_BUILD = "v181r16";
+window.CARD_QUANTITY_OPERATION = {
+  createID() {
+    const bytes = crypto.getRandomValues(new Uint8Array(16));
+    let millis = Date.now();
+    for (let i = 5; i >= 0; i--) {
+      bytes[i] = millis % 256;
+      millis = Math.floor(millis / 256);
+    }
+    bytes[6] = (bytes[6] & 0x0f) | 0x70;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = Array.from(bytes, byte => byte.toString(16).padStart(2, "0")).join("");
+    return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16),
+      hex.slice(16, 20), hex.slice(20)].join("-");
+  },
+  async send(client, name, args, user, id, current) {
+    const parameters = { ...args, p_expected_user: user, p_operation_id: id };
+    const send = async () => {
+      const result = await client.rpc(name, parameters);
+      if (result.error) throw { ...result.error, status: result.status };
+      return result;
+    };
+    try {
+      return await send();
+    } catch (error) {
+      const transient = !error?.status || error.status === 408 || error.status >= 500 ||
+        ["40001", "57014", "55P03"].includes(error?.code);
+      if (!transient || !current() || navigator.onLine === false) throw error;
+      try {
+        return { ...await send(), quantityReplayed: true };
+      } catch (retryError) {
+        throw { ...retryError, message: retryError?.message, quantityUnconfirmed: true };
+      }
+    }
+  },
+};
 window.CARD_LIST_QUANTITY = (n, busy) => {
   const disabled = busy ? ' disabled' : '';
   if (!n) return `<button type="button" class="ownership-button" data-list-delta="1" aria-pressed="false"${disabled}>持ってない ＋</button>`;
@@ -63,21 +98,21 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "a1bf71a422ce",
-    "archive.js": "244767bfddef",
-    "common.js": "f67667c54207",
+    "album.js": "72e64a437f5d",
+    "archive.js": "10b5568bfd73",
+    "common.js": "9c34f0344e83",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
     "image-share.js": "1e101e155b66",
     "list.js": "b37850959b23",
     "login.js": "d66508302aa8",
-    "public.js": "ea02d78a1f2a",
+    "public.js": "ff93abcc87aa",
     "qr-encoder.js": "081f298a0ce2",
-    "qr-tools.js": "bcc43b9ba4ec",
+    "qr-tools.js": "cfbe669098db",
     "qr.js": "6c663015921d",
     "supabase.js": "546c8475d523",
     "album.css": "f28788a054a3",
-    "contact.css": "1c973b01391f",
+    "contact.css": "58f076a7e34c",
     "shared.css": "f4e5b7bc8472",
     "db-shards.js": "dc4641ec1491",
   };
@@ -211,7 +246,7 @@ window.APP_CONFIG = Object.freeze({
       : requestedPage === "card-registration"
         ? ["common.js", "account-tools.js"]
         : route === "shared"
-          ? ["common.js"]
+          ? ["common.js", "list.js", "public.js"]
           : [
               "common.js",
               "list.js",
@@ -282,6 +317,10 @@ window.APP_CONFIG = Object.freeze({
   (() => {
     "use strict";
     const safe = new Set([
+      'カード情報を読み込めませんでした。時間をおいて再度お試しください。',
+      '所持数の保存結果を確認できませんでした。通信が復旧してから更新してください。',
+      '保存結果を確認できません。同じ項目の操作を保留しました。',
+      '保存結果を確認できません。所持状況を更新するまで、このカードの操作を保留します。',
       "IDまたはパスワードが異なります。",
       " 一覧への反映に失敗しました。アルバムに戻る前に再読み込みしてください。",
       "2〜8文字で入力してください。",
@@ -646,6 +685,7 @@ window.APP_CONFIG = Object.freeze({
       const text = fields(error).text;
       return (
         classify(error) === "credentials" ||
+        error?.code === "CARD_QUANTITY_UNCONFIRMED" ||
         (safe.has(text) &&
           /入力してください|確認してください|同意|上限|メンテナンス中は|ログインしてください|確認メールのリンク|有効期限|組み合わせ/.test(
             text,
@@ -812,28 +852,15 @@ window.APP_CONFIG = Object.freeze({
       });
       return;
     }
-    const visibilityModule = Promise.all([Promise.resolve(), Promise.resolve()])
-      .then(() => script("maintenance-warning.js"))
-      .then(() => script("guest-access.js"))
-      .then(() => window.CARD_GUEST_ACCESS.ready)
-      .then(() => script("card-visibility.js"));
-    const dependencies = visibilityModule
-      .then(() => window.CARD_VISIBILITY.ready)
-      .then(() => {
-        if (["shared", "browse"].includes(page))
-          for (const file of ["list.js", "public.js"])
-            void loadFile(file).catch(() => {});
-      });
-    const preview =
-      page === "album" && !invitationRoute
-        ? visibilityModule
-            .then(() => script("startup.js"))
-            .then(() => {
-              window.CARD_STARTUP_PREVIEW.paint(
-                document.getElementById("auth-art"),
-              );
-            })
-        : Promise.resolve();
+    const catalogPage = ["album", "shared", "browse"].includes(page);
+    const dependencies = script("maintenance-warning.js").then(async () => {
+      if (page === "album" || page === "browse") await script("guest-access.js");
+      if (page === "browse") await window.CARD_GUEST_ACCESS.ready;
+      if (catalogPage) await script("card-visibility.js");
+    });
+    const preview = page === "album" && !invitationRoute
+      ? script("startup.js").catch(() => {})
+      : Promise.resolve();
     Promise.all([styles, dependencies, preview])
       .then(() =>
         ["album", "browse", "shared"].includes(page)

@@ -170,20 +170,25 @@
             () => !document.hidden,
           );
           // Never turn an unavailable status check into an expensive full-catalog read.
-          if (statusResult.error || !statusResult.data?.fingerprint)
+          if (statusResult.error) throw { ...statusResult.error, status: statusResult.status };
+          if (!statusResult.data?.fingerprint)
             throw Error(
               "公開設定を確認できませんでした。時間をおいて再度お試しください。",
             );
           const status = statusResult.data;
           if (snapshot && status.fingerprint === fingerprint) {
+            const recovered = failures > 0;
             lastSuccess = Date.now();
             failures = 0;
             retryAt = 0;
             schedule(status);
+            if (recovered)
+              document.dispatchEvent(new CustomEvent("card-visibility-updated"));
             return snapshot;
           }
-          const { data, error } = await rpc("card_visibility_display_catalog");
-          if (error || !Array.isArray(data?.cards))
+          const { data, error, status: httpStatus } = await rpc("card_visibility_display_catalog");
+          if (error) throw { ...error, status: httpStatus };
+          if (!Array.isArray(data?.cards))
             throw Error(
               "公開設定を確認できませんでした。通信状態を確認して再読み込みしてください。",
             );
@@ -199,8 +204,7 @@
           retryAt = 0;
           const next = mark();
           const changed =
-            stamp !== undefined &&
-            (next !== stamp || oldFingerprint !== fingerprint);
+            next !== stamp || oldFingerprint !== fingerprint;
           stamp = next;
           if (changed)
             document.dispatchEvent(new CustomEvent("card-visibility-updated"));
@@ -256,8 +260,11 @@
         },
       };
       window.CARD_VISIBILITY = api;
-      api.ready = refresh();
-      window.addEventListener("online", () => refresh().catch(() => {}));
+      refresh().catch(() => {});
+      window.addEventListener("online", () => {
+        retryAt = 0;
+        refresh({ force: true }).catch(() => {});
+      });
       document.addEventListener("visibilitychange", () => {
         clearTimeout(timer);
         if (!document.hidden)
@@ -3914,9 +3921,8 @@
             (() => {
               window.PUBLIC_CATALOG_CACHE = {
                 peek: () => window.CARD_VISIBILITY.cache(),
-                invalidate() {},
-                async load() {
-                  await window.CARD_VISIBILITY.refresh();
+                async load({ force = false } = {}) {
+                  await window.CARD_VISIBILITY.refresh({ force });
                   return window.CARD_VISIBILITY.cache();
                 },
               };

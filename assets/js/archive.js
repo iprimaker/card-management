@@ -60,6 +60,8 @@
         side = 0,
         lastFocus = null;
       const saving = new Set();
+      const uncertain = new Set();
+      const quantityBlocked = id => saving.has(id) || uncertain.has(id);
       let favorites = new Set(),
         favoritesReady = false,
         favoritesOwner = null,
@@ -279,6 +281,7 @@
         inventoryRequest = null;
         inventoryChecked = 0;
         saving.clear();
+        uncertain.clear();
         favorites = new Set();
         favoritesReady = false;
         favoritesOwner = null;
@@ -307,7 +310,7 @@
           inventoryRequest = null;
         }
         if (inventoryRequest) return inventoryRequest;
-        if (!force && inventoryReady && Date.now() - inventoryChecked < 60000) return;
+        if (!force && !uncertain.size && inventoryReady && Date.now() - inventoryChecked < 60000) return;
         const g = generation,
           revision = inventoryRevision;
         const task = (async () => {
@@ -327,6 +330,7 @@
           }
           if (saving.size || revision !== inventoryRevision) return;
           inventory = new Map(all.map((r) => [r.card_id, Number(r.quantity)]));
+          uncertain.clear();
           inventoryReady = true;
           inventoryChecked = Date.now();
         })();
@@ -665,7 +669,7 @@
             const count = quantity(id);
             const article = slot.closest(".card");
             article.classList.toggle("owned", count > 0);
-            window.CARD_LIST_QUANTITY.sync(slot, count, !inventoryReady || saving.has(id));
+            window.CARD_LIST_QUANTITY.sync(slot, count, !inventoryReady || quantityBlocked(id));
             const frame = article.querySelector(".card-image-frame");
             const duplicate = frame.querySelector(".card-duplicate-tag");
             if (count >= 2 && !duplicate) {
@@ -679,7 +683,7 @@
           .map((c, i) => {
             const n = quantity(c.id),
               r = values(c, "レアリティ").join(" ／ ") || values(c, "カード種別").join(" ／ ");
-            return `<article data-card-layout="rows" class="card card-list-quantity ${n ? "owned" : ""}">${favoriteButton(c)}<button type="button" class="card-trigger card-image-trigger" data-all-detail="${c.id}" aria-label="${esc(c.name)}の詳細"><span class="card-image-frame">${window.CARD_IMAGE_TRANSFORM.wrap(`<img data-card-image src="${esc(c.front)}" alt="${esc(c.name)}" loading="${i < 4 ? "eager" : "lazy"}" decoding="async">`, c.frontTransform)}${n >= 2 ? '<span class="card-duplicate-tag">重複あり</span>' : ""}${window.CARD_QR?.badge("card", c.id) || ""}</span></button><div class="card-code-row"><button type="button" class="card-code-link" data-all-detail="${c.id}" aria-label="${esc(c.name)}の詳細"><span class="code">${esc(c.code)}</span></button>${window.CARD_RARITY_LABEL(r || "レアリティ未取得")}</div><button type="button" class="card-trigger card-text-trigger" data-all-detail="${c.id}" aria-label="${esc(c.name)}の詳細"><span class="card-meta"><span>${esc(values(c, "キャラ名").join(" ／ "))}</span></span><span class="card-name">${esc(c.name)}</span></button><div class="list-quantity-slot" data-all-own="${c.id}">${window.CARD_LIST_QUANTITY(n, !inventoryReady || saving.has(c.id))}</div></article>`;
+            return `<article data-card-layout="rows" class="card card-list-quantity ${n ? "owned" : ""}">${favoriteButton(c)}<button type="button" class="card-trigger card-image-trigger" data-all-detail="${c.id}" aria-label="${esc(c.name)}の詳細"><span class="card-image-frame">${window.CARD_IMAGE_TRANSFORM.wrap(`<img data-card-image src="${esc(c.front)}" alt="${esc(c.name)}" loading="${i < 4 ? "eager" : "lazy"}" decoding="async">`, c.frontTransform)}${n >= 2 ? '<span class="card-duplicate-tag">重複あり</span>' : ""}${window.CARD_QR?.badge("card", c.id) || ""}</span></button><div class="card-code-row"><button type="button" class="card-code-link" data-all-detail="${c.id}" aria-label="${esc(c.name)}の詳細"><span class="code">${esc(c.code)}</span></button>${window.CARD_RARITY_LABEL(r || "レアリティ未取得")}</div><button type="button" class="card-trigger card-text-trigger" data-all-detail="${c.id}" aria-label="${esc(c.name)}の詳細"><span class="card-meta"><span>${esc(values(c, "キャラ名").join(" ／ "))}</span></span><span class="card-name">${esc(c.name)}</span></button><div class="list-quantity-slot" data-all-own="${c.id}">${window.CARD_LIST_QUANTITY(n, !inventoryReady || quantityBlocked(c.id))}</div></article>`;
           })
           .join("");
         byId("all-empty").hidden = cards.length > 0;
@@ -773,8 +777,14 @@
         page = 1;
         render();
       }
+      async function readQuantity(user, id) {
+        const check = await host.client().from("card_all_ownership")
+          .select("quantity").eq("user_id", user).eq("card_id", id).maybeSingle();
+        if (check.error) throw check.error;
+        return check.data ? Number(check.data.quantity) : 0;
+      }
       async function changeQuantity(id, delta, clear = false) {
-        if (!uid() || host.maintenance() || !inventoryReady || saving.has(id) || !validId(id))
+        if (!uid() || host.maintenance() || !inventoryReady || quantityBlocked(id) || !validId(id))
           return;
         if (navigator.onLine === false) {
           host.toast("通信に接続されていません。接続を確認して、もう一度お試しください。", "error");
@@ -782,17 +792,21 @@
         }
         const user = uid(),
           g = generation;
+        const operationID = window.CARD_QUANTITY_OPERATION.createID();
+        const current = () => user === uid() && g === generation;
         saving.add(id);
+        inventoryRevision++;
         render(true);
         try {
-          const result = await host.client().rpc("card_all_change_quantity", {
-            p_card_id: id,
-            p_delta: delta,
-            p_clear: clear,
-          });
+          const result = await window.CARD_QUANTITY_OPERATION.send(
+            host.client(), "card_all_change_quantity_once",
+            { p_card_id: id, p_delta: delta, p_clear: clear },
+            user, operationID, current,
+          );
           if (user !== uid() || g !== generation) return;
           if (result.error) throw result.error;
-          const count = Number(result.data);
+          const count = result.quantityReplayed ? await readQuantity(user, id) : Number(result.data);
+          if (!current()) return;
           if (result.data === null || !Number.isInteger(count) || count < 0 || count > 1000000)
             throw Error();
           inventoryRevision++;
@@ -800,9 +814,25 @@
           else inventory.delete(id);
           inventoryChecked = Date.now();
         } catch (e) {
-          if (user === uid() && g === generation) host.toast(e, "error");
+          if (user !== uid() || g !== generation) return;
+          uncertain.add(id);
+          inventoryChecked = 0;
+          host.toast(e, "error");
+          try {
+            const count = await readQuantity(user, id);
+            if (!current()) return;
+            if (!Number.isInteger(count) || count < 0 || count > 1000000)
+              throw Error("Unexpected ownership quantity");
+            if (count) inventory.set(id, count);
+            else inventory.delete(id);
+            uncertain.delete(id);
+          } catch {
+            if (user === uid() && g === generation)
+              host.toast("保存結果を確認できません。所持状況を更新するまで、このカードの操作を保留します。", "error");
+          }
         } finally {
           if (user === uid() && g === generation) {
+            inventoryRevision++;
             saving.delete(id);
             render(true);
             document.dispatchEvent(new CustomEvent("card-album-archive-changed", {detail:{userId:user}}));
@@ -864,7 +894,7 @@
         if (!selected) return;
         byId("all-favorite-controls").innerHTML = favoriteButton(selected, true);
         const n = quantity(selected.id),
-          busy = saving.has(selected.id) || !inventoryReady;
+          busy = quantityBlocked(selected.id) || !inventoryReady;
         byId("all-modal-owned").textContent = n ? "✓ 持っている" : "＋ 持っていない";
         byId("all-modal-owned").classList.toggle("is-owned", n > 0);
         byId("all-modal-owned").disabled = busy;
@@ -1104,14 +1134,16 @@
       };
       document.addEventListener("private-qr-changed", render);
       window.addEventListener("resize", syncNavigation, { passive: true });
-      window.addEventListener("focus", async () => {
+      async function refreshOnReturn() {
         if (!panel.hidden && uid() && !saving.size) {
           try {
             await Promise.all([loadInventory(), loadFavorites()]);
             render();
           } catch {}
         }
-      });
+      }
+      window.addEventListener("focus", refreshOnReturn);
+      window.addEventListener("online", refreshOnReturn);
       window.CARD_ALL = {
         canPullRefresh() {
           return !saving.size && !favoriteSaving.size && !inventoryRequest &&

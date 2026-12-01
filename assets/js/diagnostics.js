@@ -56,7 +56,9 @@ const CARD_ERROR_OPERATIONS_V180 = [
   "card_admin_verse_list",
   "card_admin_verse_save",
   "card_album_change_quantity",
+  "card_album_change_quantity_once",
   "card_album_clear_quantity",
+  "card_album_clear_quantity_once",
   "card_album_command_execute",
   "card_album_command_prepare",
   "card_album_delete_self",
@@ -80,6 +82,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
   "card_album_share_delete",
   "card_album_share_issue",
   "card_album_share_notify",
+  "card_album_site_status",
   "card_album_share_read",
   "card_album_share_restore",
   "card_album_share_set_scope",
@@ -88,6 +91,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
   "card_album_shares",
   "card_album_touch_activity",
   "card_all_change_quantity",
+  "card_all_change_quantity_once",
   "card_all_favorites",
   "card_all_ownership",
   "card_all_set_favorite",
@@ -129,6 +133,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
   "card_verse_catalog_family_cached",
   "card_verse_catalog_related_count",
   "card_verse_change_quantity",
+  "card_verse_change_quantity_once",
   "card_verse_coordinate_ownership",
   "card_verse_coordinates",
   "card_verse_favorites",
@@ -150,8 +155,23 @@ const CARD_ERROR_OPERATIONS_V180 = [
   "use strict";
   if (window.CARD_DIAGNOSTICS) return;
   const operations = new Set(CARD_ERROR_OPERATIONS_V180);
+  const readRPCs = new Set([
+    "card_visibility_display_catalog",
+    "card_album_maintenance_warning_schedule",
+    "card_album_share_read",
+    "card_album_login_identifier",
+    "card_album_registration_status_v3",
+    "card_album_shard_status_v1",
+  ]);
+  let leavingPage = false;
+  window.addEventListener("pagehide", () => { leavingPage = true; });
+  window.addEventListener("pageshow", () => { leavingPage = false; });
   const OPS = "https://dwhlljqfredkiijrimwe.supabase.co";
-  const KEY = "sb_publishable_DI0p9r9UnHDZXryphpWCxg_ZhO8Bc8u";
+  const relays = new Map([
+    ["main", ["https://lwbzwxoilpwouwnjgsed.supabase.co", "sb_publishable_jlUX1NvdSld0LhweVMuUBg_nKQZ_xPG"]],
+    ["A", ["https://jalviddujtkkjniawytl.supabase.co", "sb_publishable_Q2Mvjn5JCjvA3ilgU1sSDQ_ZshVcevN"]],
+    ["operations", [OPS, "sb_publishable_DI0p9r9UnHDZXryphpWCxg_ZhO8Bc8u"]],
+  ]);
   const nativeFetch = window.fetch.bind(window),
     seen = new Map(),
     recent = [];
@@ -176,6 +196,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
     "over_request_rate_limit",
     "over_email_send_rate_limit",
     "session_expired",
+    "session_not_found",
+    "user_not_found",
     "refresh_token_not_found",
     "refresh_token_already_used",
     "PGRST301",
@@ -220,15 +242,31 @@ const CARD_ERROR_OPERATIONS_V180 = [
       )
     );
   }
-  function identity() {
+  function tokenClaims(bearer, source) {
+    if (!/^Bearer eyJ[A-Za-z0-9_.-]{10,8189}$/.test(bearer)) return null;
+    try {
+      const claims = JSON.parse(atob(bearer.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")));
+      const url = relays.get(source)?.[0];
+      return url && claims.iss === url + "/auth/v1" && claims.role === "authenticated" ? claims : null;
+    } catch {
+      return null;
+    }
+  }
+  function identity(context) {
     const cfg = window.APP_CONFIG || {};
     const host = window.CARD_SHARE_HOST || window.CARD_CONTACT_HOST;
     const session = host?.session?.();
+    const selected = cfg.operationsAdmin ? "operations" : window.CARD_DB?.key || "main";
+    const requestBearer = context.bearer || "";
+    const requestClaims = tokenClaims(requestBearer, context.target);
+    // A request token can only return to its own project's relay.
+    if (requestClaims && (context.target !== "operations" || cfg.operationsAdmin)) {
+      return { database: context.target, bearer: requestBearer, scope: requestClaims.sub || "anonymous" };
+    }
+    const bearer = session?.access_token ? "Bearer " + session.access_token : "";
     return {
-      database: cfg.operationsAdmin
-        ? "operations"
-        : window.CARD_DB?.key || "main",
-      token: session?.access_token || "",
+      database: selected,
+      bearer: tokenClaims(bearer, selected) ? bearer : "",
       scope: session?.user?.id || "anonymous",
     };
   }
@@ -273,48 +311,42 @@ const CARD_ERROR_OPERATIONS_V180 = [
       return "runtime";
     }
   }
-  function sendReport(record, who, requestBearer = "") {
-      const currentMinute = Math.floor(Date.now() / 60000);
-      if (currentMinute !== minute) {
-        minute = currentMinute;
-        perMinute = 0;
-      }
-      if (++perMinute <= 10) {
-        const candidate =
-          requestBearer || (who.token ? "Bearer " + who.token : "");
-        const bearer = /^Bearer eyJ[A-Za-z0-9_.-]+$/.test(candidate)
-          ? candidate
-          : "";
-        const headers = {
-          "Content-Type": "application/json",
-          apikey: KEY,
-          ...(bearer ? { Authorization: bearer } : {}),
-        };
-        const controller = new AbortController(),
-          timer = setTimeout(() => controller.abort(), 20000);
-        void nativeFetch(OPS + "/functions/v1/error-report", {
-          method: "POST",
-          headers,
-          body: JSON.stringify({ database: who.database, report: record }),
-          signal: controller.signal,
-          credentials: "omit",
-          cache: "no-store",
-          keepalive: true,
-          redirect: "error",
-        })
-          .then((response) => {
-            response.body?.cancel().catch(() => {});
-          })
-          .catch(() => {})
-          .finally(() => clearTimeout(timer));
-      }
+  function sendReport(record, who) {
+    const relay = relays.get(who.database);
+    if (!relay) return;
+    const currentMinute = Math.floor(Date.now() / 60000);
+    if (currentMinute !== minute) {
+      minute = currentMinute;
+      perMinute = 0;
+    }
+    if (++perMinute > 10) return;
+    const [url, key] = relay;
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 22000);
+    void nativeFetch(url + "/functions/v1/error-report-relay", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        apikey: key,
+        ...(who.bearer ? { Authorization: who.bearer } : {}),
+      },
+      body: JSON.stringify({ report: record }),
+      signal: controller.signal,
+      credentials: "omit",
+      cache: "no-store",
+      keepalive: true,
+      redirect: "error",
+    })
+      .then(response => response.body?.cancel().catch(() => {}))
+      .catch(() => {})
+      .finally(() => clearTimeout(timer));
   }
   function flush(entry) {
     clearTimeout(entry.timer);
     entry.timer = null;
     if (!entry.dirty) return;
     entry.dirty = false;
-    sendReport(entry.record, entry.who, entry.bearer);
+    sendReport(entry.record, entry.who);
   }
   function changed(entry) {
     entry.dirty = true;
@@ -338,20 +370,11 @@ const CARD_ERROR_OPERATIONS_V180 = [
       )
         return null;
       const existing = receiptPattern.exec(
-        typeof error === "string" ? error : error?.message || "",
+        typeof error === "string" ? error : error?.card_receipt || error?.message || "",
       );
       if (existing) return existing[0];
       if (transportException(error, context.signal) === "AbortError") return null;
-      const who = identity();
-      // Scope deduplication to the request's user during authentication transitions.
-      // This local value is never accepted as a server identity or written to a report.
-      try {
-        const token = (context.bearer || "").replace(/^Bearer /, "");
-        const payload = JSON.parse(
-          atob(token.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")),
-        );
-        if (/^[0-9a-f-]{36}$/i.test(payload.sub || "")) who.scope = payload.sub;
-      } catch {}
+      const who = identity(context);
       const up = upstreams.has(error?.code) ? error.code : "",
         status = Number(
           error?.status || error?.statusCode || context.status || 0,
@@ -402,7 +425,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
         upstream: up,
         exception,
         version: /^v[0-9]{1,5}(?:-?r[0-9]{1,5})?$/.test(window.CARD_BUILD || "")
-          ? window.CARD_BUILD : "v181r12",
+          ? window.CARD_BUILD : "v181r16",
         target_database: context.target || "unknown",
       };
       // Timing and network state must not split the same failure into separate groups.
@@ -433,7 +456,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
       }
       const receipt = getReceipt();
       record.receipt = receipt;
-      seen.set(dedup, { receipt, time: Date.now(), record, who, bearer: context.bearer || "", dirty: false, timer: null });
+      seen.set(dedup, { receipt, time: Date.now(), record, who, dirty: false, timer: null });
       if (seen.size > 100) seen.delete(seen.keys().next().value);
       recent.push({
         ...record,
@@ -445,8 +468,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
       const entry = seen.get(dedup);
       entry.record = record;
       entry.who = who;
-      entry.bearer = context.bearer || "";
-      sendReport(record, who, entry.bearer);
+      sendReport(record, who);
       return receipt;
     } catch {
       return null;
@@ -456,13 +478,10 @@ const CARD_ERROR_OPERATIONS_V180 = [
     if (credentials(error) || window.CARD_ERROR?.isExpected?.(error))
       return null;
     const text = typeof error === "string" ? error : error?.message || "";
-    if (receiptPattern.test(text)) return receiptPattern.exec(text)[0];
+    const existing = receiptPattern.exec(error?.card_receipt || text);
+    if (existing) return existing[0];
     if (
-      typeof error === "string" &&
-      (!/できません|失敗|エラー|error|failed/i.test(text) ||
-        /入力してください|同意|入力内容|上限|期限切れ|メンテナンス中は|ログインしてください|再ログインしてください/.test(
-          text,
-        ))
+      typeof error === "string" && !/画像|image|canvas|blob|カメラ|camera|localStorage|sessionStorage/.test(text)
     )
       return null;
     const stage = /画像|image|canvas|blob/i.test(text)
@@ -512,7 +531,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
       if (
         url.protocol !== "https:" ||
         !/^[a-z0-9-]+\.supabase\.co$/.test(url.hostname) ||
-        url.pathname.endsWith("/error-report")
+        /\/error-report(?:-relay)?$/.test(url.pathname)
       )
         return nativeFetch(input, options);
       const last = url.pathname.split("/").at(-1);
@@ -543,7 +562,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
     const began = performance.now();
     const clientRequestID = crypto.randomUUID();
     const method = (options.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
-    const isRead = method === "GET" || method === "HEAD" ||
+    const isRead = method === "GET" || method === "HEAD" || readRPCs.has(operation) ||
       /(?:_list|_status|_load|_count|_counts|_cached|_my_inventory|_my_id|_ownership|_favorites|_trade_requests)$/.test(operation);
     const signal = options.signal ?? (input instanceof Request ? input.signal : null);
     const telemetry = (response) => ({
@@ -570,7 +589,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
             window.CARD_ERROR?.isExpected?.(data)
           )
             return response;
-          const receipt = report(
+          const originalReceipt = receiptPattern.exec(data?.card_receipt || data?.message || "")?.[0];
+          const receipt = originalReceipt || report(
             { code, status: response.status },
             { operation, stage: "response", target: target(url), bearer, telemetry: telemetry(response) },
           );
@@ -609,7 +629,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
       return response;
     } catch (error) {
       const name = transportException(error, signal) || error?.name;
-      if (name !== "AbortError")
+      if (name !== "AbortError" && (!leavingPage || name === "TimeoutError"))
         report({ name, code: error?.code }, {
           operation,
           stage: "request",
@@ -651,6 +671,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
       (flight ||= Promise.resolve(query).then((result) => {
         if (
           !result?.error ||
+          receiptPattern.test(result.error.card_receipt || result.error.message || "") ||
+          (leavingPage && result.status === 0 && transportException(result.error, query.signal) !== "TimeoutError") ||
           transportException(result.error, query.signal) === "AbortError" ||
           credentials(result.error) ||
           result.error.message === "CARD_ALBUM_MAINTENANCE"
