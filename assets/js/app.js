@@ -14,7 +14,7 @@ window.CARD_OWNERSHIP_MODE = (() => {
     }
   });
 })();
-window.CARD_BUILD = "v181r20";
+window.CARD_BUILD = "v181r21";
 window.CARD_QUANTITY_OPERATION = {
   createID() {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -52,7 +52,7 @@ window.CARD_QUANTITY_OPERATION = {
 };
 window.CARD_LIST_QUANTITY = (n, busy) => {
   const disabled = busy ? ' disabled' : '';
-  if (!n) return `<button type="button" class="ownership-button" data-list-delta="1" aria-pressed="false"${disabled}>持ってない ＋</button>`;
+  if (!n) return `<button type="button" class="ownership-button" data-list-delta="1" aria-pressed="false"${disabled}><span>持ってない</span><span class="ownership-edit-mark"> ＋</span></button>`;
   const shown = Math.min(n, 9999);
   return `<div class="ownership-button list-quantity-controls" role="group" aria-label="所持数"><span class="list-quantity-size-reference" aria-hidden="true">持ってない ＋</span><div class="list-quantity-inner"><button type="button" data-list-delta="-1" aria-label="1枚減らす"${disabled}>−</button><output data-digits="${String(shown).length}" aria-label="所持数 ${shown}${n > 9999 ? '（表示上限）' : ''}"><span data-quantity-value>${shown}</span></output><button type="button" data-list-delta="1" aria-label="1枚増やす"${busy || n >= 1000000 ? ' disabled' : ''}>＋</button></div></div>`;
 };
@@ -114,8 +114,8 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "12e9260ebaaa",
-    "archive.js": "10b5568bfd73",
+    "album.js": "e08297a6c140",
+    "archive.js": "2e62a9ce5961",
     "common.js": "9c34f0344e83",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
@@ -124,7 +124,7 @@ window.APP_CONFIG = Object.freeze({
     "login.js": "d66508302aa8",
     "public.js": "ff93abcc87aa",
     "qr-encoder.js": "081f298a0ce2",
-    "qr-tools.js": "cfbe669098db",
+    "qr-tools.js": "95a7ea72988d",
     "qr.js": "6c663015921d",
     "supabase.js": "546c8475d523",
     "album.css": "0014ecfbc7ee",
