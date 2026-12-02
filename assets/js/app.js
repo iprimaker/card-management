@@ -1,3 +1,19 @@
+// Ownership viewing mode is a UI safeguard, not an authorization boundary.
+window.CARD_OWNERSHIP_MODE = (() => {
+  const key = "card-album-ownership-mode";
+  let mode = "edit";
+  try { if (localStorage.getItem(key) === "view") mode = "view"; } catch {}
+  document.body?.classList.toggle("ownership-readonly", mode === "view");
+  return Object.freeze({
+    editing: () => mode === "edit",
+    toggle() {
+      mode = mode === "edit" ? "view" : "edit";
+      try { localStorage.setItem(key, mode); } catch {}
+      document.body?.classList.toggle("ownership-readonly", mode === "view");
+      return mode;
+    }
+  });
+})();
 window.CARD_BUILD = "v181r20";
 window.CARD_QUANTITY_OPERATION = {
   createID() {
