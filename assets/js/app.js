@@ -1,4 +1,4 @@
-window.CARD_BUILD = "v181r19";
+window.CARD_BUILD = "v181r20";
 window.CARD_QUANTITY_OPERATION = {
   createID() {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -111,7 +111,7 @@ window.APP_CONFIG = Object.freeze({
     "qr-tools.js": "cfbe669098db",
     "qr.js": "6c663015921d",
     "supabase.js": "546c8475d523",
-    "album.css": "f28788a054a3",
+    "album.css": "0014ecfbc7ee",
     "contact.css": "58f076a7e34c",
     "shared.css": "f4e5b7bc8472",
     "db-shards.js": "dc4641ec1491",
