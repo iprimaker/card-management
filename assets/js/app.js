@@ -1,4 +1,4 @@
-window.CARD_BUILD = "v181r17";
+window.CARD_BUILD = "v181r18";
 window.CARD_QUANTITY_OPERATION = {
   createID() {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -98,7 +98,7 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "0a5cbdb421bb",
+    "album.js": "10851e15fe72",
     "archive.js": "10b5568bfd73",
     "common.js": "9c34f0344e83",
     "contact.js": "9136d5256fda",
