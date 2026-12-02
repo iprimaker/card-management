@@ -1241,11 +1241,21 @@
         e.stopImmediatePropagation();
         tag.click();
       }, true);
-      document.addEventListener("click", async e => {
-        const button = e.target.closest("[data-list-qr]");
-        if (!button) return;
-        e.preventDefault();
-        e.stopImmediatePropagation();
+      // A badge inside an image button can be retargeted to the parent
+      // button by touch browsers. Hit-test its original bounds as a fallback.
+      function listQrHit(e) {
+        const direct = e.target.closest?.("[data-list-qr]");
+        if (direct) return direct;
+        const article = e.target.closest?.("#cards .card, #all-cards .card, #verse-cards .verse-card");
+        if (!article || !e.detail) return null;
+        for (const tag of article.querySelectorAll("[data-list-qr]")) {
+          const rect = tag.getBoundingClientRect();
+          if (rect.width && rect.height && e.clientX >= rect.left && e.clientX <= rect.right &&
+              e.clientY >= rect.top && e.clientY <= rect.bottom) return tag;
+        }
+        return null;
+      }
+      async function openListQr(button) {
         const user = uid();
         if (!user || owner !== user || dialog.open) return;
         let t;
@@ -1253,11 +1263,10 @@
         const article = button.closest(".card, .verse-card");
         const name = article?.querySelector(".card-name, .verse-card-detail strong")?.textContent || "QRコード";
         const family = document.body.classList.contains("game-primagi") ? "primagi" : "";
-        dialog.showModal();
-        message("QRコードを準備しています…");
         try {
+          dialog.showModal();
+          message("QRコードを準備しています…");
           await ensureQREncoder();
-          await load();
           if (uid() !== user || owner !== user || !dialog.open) return;
           const group = t.kind === "coordinate"
             ? [{kind:"coordinate",id:t.id,name,family}, ...(t.parts || []).map((p,i)=>({kind:"part",id:String(p),name:name+"（パーツ"+(i+1)+"）",family}))]
@@ -1267,6 +1276,13 @@
           if (!targets.length) { message("登録済みのQRコードが見つかりませんでした"); return; }
           draw();
         } catch (error) { if (uid() === user && dialog.open) showError(error); }
+      }
+      window.addEventListener("click", e => {
+        const tag = listQrHit(e);
+        if (!tag) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        void openListQr(tag);
       }, true);
       function entry(kind) {
         return uid() && filters[kind] !== "all"
