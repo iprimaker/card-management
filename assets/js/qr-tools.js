@@ -92,7 +92,6 @@
       });
       function sync() {
         mountFilters();
-        mountListQrButtons();
         for (const b of document.querySelectorAll("[data-private-qr]")) {
           let t;
           try {
@@ -1230,24 +1229,18 @@
         tag.dataset.listQr = JSON.stringify({kind, id: String(id), parts});
         tag.setAttribute("aria-label", "QRコードを表示");
         tag.title = "QRコードを表示";
+        tag.setAttribute("role", "button");
+        tag.tabIndex = 0;
         tag.innerHTML = icon;
         return tag.outerHTML;
       }
-      function mountListQrButtons() {
-        for (const tag of document.querySelectorAll("span[data-list-qr]")) {
-          const article = tag.closest(".card, .verse-card");
-          if (!article) continue;
-          const button = document.createElement("button");
-          button.type = "button";
-          button.className = tag.className;
-          button.dataset.listQr = tag.dataset.listQr;
-          button.setAttribute("aria-label", "QRコードを表示");
-          button.title = "QRコードを表示";
-          button.innerHTML = tag.innerHTML;
-          tag.remove();
-          article.append(button);
-        }
-      }
+      document.addEventListener("keydown", e => {
+        const tag = e.target.closest?.("[data-list-qr]");
+        if (!tag || !["Enter", " "].includes(e.key)) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        tag.click();
+      }, true);
       document.addEventListener("click", async e => {
         const button = e.target.closest("[data-list-qr]");
         if (!button) return;
