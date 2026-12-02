@@ -20474,5 +20474,6 @@ body.ownership-readonly .list-quantity-inner {justify-content:center;grid-templa
 body.ownership-readonly .list-quantity-inner output {margin-inline:auto;}
 body.ownership-readonly .verse-quantity {justify-content:center;grid-template-columns:1fr;}
 body.ownership-readonly .verse-quantity-value {margin-inline:auto;}
-.private-qr-tag[data-list-qr] {pointer-events:auto;cursor:pointer;touch-action:manipulation;}
+.private-qr-tag[data-list-qr] {pointer-events:auto !important;cursor:pointer;touch-action:manipulation;}
+.private-qr-tag[data-list-qr] svg {pointer-events:none;}
 .private-qr-tag[data-list-qr]:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
