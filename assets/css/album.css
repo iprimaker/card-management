@@ -20435,3 +20435,22 @@ body #verse-cards .verse-card {
 .ownership-image-dialog [data-filter-panel] .filter-grid:not(#trade-page *) .ownership-image-filter-field > .album-select {
   margin: 0;
 }
+
+/* Ownership edit/view mode: mirror the existing scroll-to-top control. */
+#album-ownership-mode {
+  left: max(17px, env(safe-area-inset-left));
+  right: auto;
+  color: var(--accent, #b46589);
+  border-color: var(--line, #ecd3df);
+  background: #fff;
+}
+#album-ownership-mode svg {width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
+#album-ownership-mode[hidden] {display:none!important;}
+body.ownership-readonly :is(.list-quantity-controls [data-list-delta], .ownership-edit-mark, #quantity-minus, #quantity-plus, #all-minus, #all-plus, [data-verse-adjust]) {display:none!important;}
+body.ownership-readonly :is([data-toggle] > button, [data-all-own] > button, #modal-owned, #all-modal-owned, .verse-owned) {pointer-events:none;cursor:default;}
+body.ownership-readonly .list-quantity-inner {justify-content:center;grid-template-columns:1fr;}
+body.ownership-readonly .list-quantity-inner output {margin-inline:auto;}
+body.ownership-readonly .verse-quantity {justify-content:center;grid-template-columns:1fr;}
+body.ownership-readonly .verse-quantity-value {margin-inline:auto;}
+button.private-qr-tag[data-list-qr] {pointer-events:auto;cursor:pointer;padding:0;border:0;touch-action:manipulation;}
+button.private-qr-tag[data-list-qr]:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
