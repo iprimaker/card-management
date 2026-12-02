@@ -92,6 +92,7 @@
       });
       function sync() {
         mountFilters();
+        mountListQrButtons();
         for (const b of document.querySelectorAll("[data-private-qr]")) {
           let t;
           try {
@@ -1222,15 +1223,58 @@
       }, 500);
       mountRemaining();
       function badge(kind, id, parts = []) {
-        return uid() &&
-          owner === uid() &&
-          (rows.has(kind + ":" + id) ||
-            (kind === "coordinate" && parts.some((p) => rows.has("part:" + p))))
-          ? '<span class="private-qr-tag" aria-label="QR登録済み" title="QR登録済み">' +
-              icon +
-              "</span>"
-          : "";
+        if (!uid() || owner !== uid() || !(rows.has(kind + ":" + id) ||
+            (kind === "coordinate" && parts.some(p => rows.has("part:" + p))))) return "";
+        const tag = document.createElement("span");
+        tag.className = "private-qr-tag";
+        tag.dataset.listQr = JSON.stringify({kind, id: String(id), parts});
+        tag.setAttribute("aria-label", "QRコードを表示");
+        tag.title = "QRコードを表示";
+        tag.innerHTML = icon;
+        return tag.outerHTML;
       }
+      function mountListQrButtons() {
+        for (const tag of document.querySelectorAll("span[data-list-qr]")) {
+          const article = tag.closest(".card, .verse-card");
+          if (!article) continue;
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = tag.className;
+          button.dataset.listQr = tag.dataset.listQr;
+          button.setAttribute("aria-label", "QRコードを表示");
+          button.title = "QRコードを表示";
+          button.innerHTML = tag.innerHTML;
+          tag.remove();
+          article.append(button);
+        }
+      }
+      document.addEventListener("click", async e => {
+        const button = e.target.closest("[data-list-qr]");
+        if (!button) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        const user = uid();
+        if (!user || owner !== user || dialog.open) return;
+        let t;
+        try { t = JSON.parse(button.dataset.listQr); } catch { return; }
+        const article = button.closest(".card, .verse-card");
+        const name = article?.querySelector(".card-name, .verse-card-detail strong")?.textContent || "QRコード";
+        const family = document.body.classList.contains("game-primagi") ? "primagi" : "";
+        dialog.showModal();
+        message("QRコードを準備しています…");
+        try {
+          await ensureQREncoder();
+          await load();
+          if (uid() !== user || owner !== user || !dialog.open) return;
+          const group = t.kind === "coordinate"
+            ? [{kind:"coordinate",id:t.id,name,family}, ...(t.parts || []).map((p,i)=>({kind:"part",id:String(p),name:name+"（パーツ"+(i+1)+"）",family}))]
+            : [{kind:"card",id:t.id,name,family}];
+          targets = group.filter(x => rows.has(key(x)));
+          current = 0;
+          if (!targets.length) { message("登録済みのQRコードが見つかりませんでした"); return; }
+          draw();
+        } catch (error) { if (uid() === user && dialog.open) showError(error); }
+      }, true);
       function entry(kind) {
         return uid() && filters[kind] !== "all"
           ? {
