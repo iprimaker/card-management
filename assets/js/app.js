@@ -14,7 +14,7 @@ window.CARD_OWNERSHIP_MODE = (() => {
     }
   });
 })();
-window.CARD_BUILD = "v181r21";
+window.CARD_BUILD = "v181r22";
 window.CARD_QUANTITY_OPERATION = {
   createID() {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -124,10 +124,10 @@ window.APP_CONFIG = Object.freeze({
     "login.js": "d66508302aa8",
     "public.js": "ff93abcc87aa",
     "qr-encoder.js": "081f298a0ce2",
-    "qr-tools.js": "95a7ea72988d",
+    "qr-tools.js": "c07649c00de2",
     "qr.js": "6c663015921d",
     "supabase.js": "546c8475d523",
-    "album.css": "9b9fadbaa905",
+    "album.css": "be16895182b3",
     "contact.css": "58f076a7e34c",
     "shared.css": "f4e5b7bc8472",
     "db-shards.js": "dc4641ec1491",
