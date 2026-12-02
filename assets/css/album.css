@@ -20419,3 +20419,19 @@ body #verse-cards .verse-card {
   #selection .owner-total {max-width:105px;}
   #selection .owner-total-value strong {font-size:25px;}
 }
+
+/* Match single-select and multi-select filter boxes (not exchange requests). */
+:is(#filters, #all-filter-fields, #public-fields, #verse .verse-filter-grid, .ownership-image-dialog [data-filter-panel] .filter-grid):not(#trade-page *) .album-select,
+:is(#filters, #all-filter-fields, #public-fields, #verse .verse-filter-grid, .ownership-image-dialog [data-filter-panel] .filter-grid):not(#trade-page *) .album-select > .album-select-trigger,
+:is(#filters, #all-filter-fields, #public-fields, #verse .verse-filter-grid, .ownership-image-dialog [data-filter-panel] .filter-grid):not(#trade-page *) select:not(.multi-filter-source) {
+  box-sizing: border-box;
+  height: 42px;
+  min-height: 42px;
+  max-height: 42px;
+}
+:is(#filters, #all-filter-fields, #public-fields, #verse .verse-filter-grid, .ownership-image-dialog [data-filter-panel] .filter-grid):not(#trade-page *) .album-select > select {
+  margin: 0 !important;
+}
+.ownership-image-dialog [data-filter-panel] .filter-grid:not(#trade-page *) .ownership-image-filter-field > .album-select {
+  margin: 0;
+}
