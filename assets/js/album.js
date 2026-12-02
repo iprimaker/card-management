@@ -140,9 +140,37 @@
     let coordinateExcludeSingle = false;
     let coordinateAPOrder = false;
     let coordinateCollectionFilter = "all";
+    let modeButton = null;
+    function syncOwnershipMode() {
+      if (!modeButton) {
+        modeButton = document.createElement("button");
+        modeButton.id = "album-ownership-mode";
+        modeButton.type = "button";
+        modeButton.className = "album-back-to-top";
+        modeButton.addEventListener("click", () => {
+          window.CARD_OWNERSHIP_MODE.toggle();
+          syncOwnershipMode();
+          toast(window.CARD_OWNERSHIP_MODE.editing() ? "編集モードに切り替えました" : "閲覧モードに切り替えました");
+        });
+        document.body.append(modeButton);
+      }
+      const editing = window.CARD_OWNERSHIP_MODE.editing();
+      const label = editing ? "編集モード" : "閲覧モード";
+      document.body.classList.toggle("ownership-readonly", !editing);
+      modeButton.hidden = !session || !document.querySelector("#collection:not([hidden]), #verse:not([hidden]), #all-collection:not([hidden])");
+      modeButton.setAttribute("aria-label", label + "（タップで切り替え）");
+      modeButton.title = label + "（タップで切り替え）";
+      if (modeButton.dataset.mode !== label) {
+        modeButton.dataset.mode = label;
+        modeButton.innerHTML = editing
+          ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/></svg>'
+          : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+      }
+    }
     let backToTopButton = null;
 
     function syncBackToTop() {
+      syncOwnershipMode();
       if (!backToTopButton) {
         backToTopButton = document.createElement("button");
         backToTopButton.id = "album-back-to-top";
@@ -2699,6 +2727,7 @@
       return check.data ? Number(check.data.quantity) : 0;
     }
     async function saveQuantity(id, delta, clear = false) {
+      if (!window.CARD_OWNERSHIP_MODE.editing()) return;
       if (!requireEditingSession()) return;
       if (!session || !ownershipReady || (saving.has(id) || uncertainOwnership.has(id)) || maintenanceActive)
         return;
@@ -8902,6 +8931,7 @@
         }
       }
       function save(coordinateID, partID = null, delta = null) {
+        if (!window.CARD_OWNERSHIP_MODE.editing()) return;
         if (!ready || !currentUser() || host.maintenance()) return;
         const c = catalog.coordinates.find((c) => c.id === coordinateID);
         if (!c || (partID !== null && !c.part_ids.includes(partID))) return;
