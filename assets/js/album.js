@@ -1781,6 +1781,7 @@
       if (maintenanceActive) next = null;
       const previous = session?.user.id;
       session = next;
+      if (!next || (previous && previous !== next.user.id)) clearSessionFilters();
       if (previous !== session?.user.id) stopAccountRequests();
       if (previous !== session?.user.id)
         accountPresenceSent = accountPresenceRetryAt = accountPresenceFailures = 0;
@@ -2068,32 +2069,39 @@
       buildMarquee();
     }
 
-    // Daily, account-scoped list preferences. Explicit shared URLs use a separate route.
-    const dailyFilterMemory = new Map();
-    const dailyFilterDate = () => new Intl.DateTimeFormat("sv-SE", {
-      timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit"
-    }).format(new Date());
-    function readDailyFilter(key, day) {
+    // Keep list filters for the current browser tab and authenticated session.
+    // sessionStorage survives reloads but normally ends when the tab is closed.
+    const sessionFilterPrefix = "card-album:session-filter:v2:";
+    const sessionFilterMemory = new Map();
+    function readSessionFilter(key) {
       try {
-        const raw = localStorage.getItem(key);
-        const saved = raw ? JSON.parse(raw) : dailyFilterMemory.get(key);
-        return saved?.day === day && saved.state && typeof saved.state === "object" ? saved.state : null;
-      } catch { const saved = dailyFilterMemory.get(key); return saved?.day === day ? saved.state : null; }
+        const raw = sessionStorage.getItem(key);
+        const saved = raw ? JSON.parse(raw) : sessionFilterMemory.get(key);
+        return saved && typeof saved === "object" ? saved : null;
+      } catch { return sessionFilterMemory.get(key) || null; }
     }
-    function writeDailyFilter(key, day, state) {
-      if (!key || day !== dailyFilterDate()) return;
-      const saved = { day, state };
-      const raw = JSON.stringify(saved);
-      if (JSON.stringify(dailyFilterMemory.get(key)) === raw) return;
-      dailyFilterMemory.set(key, saved);
-      try { localStorage.setItem(key, raw); } catch {}
+    function writeSessionFilter(key, state) {
+      if (!key) return;
+      const raw = JSON.stringify(state);
+      if (JSON.stringify(sessionFilterMemory.get(key)) === raw) return;
+      sessionFilterMemory.set(key, state);
+      try { sessionStorage.setItem(key, raw); } catch {}
     }
-    let cardFilterKey = "", cardFilterDay = "";
+    function clearSessionFilters() {
+      sessionFilterMemory.clear();
+      cardFilterKey = "";
+      try {
+        for (let i = sessionStorage.length - 1; i >= 0; i--) {
+          const key = sessionStorage.key(i);
+          if (key?.startsWith(sessionFilterPrefix)) sessionStorage.removeItem(key);
+        }
+      } catch {}
+    }
+    let cardFilterKey = "";
     function restoreCardFilters() {
-      cardFilterDay = dailyFilterDate();
-      cardFilterKey = "card-album:daily-filter:v1:" + session.user.id + ":card:" + game +
+      cardFilterKey = sessionFilterPrefix + session.user.id + ":card:" + game +
         (game === "aipri" ? ":" + aipriFamily : "");
-      const saved = readDailyFilter(cardFilterKey, cardFilterDay);
+      const saved = readSessionFilter(cardFilterKey);
       if (!saved) { setLatestSeries(); return; }
       filters = Object.fromEntries((fields[game] || []).map(([key]) => [key, saved.filters?.[key] || ""]));
       ownershipFilter = ["all", "yes", "no"].includes(saved.ownership) ? saved.ownership : "all";
@@ -2103,7 +2111,7 @@
     }
     function rememberCardFilters() {
       if (!session || $("collection").hidden || !albumCards().length) return;
-      writeDailyFilter(cardFilterKey, cardFilterDay, {
+      writeSessionFilter(cardFilterKey, {
         filters: {...filters}, ownership: ownershipFilter, favorite: favoriteFilter,
         duplicate: duplicateFilter, query: $("query").value
       });
@@ -9126,10 +9134,10 @@
           })
           .catch(() => {});
       }
-      let verseFilterKey = "", verseFilterDay = "", verseFilterReady = false;
+      let verseFilterKey = "", verseFilterReady = false;
       function rememberVerseFilters() {
-        if (!verseFilterReady || panel.hidden || !pool().length) return;
-        writeDailyFilter(verseFilterKey, verseFilterDay, {series, group, collectionSeries, query, primagiRarity, primagiVerseCompatibility, ownershipView, collectionFilter, favoriteOnly, duplicateOnly});
+        if (!currentUser() || !verseFilterReady || panel.hidden || !pool().length) return;
+        writeSessionFilter(verseFilterKey, {series, group, collectionSeries, query, primagiRarity, primagiVerseCompatibility, ownershipView, collectionFilter, favoriteOnly, duplicateOnly});
       }
       async function open(value, options = {}) {
         if (!currentUser() || host.maintenance()) return;
@@ -9152,11 +9160,10 @@
         $("verse-query").value = query;
         $("verse-favorite-filter").value = "all";
         $("verse-duplicate-filter").value = "all";
-        verseFilterDay = dailyFilterDate();
-        verseFilterKey = "card-album:daily-filter:v1:" + currentUser() + ":verse:" + family;
+        verseFilterKey = sessionFilterPrefix + currentUser() + ":verse:" + family;
         verseFilterReady = false;
         const explicit = options.latest === false || Boolean(options.query);
-        const saved = explicit ? null : readDailyFilter(verseFilterKey, verseFilterDay);
+        const saved = explicit ? null : readSessionFilter(verseFilterKey);
         if (saved) {
           for (const key of ["series", "group", "collectionSeries", "query", "primagiRarity", "primagiVerseCompatibility"]) {
             if (typeof saved[key] !== "string") saved[key] = "";
