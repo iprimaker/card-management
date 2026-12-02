@@ -2118,11 +2118,13 @@
         ...new Set(albumCards().flatMap((c) => values(c.series))),
       ];
       const beforeOA5 = Date.now() < Date.parse("2026-12-03T00:00:00+09:00");
+      const beforeEncore2 = Date.now() < Date.parse("2026-12-17T00:00:00+09:00");
       const latest = series
         .filter((s) => {
           const rank = seriesRank(s);
           return rank >= 0 &&
-            (!(game === "aipri" && aipriFamily === "おねがい" && beforeOA5) || rank <= 4);
+            (!(game === "aipri" && aipriFamily === "おねがい" && beforeOA5) || rank <= 4) &&
+            (!(game === "aikatsu" && beforeEncore2) || rank <= 1);
         })
         .sort((a, b) => seriesRank(b) - seriesRank(a))[0];
       if (latest) filters.series = latest;
