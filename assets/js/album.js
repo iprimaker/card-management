@@ -2068,6 +2068,46 @@
       buildMarquee();
     }
 
+    // Daily, account-scoped list preferences. Explicit shared URLs use a separate route.
+    const dailyFilterMemory = new Map();
+    const dailyFilterDate = () => new Intl.DateTimeFormat("sv-SE", {
+      timeZone: "Asia/Tokyo", year: "numeric", month: "2-digit", day: "2-digit"
+    }).format(new Date());
+    function readDailyFilter(key, day) {
+      try {
+        const raw = localStorage.getItem(key);
+        const saved = raw ? JSON.parse(raw) : dailyFilterMemory.get(key);
+        return saved?.day === day && saved.state && typeof saved.state === "object" ? saved.state : null;
+      } catch { const saved = dailyFilterMemory.get(key); return saved?.day === day ? saved.state : null; }
+    }
+    function writeDailyFilter(key, day, state) {
+      if (!key || day !== dailyFilterDate()) return;
+      const saved = { day, state };
+      const raw = JSON.stringify(saved);
+      if (JSON.stringify(dailyFilterMemory.get(key)) === raw) return;
+      dailyFilterMemory.set(key, saved);
+      try { localStorage.setItem(key, raw); } catch {}
+    }
+    let cardFilterKey = "", cardFilterDay = "";
+    function restoreCardFilters() {
+      cardFilterDay = dailyFilterDate();
+      cardFilterKey = "card-album:daily-filter:v1:" + session.user.id + ":card:" + game +
+        (game === "aipri" ? ":" + aipriFamily : "");
+      const saved = readDailyFilter(cardFilterKey, cardFilterDay);
+      if (!saved) { setLatestSeries(); return; }
+      filters = Object.fromEntries((fields[game] || []).map(([key]) => [key, saved.filters?.[key] || ""]));
+      ownershipFilter = ["all", "yes", "no"].includes(saved.ownership) ? saved.ownership : "all";
+      favoriteFilter = saved.favorite === true;
+      duplicateFilter = saved.duplicate === true;
+      $("query").value = typeof saved.query === "string" ? saved.query : "";
+    }
+    function rememberCardFilters() {
+      if (!session || $("collection").hidden || !albumCards().length) return;
+      writeDailyFilter(cardFilterKey, cardFilterDay, {
+        filters: {...filters}, ownership: ownershipFilter, favorite: favoriteFilter,
+        duplicate: duplicateFilter, query: $("query").value
+      });
+    }
     function chooseGame(g) {
       if (!session) return;
       closeMenu();
@@ -2088,7 +2128,7 @@
         return;
       }
       screen("collection");
-      setLatestSeries();
+      restoreCardFilters();
       resetReveal($("filter-panel").querySelector(".filter-content"), false);
       $("filter-panel").open = false;
       resetReveal($("series-progress"), true);
@@ -2225,7 +2265,7 @@
       window.CARD_TRADE?.clear("card");
       page = 1;
       $("query").value = "";
-      setLatestSeries();
+      restoreCardFilters();
       fillFilters();
       render();
     }
@@ -2514,6 +2554,7 @@
         window.CARD_VERSE?.refreshTrade();
         return;
       }
+      rememberCardFilters();
       renderActiveFilters();
       syncFavoriteFilter();
       syncDuplicateFilter();
@@ -8542,6 +8583,7 @@
           );
       }
       function render() {
+        rememberVerseFilters();
         let control = $("verse-trade-filter");
         if (!control) {
           control = document.createElement("div");
@@ -9084,6 +9126,11 @@
           })
           .catch(() => {});
       }
+      let verseFilterKey = "", verseFilterDay = "", verseFilterReady = false;
+      function rememberVerseFilters() {
+        if (!verseFilterReady || panel.hidden || !pool().length) return;
+        writeDailyFilter(verseFilterKey, verseFilterDay, {series, group, collectionSeries, query, primagiRarity, primagiVerseCompatibility, ownershipView, collectionFilter, favoriteOnly, duplicateOnly});
+      }
       async function open(value, options = {}) {
         if (!currentUser() || host.maintenance()) return;
         family =
@@ -9105,6 +9152,24 @@
         $("verse-query").value = query;
         $("verse-favorite-filter").value = "all";
         $("verse-duplicate-filter").value = "all";
+        verseFilterDay = dailyFilterDate();
+        verseFilterKey = "card-album:daily-filter:v1:" + currentUser() + ":verse:" + family;
+        verseFilterReady = false;
+        const explicit = options.latest === false || Boolean(options.query);
+        const saved = explicit ? null : readDailyFilter(verseFilterKey, verseFilterDay);
+        if (saved) {
+          for (const key of ["series", "group", "collectionSeries", "query", "primagiRarity", "primagiVerseCompatibility"]) {
+            if (typeof saved[key] !== "string") saved[key] = "";
+          }
+          ({series, group, collectionSeries, query, primagiRarity, primagiVerseCompatibility} = saved);
+          ownershipView = ["all","full","partial","none"].includes(saved.ownershipView) ? saved.ownershipView : "all";
+          collectionFilter = typeof saved.collectionFilter === "string" ? saved.collectionFilter : "all";
+          favoriteOnly = saved.favoriteOnly === true;
+          duplicateOnly = saved.duplicateOnly === true;
+          $("verse-query").value = query;
+          $("verse-favorite-filter").value = favoriteOnly ? "only" : "all";
+          $("verse-duplicate-filter").value = duplicateOnly ? "only" : "all";
+        }
         host.screen("verse");
         document.body.classList.toggle("game-aipri", family !== "primagi");
         document.body.classList.toggle("game-primagi", family === "primagi");
@@ -9117,12 +9182,19 @@
           view === viewGeneration &&
           !host.maintenance();
         hydrateCatalog();
-        if (window.CARD_VERSE_CATALOG.peek(family)) {
-          fillFilters(options.latest !== false);
+        const initializeFilters = () => {
+          if (!verseFilterReady) {
+            fillFilters(!saved && !explicit);
+            verseFilterReady = true;
+          } else fillFilters();
+        };
+        if (window.CARD_VERSE_CATALOG.peek(family) && pool().length) {
+          initializeFilters();
           render();
           $("verse-message").textContent = "";
         } else {
-          fillFilters(false);
+          // Do not discard restored conditions against an empty catalog.
+          if (!saved) fillFilters(false);
           render();
           $("verse-message").textContent = "コーデを読み込み中…";
         }
@@ -9130,7 +9202,7 @@
           await Promise.all([
             ensureCatalog().then(() => {
               if (current()) {
-                fillFilters(options.latest !== false);
+                initializeFilters();
                 render();
                 $("verse-message").textContent = "";
               }
