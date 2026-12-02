@@ -784,6 +784,7 @@
         return check.data ? Number(check.data.quantity) : 0;
       }
       async function changeQuantity(id, delta, clear = false) {
+        if (!window.CARD_OWNERSHIP_MODE.editing()) return;
         if (!uid() || host.maintenance() || !inventoryReady || quantityBlocked(id) || !validId(id))
           return;
         if (navigator.onLine === false) {
