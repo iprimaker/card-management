@@ -19,5 +19,5 @@
 
 #card-system-notice:not(.is-confirmation) footer{flex-direction:column;flex-wrap:nowrap;gap:6px}
 #card-system-notice:not(.is-confirmation) footer [data-action]{flex:none;width:100%}
-#card-system-notice:not(.is-confirmation) footer [data-later]{flex:none;align-self:center;width:auto;min-height:44px;padding:8px 14px;border:0;background:transparent;border-radius:8px;color:var(--muted,#77697b);font-weight:500}
+#card-system-notice:not(.is-confirmation) footer [data-later]{flex:none;align-self:center;width:auto;min-height:44px;padding:8px 14px;border:0;background:transparent;border-radius:8px;color:var(--muted,#77697b);font-size:.8rem;font-weight:500}
 @media(prefers-color-scheme:dark){#card-system-notice:not(.is-confirmation) footer [data-later]{color:#c9bdcd}}
