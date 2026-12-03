@@ -3920,8 +3920,8 @@
         init(page) {
           if (initialized) return;
           initialized = true;
-          if (["album", "contact", "card-registration"].includes(page)) {
-            /* site-info.js */
+          {
+            /* site-info.js: available on all routed pages for revision notices. */
             window.SITE_INFO = {
               terms: {
                 title: "利用規約",
