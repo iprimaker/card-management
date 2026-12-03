@@ -20,9 +20,12 @@
  }
  const key=n=>'card-notice:'+n.id+':'+(n.repeat==='once'?'once':String(n.revision||1));
  function acknowledged(n){if(typeof n.isLocalAcknowledged==='function')return n.isLocalAcknowledged();const area=n.repeat==='session'?'sessionStorage':'localStorage',stamp=read(area,key(n));return !!stamp&&(n.repeat!=='interval'||Date.now()-stamp<Math.max(1,Number(n.repeat_hours)||24)*3600000);}
- function busy(){return pending>0||Date.now()<quietUntil||context().busy||document.hidden||!!document.querySelector('dialog[open]:not(#card-system-notice),[aria-busy="true"]')||[...document.querySelectorAll('video')].some(v=>v.srcObject&&v.getClientRects().length)||window.CARD_SHARE_HOST?.maintenance?.();}
+ function visibleBusy(){return [...document.querySelectorAll('[aria-busy="true"]')].some(e=>e.getClientRects().length&&!e.closest('[hidden]')&&getComputedStyle(e).visibility!=='hidden');}
+ function busy(){return pending>0||Date.now()<quietUntil||context().busy||document.hidden||document.body?.classList.contains('auth-checking')||document.body?.style.visibility==='hidden'||!!document.querySelector('dialog[open]:not(#card-system-notice)')||visibleBusy()||[...document.querySelectorAll('video')].some(v=>v.srcObject&&v.getClientRects().length)||window.CARD_SHARE_HOST?.maintenance?.();}
  function finish(ack=true){if(!current)return;const n=current;if(ack){write(n.repeat==='session'?'sessionStorage':'localStorage',key(n),Date.now());if(typeof n.onLocalAcknowledge==="function")n.onLocalAcknowledge();}write('localStorage','card-notice-lease',null);current=null;clearTimeout(displayTimer);dialog?.close();document.body.style.overflow=restore||'';if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});document.dispatchEvent(new Event('card-system-notice-closed'));queueMicrotask(pump);}
  function pump(){
+  // The app replaces body children when mounting its page template.
+  if(dialog&&!dialog.isConnected){if(current)finish(false);dialog=null;}
   if(current){if(!eligible(current)||(typeof current.isLocalAcknowledged==='function'&&current.isLocalAcknowledged())||document.querySelector('dialog[open]:not(#card-system-notice)')){finish(false);}return;}
   if(!document.body||busy())return;
   const lease=read('localStorage','card-notice-lease');if(lease&&lease.tab!==tab&&lease.until>Date.now())return;
@@ -63,7 +66,7 @@
   }
   action.onclick=()=>{
    if(n.reload){
-    if(pending||context().busy||Date.now()<quietUntil||document.querySelector('[aria-busy="true"]')){
+    if(pending||context().busy||Date.now()<quietUntil||visibleBusy()){
      dialog.querySelector('[data-message]').textContent='保存中の処理があります。完了してから、もう一度お試しください。';return;
     }
     if(!confirming){render(n,true);later.focus();return;}
@@ -84,6 +87,7 @@
    const seenRevision=d=>read('localStorage','card-legal-seen:'+d.key)||legalBaseline[d.key];
    const changed=documents.filter(d=>seenRevision(d)!==d.revision);
    if(!changed.length){queue.delete('legal-revision-local');return;}
+   if(queue.has('legal-revision-local')||current?.id==='legal-revision-local')return;
    const title=changed.map(d=>d.title).join('・');
    show({id:'legal-revision-local',type:changed[0].key,priority:1,repeat:'revision',
     revision:changed.map(d=>d.key+'-'+d.revision).join('_'),
@@ -111,7 +115,7 @@
   for(const [id,n] of queue)if(n.remote&&!merged.has(id)){queue.delete(id);if(current?.id===id)finish(false);}
   for(const n of merged.values()){if(n.enabled!==true||!eligible(n)){queue.delete(n.id);if(current?.id===n.id)finish(false);}else{if(current?.id===n.id&&current.revision!==n.revision)finish(false);show({...n,remote:true});}}
  })().finally(()=>{flight=null;});return flight;}
- function wake(){if(current)write('localStorage','card-notice-lease',{tab,until:Date.now()+120000});pump();void check();clearTimeout(timer);if(!document.hidden)timer=setTimeout(wake,60000);}
+ function wake(){if(document.hidden){clearTimeout(timer);if(current)finish(false);return;}if(current)write('localStorage','card-notice-lease',{tab,until:Date.now()+120000});checkLegalRevision();pump();void check();clearTimeout(timer);timer=setTimeout(wake,60000);}
  document.addEventListener('visibilitychange',wake);window.addEventListener('storage',()=>pump());window.addEventListener('online',wake);window.addEventListener('pagehide',()=>{if(current)write('localStorage','card-notice-lease',null);});
- document.addEventListener('DOMContentLoaded',()=>{new MutationObserver(()=>queueMicrotask(pump)).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','aria-busy','hidden'],childList:true});wake();},{once:true});
+ document.addEventListener('DOMContentLoaded',()=>{new MutationObserver(()=>queueMicrotask(pump)).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','aria-busy','hidden','class','style'],childList:true});wake();setInterval(()=>{if(!document.hidden){checkLegalRevision();pump();}},2000);},{once:true});
 })();
