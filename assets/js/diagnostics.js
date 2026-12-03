@@ -216,6 +216,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
     "PGRST000",
     "PGRST001",
     "PGRST002",
+    "P0001",
+    "CARD_CATALOG_NOT_FOUND",
     "42501",
     "40001",
     "23505",
@@ -438,8 +440,9 @@ const CARD_ERROR_OPERATIONS_V180 = [
         target_database: context.target || "unknown",
       };
       // Timing and network state must not split the same failure into separate groups.
-      const dedup = JSON.stringify([who.database, who.scope, record]);
       const telemetry = context.telemetry || {};
+      const operationID = /^[0-9a-f-]{36}$/i.test(telemetry.operation_id || "") ? telemetry.operation_id : "";
+      const dedup = JSON.stringify([who.database, who.scope, record, operationID]);
       record.telemetry = {
         duration_ms: Math.max(0, Math.min(3600000, Math.round(Number(telemetry.duration_ms) || 0))),
         timeout_ms: Math.max(0, Math.min(3600000, Number(telemetry.timeout_ms) || 0)),
@@ -449,15 +452,17 @@ const CARD_ERROR_OPERATIONS_V180 = [
         abort_reason: ["timeout", "superseded", "cancelled"].includes(telemetry.abort_reason) ? telemetry.abort_reason : "none",
         client_request_id: /^[0-9a-f-]{36}$/i.test(telemetry.client_request_id || "") ? telemetry.client_request_id : "",
         server_request_id: /^[A-Za-z0-9_-]{1,128}$/.test(telemetry.server_request_id || "") ? telemetry.server_request_id : "",
-        operation_id: /^[0-9a-f-]{36}$/i.test(telemetry.operation_id || "") ? telemetry.operation_id : "",
-        save_outcome: telemetry.operation_kind === "write" ? "unconfirmed" : "not_applicable",
+        operation_id: operationID,
+        save_outcome: telemetry.operation_kind === "write" &&
+          !["card_account_presence_touch", "card_album_touch_activity"].includes(operation) ? "unconfirmed" : "not_applicable",
         first_seen: new Date().toISOString(), last_seen: new Date().toISOString(),
         occurrences: 1, retry_count: 0, retry_outcome: "not_retried",
       };
       if (context.stage === "response" && !status) {
         const request = [...recent].reverse().find(r => Date.now() - r.time < 10000 &&
           r.scope === who.scope && r.database === who.database && r.operation === operation &&
-          r.target_database === record.target_database && r.stage === "request");
+          r.target_database === record.target_database && r.stage === "request" &&
+          (r.telemetry?.operation_id || "") === operationID);
         if (request) return request.receipt;
       }
       const previous = seen.get(dedup);
@@ -600,7 +605,10 @@ const CARD_ERROR_OPERATIONS_V180 = [
         if (!response.ok) {
           const data = await smallError(response);
           const rawCode = data?.code || data?.error_code || data?.error;
-          const code = upstreams.has(rawCode) ? rawCode : "";
+          // Map only a known, fixed server message; never send arbitrary error text.
+          const missingCard = rawCode === "P0001" && data?.message === "カード情報が見つかりません" &&
+            /^card_album_(?:change|clear)_quantity(?:_once)?$/.test(operation);
+          const code = missingCard ? "CARD_CATALOG_NOT_FOUND" : upstreams.has(rawCode) ? rawCode : "";
           if (
             code === "invalid_credentials" ||
             data?.message === "Invalid login credentials" ||

@@ -41,6 +41,8 @@ window.CARD_QUANTITY_OPERATION = {
     } catch (error) {
       const transient = !error?.status || error.status === 408 || error.status >= 500 ||
         ["40001", "57014", "55P03"].includes(error?.code);
+      if (error?.code === "CARD_CATALOG_NOT_FOUND")
+        window.CARD_DIAGNOSTICS?.quantityOutcome(id, "not_saved");
       if (!transient || !current() || navigator.onLine === false) throw error;
       try {
         const lookup = await client.rpc("card_quantity_operation_status_v24", {
@@ -127,7 +129,7 @@ window.APP_CONFIG = Object.freeze({
     "account-tools.js": "e7c3a105e4cd",
     "album.js": "717f30f091e1",
     "archive.js": "c962e38bd1f3",
-    "common.js": "d318536256a0",
+    "common.js": "9ecbd4963a2e",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
     "image-share.js": "1e101e155b66",

@@ -310,35 +310,45 @@
         if (flight) return flight;
         if (Date.now() - checkedAt < 60000) return enabled;
         flight = (async () => {
-          const controller = new AbortController();
-          const timer = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 8000 })), 8000);
-          window.CARD_NETWORK?.trackDeadline(controller.signal, 8000);
-          try {
-            const config = (window.CARD_DB.catalogConfig || window.CARD_DB.primaryConfig);
-            const response = await nativeFetch(
-              config.supabaseUrl + "/rest/v1/rpc/card_guest_browse_status",
-              {
-                method: "POST",
-                headers: {
-                  apikey: config.supabaseKey,
-                  "Content-Type": "application/json",
+          const result = await window.CARD_READ_RETRY(async () => {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 8000 })), 8000);
+            window.CARD_NETWORK?.trackDeadline(controller.signal, 8000);
+            try {
+              const config = (window.CARD_DB.catalogConfig || window.CARD_DB.primaryConfig);
+              const response = await nativeFetch(
+                config.supabaseUrl + "/rest/v1/rpc/card_guest_browse_status",
+                {
+                  method: "POST",
+                  headers: {
+                    apikey: config.supabaseKey,
+                    "Content-Type": "application/json",
+                  },
+                  body: "{}",
+                  cache: "no-store",
+                  signal: controller.signal,
                 },
-                body: "{}",
-                cache: "no-store",
-                signal: controller.signal,
-              },
-            );
-            if (!response.ok) throw Error("閲覧設定を確認できませんでした。");
-            const data = await response.json();
-            if (typeof data?.enabled !== "boolean")
-              throw Error("閲覧設定を確認できませんでした。");
-            enabled = data.enabled;
-            checkedAt = Date.now();
-            updateLink();
-            return enabled;
-          } finally {
-            clearTimeout(timer);
-          }
+              );
+              if (!response.ok) {
+                const error = await response.json().catch(() => ({}));
+                return { data: null, error: {
+                  message: "閲覧設定を確認できませんでした。",
+                  code: error.code, card_receipt: error.card_receipt,
+                }, status: response.status };
+              }
+              return { data: await response.json(), error: null, status: response.status };
+            } finally {
+              clearTimeout(timer);
+            }
+          }, () => !document.hidden);
+          if (result.error) throw result.error;
+          const data = result.data;
+          if (typeof data?.enabled !== "boolean")
+            throw Error("閲覧設定を確認できませんでした。");
+          enabled = data.enabled;
+          checkedAt = Date.now();
+          updateLink();
+          return enabled;
         })()
           .catch((error) => {
             enabled = false;
