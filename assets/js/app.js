@@ -129,7 +129,7 @@ window.APP_CONFIG = Object.freeze({
     "account-tools.js": "e7c3a105e4cd",
     "album.js": "9da6c5060212",
     "archive.js": "c962e38bd1f3",
-    "common.js": "59fd48b3ecb5",
+    "common.js": "legal-revision-20261203-1",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
     "image-share.js": "1e101e155b66",
@@ -930,6 +930,7 @@ window.APP_CONFIG = Object.freeze({
       )
       .then(() => {
         document.body.style.visibility = initialVisibility;
+        window.CARD_SYSTEM_NOTICE?.checkLegalRevision?.();
       })
       .catch((error) => {
         if (
