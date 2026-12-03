@@ -17,10 +17,29 @@ window.CARD_PLAY_ICONS = {"save": "<svg xmlns=\"http://www.w3.org/2000/svg\" vie
  function family(row){if(String(row.target_id).startsWith('aikatsu-all:'))return'aikatsu-all:'+String(row.target_id).split(':')[1];return({'おねがい':'onegai','ひみつ':'himitsu',aipri:'himitsu'})[row.series]||row.series;}
  let priorityOwner='',priorityValues={},priorityFlight=null,priorityLoaded=0,priorityRevision=0;const prioritySaving=new Set();
  const isDefault=row=>priorityOwner===account()&&priorityValues[row.series]===String(row.target_id??row.id);
- function updatePriorityButtons(){for(const b of document.querySelectorAll('[data-play-default-series]')){const selected=isDefault({series:b.dataset.playDefaultSeries,id:b.dataset.playDefaultId});b.setAttribute('aria-pressed',String(selected));b.disabled=prioritySaving.has(account()+':'+b.dataset.playDefaultSeries);}}
+ function updatePriorityButtons(){for(const b of document.querySelectorAll('[data-play-default-series]')){const selected=isDefault({series:b.dataset.playDefaultSeries,id:b.dataset.playDefaultId});b.setAttribute('aria-pressed',String(selected));b.title=selected?'優先を解除（アカウントに保存）':'優先して開くQRに設定（アカウントに保存）';b.disabled=prioritySaving.has(account()+':'+b.dataset.playDefaultSeries);}}
  async function loadPriorities(force=false){const user=account(),client=db();if(!uid()||!client)return{};if(priorityOwner===user&&!force&&Date.now()-priorityLoaded<60000)return priorityValues;if(priorityFlight?.owner===user&&priorityFlight.client===client)return priorityFlight.promise;const revision=priorityRevision,task={owner:user,client,promise:null};priorityFlight=task;task.promise=(async()=>{const initial={};for(const series of ['aikatsu','aipri','primagi','friend']){try{const id=JSON.parse(localStorage.getItem('card-album:play-default:'+user+':'+series));if(typeof id==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id))initial[series]=id;}catch{}}const r=await client.rpc('card_qr_priority_load',{p_initial:initial});if(r.error||!r.data||typeof r.data!=='object'||Array.isArray(r.data))throw Error('優先QRの設定を取得できませんでした');if(user!==account()||client!==db())return{};for(const series of Object.keys(initial)){try{localStorage.removeItem('card-album:play-default:'+user+':'+series);}catch{}}if(revision===priorityRevision){priorityOwner=user;priorityValues={...r.data};priorityLoaded=Date.now();updatePriorityButtons();}return priorityValues;})().finally(()=>{if(priorityFlight===task)priorityFlight=null;});return task.promise;}
  function priorityButton(row){const b=document.createElement('button');b.type='button';b.className='play-priority';b.textContent='優先';b.title='優先して開くQRに設定（アカウントに保存）';b.dataset.playDefaultSeries=row.series;b.dataset.playDefaultId=String(row.target_id??row.id);b.setAttribute('aria-pressed',String(isDefault(row)));const user=account();b.onclick=e=>{e.stopPropagation();if(user===account())void setDefault(row);};return b;}
- async function setDefault(row){if(!uid()||row.kind!=='save')return;const series=row.series||context().save,id=String(row.target_id??row.id),user=account(),client=db(),lock=user+':'+series;if(!series||prioritySaving.has(lock))return;prioritySaving.add(lock);priorityRevision++;updatePriorityButtons();try{const r=await client.rpc('card_qr_priority_save',{p_series:series,p_save_id:id});if(r.error||r.data?.series!==series||r.data?.id!==id)throw Error('優先QRをDBに保存できませんでした');if(account()!==user||db()!==client)return;if(priorityOwner!==user){priorityOwner=user;priorityValues={};}priorityValues[series]=id;priorityLoaded=0;toast('優先するQRを保存しました');}catch(e){if(account()===user)toast(e.message||'優先QRを保存できませんでした',true);}finally{prioritySaving.delete(lock);if(user===account()){updatePriorityButtons();void loadPriorities(true).catch(()=>{});}}}
+ async function setDefault(row){
+  if(!uid()||row.kind!=='save')return;
+  const series=row.series||context().save,id=String(row.target_id??row.id),user=account(),client=db(),lock=user+':'+series;
+  if(!series||prioritySaving.has(lock))return;
+  prioritySaving.add(lock);updatePriorityButtons();
+  try{
+   const preferences=await loadPriorities(true);
+   if(account()!==user||db()!==client)return;
+   const selected=preferences[series]===id,next=selected?null:id;
+   priorityRevision++;
+   const r=await client.rpc('card_qr_priority_save',{p_series:series,p_save_id:next});
+   if(r.error||r.data?.series!==series||r.data?.id!==next)throw Error('優先QRをDBに保存できませんでした');
+   if(account()!==user||db()!==client)return;
+   if(priorityOwner!==user){priorityOwner=user;priorityValues={};}
+   if(next===null)delete priorityValues[series];else priorityValues[series]=next;
+   priorityLoaded=0;toast(selected?'優先するQRを解除しました':'優先するQRを保存しました');
+  }catch(e){if(account()===user)toast(e.message||'優先QRを保存できませんでした',true);}
+  finally{prioritySaving.delete(lock);if(user===account()){updatePriorityButtons();void loadPriorities(true).catch(()=>{});}}
+ }
+
  const seriesNames={aikatsu:'アイカツ！アンコール',onegai:'おねがいアイプリ',himitsu:'ひみつのアイプリ',primagi:'ワッチャプリマジ！',aipri:'アイプリ',friend:'アイプリ',cardlist:'アイカツ！',stars:'アイカツスターズ！',friends:'アイカツフレンズ！',onparade:'アイカツオンパレード！',planet:'アイカツプラネット！',academy:'アイカツアカデミー！'};
  function qrSeries(row){if(row.kind==='save')return seriesNames[row.series]||'アイプリ';const f=family(row);if(['coordinate','part'].includes(row.kind)&&['onegai','himitsu'].includes(f))return seriesNames[f]+'バース';return seriesNames[f?.replace('aikatsu-all:','')]||(f==='aikatsu-all'?'アイカツALL':seriesNames[context().series?.replace('verse-','')])||'カードアルバム';}
  const kindName=row=>row.kind==='save'?(row.series==='friend'?'フレンドカード':'セーブ'):({card:'カード',coordinate:'コーデ',part:'パーツ'})[row.kind]||'QRコード';

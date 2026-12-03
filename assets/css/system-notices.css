@@ -29,3 +29,7 @@
 #card-system-notice:is([data-type="terms"],[data-type="privacy"]){--notice-accent:#7653a1;--notice-soft:#f4effa;--notice-line:#e2d6ef;--notice-muted:#796b8b}
 #card-system-notice.is-confirmation{--notice-accent:#606777;--notice-soft:#f2f3f6;--notice-line:#e0e2e8;--notice-muted:#707786}
 @media(prefers-color-scheme:dark){#card-system-notice{--notice-accent:#8bbced;--notice-soft:color-mix(in srgb,var(--notice-accent) 18%,#28232d);--notice-line:color-mix(in srgb,var(--notice-accent) 32%,#28232d);--notice-muted:#c9bdcd}#card-system-notice:is([data-type="congestion"],[data-type="feature"]){--notice-accent:#ecc387;--notice-soft:#3e3327;--notice-line:#67523a}#card-system-notice:is([data-type="outage"],[data-type="emergency"],[data-type="bug"],[data-type="startup"]){--notice-accent:#ffa4b0;--notice-soft:#402c34;--notice-line:#68434d}#card-system-notice[data-type="recovery"]{--notice-accent:#8ed0a6;--notice-soft:#273b32;--notice-line:#3f6150}#card-system-notice:is([data-type="terms"],[data-type="privacy"]){--notice-accent:#c8a9ec;--notice-soft:#362e45;--notice-line:#58456d}#card-system-notice.is-confirmation{--notice-accent:#c5c8d2;--notice-soft:#33343b;--notice-line:#535661}}
+
+/* Consistent vector icons; independent of system emoji fonts. */
+#card-system-notice [data-icon]{flex:0 0 36px;width:36px;height:36px;border-radius:11px;background:var(--notice-soft);color:var(--notice-accent)}
+#card-system-notice [data-icon] svg{display:block;width:23px;height:23px;flex:none;overflow:visible}

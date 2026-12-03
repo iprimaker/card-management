@@ -1,0 +1,6 @@
+/* Interaction focus has no enclosing highlight. Keyboard focus uses text/background. */
+html body :is(button,a,input,select,textarea,summary,[tabindex]):is(:focus,:focus-visible){outline:none!important;outline-offset:0!important;box-shadow:none!important}
+html body :is(label,.switch-track,.toggle-track):has(input:focus-visible),html body input:focus-visible+:is(.switch-track,.toggle-track){outline:none!important;box-shadow:none!important}
+html body :is(button,a,summary,[role="button"]):focus-visible{text-decoration:underline!important;text-underline-offset:.22em;text-decoration-thickness:1.5px}
+html body :is(input:not([type="checkbox"]):not([type="radio"]),textarea,select):focus{border-color:var(--line,#d9dce3)!important}
+html body :is(input:not([type="checkbox"]):not([type="radio"]),textarea,select):focus-visible{background-color:var(--soft,#f2f4f7)!important}

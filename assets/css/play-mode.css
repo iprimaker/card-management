@@ -49,3 +49,9 @@ button.play-priority:disabled{opacity:.55;cursor:wait}
 .play-qr-controls .qr-navigation{justify-content:center;gap:8px;margin:0}.play-qr-controls .qr-navigation[hidden]{display:none!important}.play-qr-controls .qr-navigation button{width:28px;height:28px;min-height:28px;margin:0;padding:0!important;font-size:18px}.play-qr-controls .qr-navigation span{font-size:11px}
 @media(max-height:480px) and (orientation:landscape){.private-qr-dialog.play-qr-display[open]{width:min(760px,calc(100vw - 40px))!important}.play-qr-display [data-content]{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) minmax(0,1fr);grid-template-rows:minmax(0,1fr);gap:16px}.play-qr-heading{grid-column:1;grid-row:1;padding:0}.play-qr-display [data-code]{grid-column:2;grid-row:1}.play-qr-controls{grid-column:3;grid-row:1}}
 @media(prefers-color-scheme:dark){#play-mode-menu,#play-qr-picker,.private-qr-dialog.play-qr-display[open]{background:#28232d;color:#f7eff6}#play-qr-picker input{background:#332a39;color:#f7eff6}.play-qr-heading [data-name]{color:#f7eff6!important}.play-qr-heading .play-qr-kind,.play-qr-info .qr-card-character,.play-qr-item-copy small{color:#c9bdcd!important}}
+
+/* Align all QR identity text to the dialog content edge. */
+.private-qr-dialog.play-qr-display .play-qr-heading{width:100%;box-sizing:border-box;justify-items:start;text-align:left}
+.private-qr-dialog.play-qr-display .play-qr-heading :is(.play-qr-kind,.play-qr-info,[data-name],.qr-card-character){width:100%;text-align:left!important;justify-self:start;margin-left:0!important;margin-right:0!important;padding-left:0!important;text-wrap:wrap}
+.private-qr-dialog.play-qr-display .play-qr-heading>button.play-priority{justify-self:end}
+button.play-priority[aria-pressed="true"]{border-color:var(--line)!important}
