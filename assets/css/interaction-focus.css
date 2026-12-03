@@ -4,3 +4,6 @@ html body :is(label,.switch-track,.toggle-track):has(input:focus-visible),html b
 html body :is(button,a,summary,[role="button"]):focus-visible{text-decoration:underline!important;text-underline-offset:.22em;text-decoration-thickness:1.5px}
 html body :is(input:not([type="checkbox"]):not([type="radio"]),textarea,select):focus{border-color:var(--line,#d9dce3)!important}
 html body :is(input:not([type="checkbox"]):not([type="radio"]),textarea,select):focus-visible{background-color:var(--soft,#f2f4f7)!important}
+
+/* Close controls are icons, not underlined text links. Keep other focus styles. */
+html body :is(button,[role="button"]):is([aria-label="閉じる"],[aria-label$="を閉じる"],[aria-label="Close"],[data-close],.album-tool-close,.qr-close,.share-close,.verse-close,.maintenance-warning-close):is(:focus,:focus-visible,:hover,:active),html body :is(button,[role="button"]):is([aria-label="閉じる"],[aria-label$="を閉じる"],[aria-label="Close"],[data-close],.album-tool-close,.qr-close,.share-close,.verse-close,.maintenance-warning-close){text-decoration:none!important}
