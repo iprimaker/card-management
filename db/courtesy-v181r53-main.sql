@@ -1,6 +1,6 @@
 begin;
 do $guard$ begin
-if pg_get_functiondef('public.card_album_display_load(jsonb)'::regprocedure) is distinct from $previous$CREATE OR REPLACE FUNCTION public.card_album_display_load(p_initial jsonb DEFAULT '{}'::jsonb)
+if replace(pg_get_functiondef('public.card_album_display_load(jsonb)'::regprocedure),chr(13),'') is distinct from replace($previous$CREATE OR REPLACE FUNCTION public.card_album_display_load(p_initial jsonb DEFAULT '{}'::jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -20,8 +20,8 @@ begin
  end if;
  return jsonb_build_object('grayscale',r.grayscale,'hideText',r.hide_text,'hideRates',r.hide_rates,'versePartsAsOwned',r.verse_parts_as_owned,'fadeUnowned',r.fade_unowned,'playQuantity',r.play_quantity);
 end $function$
-$previous$ then raise exception '表示設定RPCが変更されています。再確認してください';end if;
-if pg_get_functiondef('public.card_album_display_save(jsonb)'::regprocedure) is distinct from $previous$CREATE OR REPLACE FUNCTION public.card_album_display_save(p_patch jsonb)
+$previous$,chr(13),'') then raise exception '表示設定RPCが変更されています。再確認してください';end if;
+if replace(pg_get_functiondef('public.card_album_display_save(jsonb)'::regprocedure),chr(13),'') is distinct from replace($previous$CREATE OR REPLACE FUNCTION public.card_album_display_save(p_patch jsonb)
  RETURNS jsonb
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -44,7 +44,7 @@ begin
  updated_at=now() where d.user_id=u returning * into strict r;
  return jsonb_build_object('grayscale',r.grayscale,'hideText',r.hide_text,'hideRates',r.hide_rates,'versePartsAsOwned',r.verse_parts_as_owned,'fadeUnowned',r.fade_unowned,'playQuantity',r.play_quantity);
 end $function$
-$previous$ then raise exception '表示設定RPCが変更されています。再確認してください';end if;
+$previous$,chr(13),'') then raise exception '表示設定RPCが変更されています。再確認してください';end if;
 end $guard$;
 alter table public.card_album_display_preferences add column if not exists show_courtesy_cards boolean not null default false;
 CREATE OR REPLACE FUNCTION public.card_album_display_load(p_initial jsonb DEFAULT '{}'::jsonb)
