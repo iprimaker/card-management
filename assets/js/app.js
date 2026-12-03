@@ -1000,3 +1000,37 @@ window.APP_CONFIG = Object.freeze({
     update();
   })();
 })();
+
+
+/* Card face transition: retain the existing side-switch handlers and image transforms. */
+(() => {
+  const selector = "[data-modal-side],[data-all-side],[data-public-side]";
+  const active = new WeakSet();
+  const replay = new WeakSet();
+  document.addEventListener("click", event => {
+    const button = event.target.closest?.(selector);
+    if (!button || replay.has(button) || button.disabled ||
+        button.getAttribute("aria-pressed") === "true" ||
+        matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const dialog = button.closest("dialog");
+    const image = dialog?.querySelector("#modal-image,#all-modal-image,.public-modal-image img");
+    if (!dialog?.open || !image || image.hidden || !image.animate || !image.complete || !image.naturalWidth) return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (active.has(dialog)) return;
+    active.add(dialog);
+    const host = image.parentElement;
+    const originalSrc = image.getAttribute("src");
+    const first = host.animate([{transform:"perspective(1000px) rotateY(0deg)"},{transform:"perspective(1000px) rotateY(90deg)"}],{duration:225,easing:"ease-in",fill:"forwards"});
+    first.finished.then(() => {
+      if (!dialog.open || !button.isConnected || button.disabled || image.getAttribute("src") !== originalSrc) return;
+      replay.add(button);
+      try { button.click(); } finally { replay.delete(button); }
+      const next = dialog.querySelector("#modal-image,#all-modal-image,.public-modal-image img");
+      if (!next || next.hidden) return;
+      const second = next.parentElement.animate([{transform:"perspective(1000px) rotateY(-90deg)"},{transform:"perspective(1000px) rotateY(0deg)"}],{duration:225,easing:"ease-out"});
+      first.cancel();
+      return second.finished;
+    }).catch(() => {}).finally(() => { first.cancel(); active.delete(dialog); });
+  }, true);
+})();
