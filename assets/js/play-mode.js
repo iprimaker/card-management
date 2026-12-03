@@ -6,12 +6,13 @@ window.CARD_PLAY_ICONS = {"save": "<svg xmlns=\"http://www.w3.org/2000/svg\" vie
  const project=()=>window.CARD_DB?.key||'main';
  const account=()=>project()+':'+uid();
  const allow=()=>!!uid()&&window.CARD_UI_SETTINGS?.get('playQuantity')===true;
+ let playFilterOwner='';
  let mode='edit';try{mode=localStorage.getItem('card-album-ownership-mode')||'edit';}catch{}if(!['edit','view','play'].includes(mode))mode='edit';
  const icons={edit:'<svg viewBox="0 0 24 24"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/></svg>',view:'<svg viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>',play:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="14" height="18" rx="2"/><path d="M3 6v12a3 3 0 0 0 3 3"/><path d="m13 8 1.35 2.74 3.02.44-2.19 2.13.52 3.01L13 14.9l-2.7 1.42.52-3.01-2.19-2.13 3.02-.44Z"/></svg>'};
  const labels={edit:'編集',view:'閲覧',play:'プレイ'};
  let menu,shortcuts,picker,flight,menuOpen=false,lastContext='',lastOwner=account(),shown=null,qrDialog=null,returnFocus;
  const toast=(message,error=false)=>host()?.toast?.(message,error?'warning':'normal');
- function selectMode(value){if(!Object.hasOwn(labels,value))return;mode=value;try{localStorage.setItem('card-album-ownership-mode',mode);}catch{}menuOpen=false;sync();}
+ function selectMode(value){if(!Object.hasOwn(labels,value))return;if(value==='play')playFilterOwner='';mode=value;try{localStorage.setItem('card-album-ownership-mode',mode);}catch{}menuOpen=false;sync();}
  window.CARD_OWNERSHIP_MODE=Object.freeze({current:()=>mode,editing:()=>mode==='edit'||mode==='play'&&allow(),toggle:()=>selectMode(mode==='edit'?'view':'edit'),select:selectMode});
  function context(){const c=window.CARD_NOTICE_CONTEXT?.()||{};const series=c.series||'';return{series,save:series==='encore'?'aikatsu':series==='primagi'||series==='verse-primagi'?'primagi':['aipri','onegai','verse-onegai','verse-himitsu'].includes(series)?'aipri':null,friend:['aipri','onegai','verse-onegai','verse-himitsu'].includes(series)};}
  function family(row){if(String(row.target_id).startsWith('aikatsu-all:'))return'aikatsu-all:'+String(row.target_id).split(':')[1];return({'おねがい':'onegai','ひみつ':'himitsu',aipri:'himitsu'})[row.series]||row.series;}
@@ -86,6 +87,8 @@ window.CARD_PLAY_ICONS = {"save": "<svg xmlns=\"http://www.w3.org/2000/svg\" vie
  }
  function hide(el,value){if(el.hidden!==value)el.hidden=value;}
  function sync(){if(!document.body||!window.CARD_PLAY_ICONS)return;mount();const button=document.getElementById('album-ownership-mode'),c=context(),owner=account();if(owner!==lastOwner){lastOwner=owner;priorityRevision++;priorityOwner='';priorityValues={};priorityLoaded=0;updatePriorityButtons();if(uid())void loadPriorities().catch(()=>{});shown=null;if(qrDialog?.open)qrDialog.close();if(picker?.open)picker.close();picker?.replaceChildren();qrDialog?.querySelector('[data-content]')?.replaceChildren();qrCleanup?.();qrCleanup=null;qrDialog?.classList.remove('play-qr-display');}
+  if(mode!=='play'||!uid())playFilterOwner='';
+  else if(playFilterOwner!==owner&&window.CARD_QR?.registeredOnly){playFilterOwner=owner;window.CARD_QR.registeredOnly();document.dispatchEvent(new Event('card-play-mode-started'));}
   const editing=window.CARD_OWNERSHIP_MODE.editing();document.body.classList.toggle('ownership-readonly',!editing);document.body.classList.toggle('play-mode',mode==='play'&&!!uid());document.body.classList.toggle('play-readonly',mode==='play'&&!editing&&!!uid());
   const modal=!!document.querySelector('dialog[open]'),active=!!button&&!button.hidden&&!!uid();hide(menu,!menuOpen||!active||modal);hide(shortcuts,mode!=='play'||!active||modal);
   hide(shortcuts.querySelector('[data-shortcut="friend"]'),!c.friend);hide(shortcuts.querySelector('[data-shortcut="save"]'),!c.save);

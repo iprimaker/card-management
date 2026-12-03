@@ -348,7 +348,7 @@
       function resetFilters() {
         query = "";
         ownedFilter = "all";
-        qrFilter = "all";
+        qrFilter = window.CARD_OWNERSHIP_MODE?.current() === "play" ? "yes" : "all";
         favoriteFilter = false;
         filters = {};
         page = 1;
@@ -505,6 +505,7 @@
             })
             .join("") +
           `<label><span class="filter-label">お気に入り<button type="button" class="filter-clear" data-all-clear="favorite" disabled>解除</button></span><select id="all-favorite-filter" ${favoritesReady ? "" : "disabled"}><option value="all">すべて</option><option value="only">☆ お気に入りのみ</option></select></label><label><span class="filter-label">QRコード<button type="button" class="filter-clear" data-all-clear="qr" disabled>解除</button></span><select id="all-qr-filter"><option value="all">すべて</option><option value="yes">QR登録済み</option><option value="no">QR未登録</option></select></label><label><span class="filter-label">重複<button type="button" class="filter-clear" data-all-clear="duplicate" disabled>解除</button></span><select id="all-duplicates"><option value="">すべて</option><option value="only">重複あり</option></select></label>`;
+        byId("all-qr-filter").value = qrFilter;
         for (const select of byId("all-filter-fields").querySelectorAll("select")) {
           const label = select.closest("label");
           label.htmlFor = select.id;
@@ -1134,6 +1135,10 @@
         } else openSelection();
       };
       document.addEventListener("private-qr-changed", render);
+      document.addEventListener('card-play-mode-started',()=>{
+        if(!active()||!uid())return;
+        qrFilter='yes';const input=byId('all-qr-filter');if(input)input.value='yes';render();
+      });
       window.addEventListener("resize", syncNavigation, { passive: true });
       async function refreshOnReturn() {
         if (!panel.hidden && uid() && !saving.size) {

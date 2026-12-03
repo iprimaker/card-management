@@ -42,6 +42,34 @@
         stamp,
         fingerprint;
       let cardIndex = new Map();
+      let courtesyCards=new Map(),courtesyFlight=null,courtesyGeneration=0,courtesyFingerprint=null,courtesyRetryAt=0;
+      const courtesyEnabled=()=>window.CARD_UI_SETTINGS?.get('showCourtesyCards')===true;
+      async function syncCourtesy(){
+        if(!courtesyEnabled()){
+          const changed=courtesyCards.size>0;
+          courtesyGeneration++;courtesyFlight=null;courtesyCards.clear();courtesyFingerprint=null;courtesyRetryAt=0;
+          if(changed)document.dispatchEvent(new CustomEvent('card-visibility-updated'));
+          return;
+        }
+        if(!snapshot||courtesyFingerprint===fingerprint||Date.now()<courtesyRetryAt)return;
+        if(courtesyFlight)return courtesyFlight;
+        const ticket=++courtesyGeneration,expected=fingerprint;
+        const task=(async()=>{
+          try{
+            const r=await rpc('card_visibility_courtesy_catalog_v1',{p_include:true});
+            if(ticket!==courtesyGeneration||!courtesyEnabled())return;
+            if(r.error||!Array.isArray(r.data?.cards)||r.data.fingerprint!==expected||fingerprint!==expected)throw Error('配慮非表示のカードを取得できませんでした');
+            courtesyCards=new Map(r.data.cards.filter(c=>c&&typeof c.id==='string'&&c._visibility?.courtesy_revealed===true).map(c=>[c.id,c]));
+            courtesyFingerprint=expected;courtesyRetryAt=0;
+            document.dispatchEvent(new CustomEvent('card-visibility-updated'));
+          }catch{
+            if(ticket===courtesyGeneration&&courtesyEnabled()){
+              courtesyRetryAt=Date.now()+30000;
+              window.CARD_SHARE_HOST?.toast?.('配慮非表示カードを取得できませんでした。画像は非表示のままです。時間をおいて再度お試しください。','error');
+            }
+          }finally{if(courtesyFlight===task)courtesyFlight=null;}
+        })();courtesyFlight=task;return task;
+      }
       let lastSuccess = 0,
         retryAt = 0,
         failures = 0,
@@ -119,6 +147,8 @@
       }
       function mask(cards) {
         return cards.map((card) => {
+          const revealed=courtesyEnabled()&&courtesyCards.get(card.id);
+          if(revealed)return {...card,...revealed};
           const canonical = cardIndex.get(card.id);
           if (!canonical) return card;
           if (!canonical._visibility) return card;
@@ -158,12 +188,12 @@
             refresh({ force: true }).catch(() => {});
         }, delay);
       }
-      async function rpc(name) {
+      async function rpc(name, args = {}) {
         const controller = new AbortController(),
           timeout = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 10000 })), 10000);
           window.CARD_NETWORK?.trackDeadline(controller.signal, 10000);
         try {
-          let request = client.rpc(name);
+          let request = client.rpc(name, args);
           if (typeof request.abortSignal === "function")
             request = request.abortSignal(controller.signal);
           return await request;
@@ -196,6 +226,7 @@
             failures = 0;
             retryAt = 0;
             schedule(status);
+            void syncCourtesy();
             if (recovered)
               document.dispatchEvent(new CustomEvent("card-visibility-updated"));
             return snapshot;
@@ -207,6 +238,7 @@
               "公開設定を確認できませんでした。通信状態を確認して再読み込みしてください。",
             );
           const oldFingerprint = fingerprint;
+          courtesyGeneration++;courtesyFlight=null;courtesyCards.clear();courtesyFingerprint=null;courtesyRetryAt=0;
           snapshot = data;
           cardIndex = new Map();
           for (const card of snapshot.cards) {
@@ -223,6 +255,7 @@
           if (changed)
             document.dispatchEvent(new CustomEvent("card-visibility-updated"));
           schedule(data);
+          void syncCourtesy();
           return data;
         })()
           .catch((error) => {
@@ -274,6 +307,7 @@
         },
       };
       window.CARD_VISIBILITY = api;
+      document.addEventListener("card-ui-settings-changed",()=>{void syncCourtesy();});
       refresh().catch(() => {});
       window.addEventListener("online", () => {
         retryAt = 0;

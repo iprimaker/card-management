@@ -111,7 +111,7 @@
         if (u !== owner) {
           owner = u;
           rows.clear();
-          filters.card = filters.coordinate = "all";
+          filters.card = filters.coordinate = window.CARD_OWNERSHIP_MODE?.current() === "play" ? "yes" : "all";
         }
         sync();
         const client = db();
@@ -1420,7 +1420,15 @@
           showError(e);
         }
       }
+      function registeredOnly(){
+        if(!uid())return false;
+        filters.card=filters.coordinate='yes';
+        mountFilters();
+        document.dispatchEvent(new Event('private-qr-changed'));
+        return true;
+      }
       window.CARD_QR = {
+        registeredOnly,
         openRegistered(row) { if (!uid()) return; managerOwner = uid(); return openManagedQr(row); },
         button,
         load,
