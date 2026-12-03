@@ -151,7 +151,7 @@
           if (window.CARD_PLAY_MODE) { window.CARD_PLAY_MODE.toggleMenu(); return; }
           window.CARD_OWNERSHIP_MODE.toggle();
           syncOwnershipMode();
-          toast(window.CARD_OWNERSHIP_MODE.editing() ? "編集モードに切り替えました" : "閲覧モードに切り替えました");
+
         });
         document.body.append(modeButton);
       }
@@ -164,7 +164,7 @@
       if (modeButton.dataset.mode !== label) {
         modeButton.dataset.mode = label;
         modeButton.innerHTML = window.CARD_OWNERSHIP_MODE.current?.() === "play"
-          ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5m-6 0H4a1 1 0 0 1-1-1v-5"/></svg>'
+          ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="14" height="18" rx="2"/><path d="M3 6v12a3 3 0 0 0 3 3m4-13h6m-6 4h4"/><path d="m12 15 4 2-4 2z"/></svg>'
           : editing
           ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/></svg>'
           : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
@@ -506,7 +506,7 @@
               : "",
           )
           .join("")}
-        
+
       </div>
     </article>`,
         )
@@ -6260,6 +6260,7 @@
       const key = "card-display-preferences-v1";
       const options = [
         ["grayscale", "非所持カードを白黒にする", "一覧の画像に適用します"],
+        ["playQuantity", "プレイモード中の所持数変更", "OFFでは画像と情報だけを表示します。初期設定はOFFです"],
         ["fadeUnowned", "非所持カードを薄くする", "一覧の画像を半透明で表示します"],
         [
           "hideText",
@@ -6524,6 +6525,7 @@
             !ready;
         }
         compactListText();
+        document.dispatchEvent(new Event("card-ui-settings-changed"));
       }
       dialog.addEventListener("click", (event) => {
         const button = event.target.closest("[data-display-setting]");

@@ -1916,7 +1916,10 @@
             const qr = document.createElement("button");
             const preferred = document.createElement("button");
             preferred.type = "button";
-            preferred.textContent = window.CARD_PLAY_MODE?.isDefault({series:row.series,id:row.id}) ? "いつも開くQRに設定済み" : "いつも開くQRに設定";
+            preferred.textContent = "優先";
+            preferred.className = "play-priority";
+            preferred.title = "この端末で優先して開くQRに設定";
+            preferred.setAttribute("aria-pressed", String(!!window.CARD_PLAY_MODE?.isDefault({series:row.series,id:row.id})));
             preferred.dataset.playDefaultSeries = row.series;
             preferred.dataset.playDefaultId = String(row.id);
             preferred.onclick = () => { if (uid() === rowsOwner) window.CARD_PLAY_MODE?.setDefault({kind:"save",id:String(row.id),series:row.series}); };
@@ -1946,7 +1949,7 @@
                 del.disabled = false;
               }
             };
-            top.append(tag, name, qr, del);
+            top.append(tag, name, qr, preferred, del);
             const id = ["aikatsu", "primagi"].includes(key) ? row.payload : row.display_id;
             const idButton = document.createElement("button");
             idButton.type = "button";
@@ -1955,7 +1958,7 @@
             idButton.disabled = !id;
             idButton.title = id ? "タップしてコピー" : "";
             idButton.onclick = () => copy(id);
-            article.append(top, preferred);
+            article.append(top);
             if (key === "friend") {
               const memo = document.createElement("p");
               memo.className = "save-code-memo";
