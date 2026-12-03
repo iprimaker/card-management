@@ -1023,7 +1023,8 @@ window.APP_CONFIG = Object.freeze({
     const frames = (element, from, to) => {
       const base = getComputedStyle(element).transform;
       const suffix = base === "none" ? "" : " " + base;
-      return [from, to].map(angle => ({ transform: `rotateY(${angle}deg)${suffix}` }));
+      // Orthographic flip without a 3D compositing layer (avoids Safari scroll clipping).
+      return [from, to].map(angle => ({ transform: `scaleX(${Math.abs(angle) === 90 ? 0 : 1})${suffix}` }));
     };
     const originalSrc = image.getAttribute("src");
     const first = host.animate(frames(host, 0, 90),{duration:225,easing:"ease-in",fill:"forwards"});
