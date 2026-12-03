@@ -33,3 +33,12 @@
 /* Consistent vector icons; independent of system emoji fonts. */
 #card-system-notice [data-icon]{flex:0 0 36px;width:36px;height:36px;border-radius:11px;background:var(--notice-soft);color:var(--notice-accent)}
 #card-system-notice [data-icon] svg{display:block;width:23px;height:23px;flex:none;overflow:visible}
+
+/* Local legal revision notice: document links and in-place reading. */
+#card-system-notice [data-legal-links]{display:grid;gap:8px;margin:12px 0}
+#card-system-notice [data-legal-links] button{width:100%;min-height:44px;padding:10px 14px;border:1px solid var(--notice-line);border-radius:10px;background:var(--notice-panel);color:var(--notice-accent);text-align:left;font:inherit;font-weight:600}
+#card-system-notice.is-legal-detail{width:min(680px,calc(100% - 32px))}
+#card-system-notice [data-legal-content]{color:inherit;line-height:1.8;font-size:.9rem;overflow-wrap:anywhere}
+#card-system-notice [data-legal-content] h3{font-size:1rem;margin:18px 0 8px}
+#card-system-notice [data-legal-content] a{color:var(--notice-accent)}
+#card-system-notice [hidden]{display:none!important}
