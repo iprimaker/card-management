@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   if (window.CARD_NETWORK) return;
-  window.CARD_BUILD = "v181r30";
+  window.CARD_BUILD = "v181r31";
   const nativeFetch = window.fetch.bind(window);
   const cache = new Map();
   const flights = new Map();
@@ -15,6 +15,57 @@
     ["card_album_maintenance_warning_schedule", 60000],
   ]);
   const assetRoot = new URL(".", document.currentScript.src);
+  const queue = new Map(), seen = new Set();
+  let noticeDialog, current;
+  function pumpNotices() {
+    if (!document.body || document.hidden || current || document.querySelector("dialog[open]")) return;
+    const item = [...queue.values()].sort((a,b)=>(b.priority||0)-(a.priority||0))[0];
+    if (!item) return;
+    queue.delete(item.id);
+    if (item.ends && Date.parse(item.ends)<=Date.now()) return;
+    if (!noticeDialog) {
+      noticeDialog=document.createElement("dialog");
+      noticeDialog.id="card-system-notice";
+      noticeDialog.setAttribute("aria-labelledby","card-system-notice-title");
+      noticeDialog.style.cssText="width:min(420px,calc(100% - 32px));max-height:85dvh;box-sizing:border-box;padding:24px;border-radius:18px;overflow:auto";
+      noticeDialog.innerHTML='<div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><strong>システムからのお知らせ</strong><button type="button" data-close aria-label="閉じる">×</button></div><h2 id="card-system-notice-title"></h2><p data-message style="white-space:pre-wrap;overflow-wrap:anywhere"></p><p data-version></p><div style="display:grid;gap:8px"><button type="button" data-action></button><button type="button" data-later>あとで</button></div>';
+      noticeDialog.querySelector("[data-close]").onclick=()=>noticeDialog.close();
+      noticeDialog.querySelector("[data-later]").onclick=()=>noticeDialog.close();
+      noticeDialog.addEventListener("close",()=>{current=null;queueMicrotask(pumpNotices)});
+      document.body.append(noticeDialog);
+    }
+    current=item;
+    noticeDialog.querySelector("h2").textContent=item.title;
+    noticeDialog.querySelector("[data-message]").textContent=item.message;
+    noticeDialog.querySelector("[data-version]").textContent=item.version ? "現在："+window.CARD_BUILD+" ／ 最新："+item.version : "";
+    const action=noticeDialog.querySelector("[data-action]");
+    action.textContent=item.reload?"ページを再読み込み":item.url?"詳細を確認":"確認しました";
+    noticeDialog.querySelector("[data-later]").hidden=!(item.reload||item.url);
+    action.onclick=()=>{if(item.reload){if(confirm("保存中の処理が完了していることをご確認ください。再読み込みしますか？"))location.reload();}else{if(item.url){const u=new URL(item.url,location.href);if(u.protocol==="https:"||u.origin===location.origin)window.open(u.href,"_blank","noopener");}noticeDialog.close();}};
+    try {noticeDialog.showModal();seen.add(item.id);} catch {current=null;queue.set(item.id,item);}
+  }
+  window.CARD_SYSTEM_NOTICE=Object.freeze({show(item){if(!item?.id||!item.title||!item.message||seen.has(item.id)||current?.id===item.id)return;queue.set(item.id,item);pumpNotices();}});
+  setInterval(pumpNotices,1000);
+  document.addEventListener("visibilitychange",pumpNotices);
+  const noticeBase=new URL("../../",assetRoot);
+  async function checkNotices(){
+    if(document.hidden||navigator.onLine===false)return;
+    try{
+      const response=await nativeFetch(new URL("system-notices.json",noticeBase),{cache:"no-store",signal:AbortSignal.timeout(8000)});
+      if(!response.ok)return;
+      const data=await response.json();
+      if(!Array.isArray(data.notices))return;
+      const now=Date.now();
+      for(const n of data.notices){
+        if(!n||n.enabled!==true||typeof n.id!=="string"||typeof n.title!=="string"||typeof n.message!=="string")continue;
+        if(n.starts&&!(Date.parse(n.starts)<=now)||n.ends&&!(Date.parse(n.ends)>now))continue;
+        window.CARD_SYSTEM_NOTICE.show({...n,id:"remote:"+n.id+":"+String(n.revision||1),reload:false});
+      }
+    }catch{}
+  }
+  setInterval(checkNotices,60000);
+  if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",checkNotices,{once:true});else void checkNotices();
+  document.addEventListener("visibilitychange",()=>{if(!document.hidden)void checkNotices();});
   let updateCheckedAt = 0;
   let updateShown = false;
   async function checkBuild() {
@@ -30,11 +81,7 @@
       const data = await response.json();
       if (!/^v[0-9]+r[0-9]+$/.test(data?.build || "") || data.build === window.CARD_BUILD) return;
       updateShown = true;
-      const notice = document.createElement("p");
-      notice.className = "muted";
-      notice.setAttribute("role", "status");
-      notice.textContent = "新しいバージョンがあります。保存中の処理が終わってからページを再読み込みしてください。";
-      document.body.prepend(notice);
+      window.CARD_SYSTEM_NOTICE.show({id:"build:"+data.build,title:"新しいバージョンがあります",message:"保存中の処理が完了してからページを再読み込みしてください。",version:data.build,reload:true});
     } catch {}
   }
   setInterval(checkBuild, 300000);
