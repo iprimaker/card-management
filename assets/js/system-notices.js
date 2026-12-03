@@ -32,8 +32,8 @@
  }
  function render(n,confirming=false){
   dialog.classList.toggle('is-confirmation',confirming);
-  dialog.dataset.priority=String(n.priority||0);dialog.dataset.type=n.type||'important';
-  dialog.querySelector('[data-icon]').textContent=({outage:'⚠',emergency:'⚠',congestion:'⌛',recovery:'✓',terms:'§',privacy:'§',feature:'Ⅱ',bug:'!',important:'ⓘ'})[n.type]||'ⓘ';
+  dialog.dataset.priority=String(n.priority||0);const noticeType=n.type||(n.id==='startup-error'?'startup':n.reload?'update':'important');dialog.dataset.type=noticeType;
+  dialog.querySelector('[data-icon]').textContent=({outage:'⚠',emergency:'⚠',congestion:'⌛',recovery:'✓',terms:'§',privacy:'§',feature:'Ⅱ',bug:'!',important:'ⓘ',startup:'⚠',update:'ⓘ'})[noticeType]||'ⓘ';
   dialog.querySelector('h2').textContent=confirming?'ページを再読み込みしますか？':n.title;
   dialog.querySelector('[data-message]').textContent=confirming?'保存が完了していることをご確認ください。再読み込み後は、現在の画面を開き直します。':n.message;
   dialog.querySelector('[data-supplement]').textContent=confirming?'':n.supplement||'';

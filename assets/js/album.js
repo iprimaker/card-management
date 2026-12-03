@@ -1563,6 +1563,9 @@
         $("signup-password").value = $("signup-password-confirm").value = "";
         $("nickname").value = "";
         $("nickname-privacy-ack").checked = false;
+        $("signup-terms-ack").checked = false;
+        $("signup-terms-error").hidden = true;
+        $("signup-terms-error").textContent = "";
       }
       mode = m;
       for (const id of ["nickname", "email", "password"]) {
@@ -3718,6 +3721,12 @@
       $("signup-password-error").hidden = !error;
       if (!error) renderSignupStep("nickname");
     };
+    $("signup-terms-ack").addEventListener("change", () => {
+      if ($("signup-terms-ack").checked) {
+        $("signup-terms-error").hidden = true;
+        $("signup-terms-error").textContent = "";
+      }
+    });
     $("signup-nickname-form").onsubmit = async (event) => {
       event.preventDefault();
       if (!db || signupBusy || !signupReservation) return;
@@ -3732,6 +3741,13 @@
       $("nickname-error").textContent = error;
       $("nickname-error").hidden = !error;
       if (error) return;
+      const termsAccepted = $("signup-terms-ack").checked;
+      $("signup-terms-error").textContent = termsAccepted ? "" : "利用規約を確認し、同意してください。";
+      $("signup-terms-error").hidden = termsAccepted;
+      if (!termsAccepted) {
+        $("signup-terms-ack").focus({ preventScroll: true });
+        return;
+      }
       signupBusy = true;
       $("album-create").disabled = true;
       authResultShowing = true;

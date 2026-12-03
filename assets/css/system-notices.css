@@ -1,23 +1,31 @@
-#card-system-notice{--notice-panel:#fff;--notice-ink:#403249;--notice-warning:#b52747;width:min(460px,calc(100% - 32px));max-height:85dvh;box-sizing:border-box;margin:auto;padding:24px;border:1px solid var(--line,#efdce7);border-radius:18px;background:var(--notice-panel);color:var(--notice-ink);font:inherit;box-shadow:0 18px 60px #40324930;overflow:auto;overscroll-behavior:contain}
+#card-system-notice{--notice-accent:#326ca8;--notice-soft:#edf4fc;--notice-line:#d8e5f3;--notice-muted:#65758a;--notice-panel:#fff;--notice-ink:#403249;--notice-warning:#b52747;width:min(460px,calc(100% - 32px));max-height:85dvh;box-sizing:border-box;margin:auto;padding:24px;border:1px solid var(--notice-line,#efdce7);border-radius:18px;background:var(--notice-panel);color:var(--notice-ink);font:inherit;box-shadow:0 18px 60px #40324930;overflow:auto;overscroll-behavior:contain}
 #card-system-notice::backdrop{background:#32253670;backdrop-filter:blur(2px)}
-#card-system-notice header{display:flex;align-items:center;gap:10px;padding:0;margin:0;background:none;border:0;position:static;box-shadow:none;font-size:.875rem;color:var(--accent,#d63e84)}
-#card-system-notice [data-icon]{display:grid;place-items:center;flex:0 0 30px;height:30px;border-radius:50%;background:var(--soft,#ffedf5);font-size:19px}
-#card-system-notice [data-close]{display:grid;place-items:center;margin-left:auto;width:36px;min-height:36px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--muted,#77697b);font-size:24px;line-height:1}
+#card-system-notice header{display:flex;align-items:center;gap:10px;padding:0;margin:0;background:none;border:0;position:static;box-shadow:none;font-size:.875rem;color:var(--notice-accent,#d63e84)}
+#card-system-notice [data-icon]{display:grid;place-items:center;flex:0 0 30px;height:30px;border-radius:50%;background:var(--notice-soft,#ffedf5);font-size:19px}
+#card-system-notice [data-close]{display:grid;place-items:center;margin-left:auto;width:36px;min-height:36px;padding:0;border:0;border-radius:50%;background:transparent;color:var(--notice-muted,#77697b);font-size:24px;line-height:1}
 #card-system-notice h2{margin:18px 0 12px;font-size:1.2rem;line-height:1.6;text-align:left;color:inherit;overflow-wrap:anywhere}
 #card-system-notice p{margin:0 0 16px;font-size:.9rem;line-height:1.85;white-space:pre-wrap;overflow-wrap:anywhere;text-align:left}
-#card-system-notice p:empty{display:none}#card-system-notice [data-supplement]{color:var(--muted,#77697b);font-size:.82rem}
-#card-system-notice [data-version]{padding:10px 12px;border-radius:10px;background:var(--soft,#ffedf5);font-size:.8rem}
+#card-system-notice p:empty{display:none}#card-system-notice [data-supplement]{color:var(--notice-muted,#77697b);font-size:.82rem}
+#card-system-notice [data-version]{padding:10px 12px;border-radius:10px;background:var(--notice-soft,#ffedf5);font-size:.8rem}
 #card-system-notice footer{display:flex;gap:10px;flex-wrap:wrap;position:static;width:auto;max-width:none;margin:20px 0 0;padding:0;background:none;border:0;color:inherit}
-#card-system-notice footer button{flex:1;min-height:44px;margin:0;padding:10px 16px;border:1px solid var(--line,#efdce7);border-radius:12px;font:inherit;font-size:.9rem;font-weight:700;color:var(--accent,#d63e84);background:var(--notice-panel)}
-#card-system-notice footer .primary{background:var(--accent,#d63e84);border-color:var(--accent,#d63e84);color:#fff}
-#card-system-notice button:focus-visible{outline:3px solid var(--accent,#d63e84);outline-offset:3px}#card-system-notice button:hover{filter:brightness(.96)}
-#card-system-notice[data-priority="2"]:not(.is-confirmation) header{color:var(--notice-warning)}
-#card-system-notice.is-confirmation{width:min(380px,calc(100% - 32px));padding:22px;border:1px solid var(--line,#efdce7);border-radius:14px;box-shadow:0 12px 40px #40324926}
+#card-system-notice footer button{flex:1;min-height:44px;margin:0;padding:10px 16px;border:1px solid var(--notice-line,#efdce7);border-radius:12px;font:inherit;font-size:.9rem;font-weight:700;color:var(--notice-accent,#d63e84);background:var(--notice-panel)}
+#card-system-notice footer .primary{background:var(--notice-accent,#d63e84);border-color:var(--notice-accent,#d63e84);color:#fff}
+#card-system-notice button:focus-visible{outline:3px solid var(--notice-accent,#d63e84);outline-offset:3px}#card-system-notice button:hover{filter:brightness(.96)}
+
+#card-system-notice.is-confirmation{width:min(380px,calc(100% - 32px));padding:22px;border:1px solid var(--notice-line,#efdce7);border-radius:14px;box-shadow:0 12px 40px #40324926}
 #card-system-notice.is-confirmation::backdrop{background:#32253645;backdrop-filter:blur(1px)}#card-system-notice.is-confirmation header{display:none}#card-system-notice.is-confirmation h2{margin:0 0 10px;font-size:1.05rem}#card-system-notice.is-confirmation footer{flex-direction:row-reverse;margin-top:18px}
 @media(max-width:380px){#card-system-notice{padding:20px}#card-system-notice footer button{padding-inline:10px}}
-@media(prefers-color-scheme:dark){#card-system-notice{--notice-panel:#28232d;--notice-ink:#f7eff6;--notice-warning:#ff9caf}#card-system-notice [data-version],#card-system-notice [data-icon]{background:color-mix(in srgb,var(--accent,#d63e84) 18%,var(--notice-panel))}#card-system-notice [data-supplement],#card-system-notice [data-close]{color:#c9bdcd}}
+@media(prefers-color-scheme:dark){#card-system-notice{--notice-panel:#28232d;--notice-ink:#f7eff6;--notice-warning:#ff9caf}#card-system-notice [data-version],#card-system-notice [data-icon]{background:color-mix(in srgb,var(--notice-accent,#d63e84) 18%,var(--notice-panel))}#card-system-notice [data-supplement],#card-system-notice [data-close]{color:#c9bdcd}}
 
 #card-system-notice:not(.is-confirmation) footer{flex-direction:column;flex-wrap:nowrap;gap:6px}
 #card-system-notice:not(.is-confirmation) footer [data-action]{flex:none;width:100%}
-#card-system-notice:not(.is-confirmation) footer [data-later]{flex:none;align-self:center;width:auto;min-height:44px;padding:8px 14px;border:0;background:transparent;border-radius:8px;color:var(--muted,#77697b);font-size:.8rem;font-weight:500}
+#card-system-notice:not(.is-confirmation) footer [data-later]{flex:none;align-self:center;width:auto;min-height:44px;padding:8px 14px;border:0;background:transparent;border-radius:8px;color:var(--notice-muted,#77697b);font-size:.8rem;font-weight:500}
 @media(prefers-color-scheme:dark){#card-system-notice:not(.is-confirmation) footer [data-later]{color:#c9bdcd}}
+
+/* Semantic palettes stay the same across series themes. */
+#card-system-notice:is([data-type="congestion"],[data-type="feature"]){--notice-accent:#986317;--notice-soft:#fff6e6;--notice-line:#ecdaba;--notice-muted:#7f704f}
+#card-system-notice:is([data-type="outage"],[data-type="emergency"],[data-type="bug"],[data-type="startup"]){--notice-accent:#b44252;--notice-soft:#fff0f2;--notice-line:#f0d1d7;--notice-muted:#8a6670}
+#card-system-notice[data-type="recovery"]{--notice-accent:#28774b;--notice-soft:#edf8f0;--notice-line:#cfe5d6;--notice-muted:#617b6b}
+#card-system-notice:is([data-type="terms"],[data-type="privacy"]){--notice-accent:#7653a1;--notice-soft:#f4effa;--notice-line:#e2d6ef;--notice-muted:#796b8b}
+#card-system-notice.is-confirmation{--notice-accent:#606777;--notice-soft:#f2f3f6;--notice-line:#e0e2e8;--notice-muted:#707786}
+@media(prefers-color-scheme:dark){#card-system-notice{--notice-accent:#8bbced;--notice-soft:color-mix(in srgb,var(--notice-accent) 18%,#28232d);--notice-line:color-mix(in srgb,var(--notice-accent) 32%,#28232d);--notice-muted:#c9bdcd}#card-system-notice:is([data-type="congestion"],[data-type="feature"]){--notice-accent:#ecc387;--notice-soft:#3e3327;--notice-line:#67523a}#card-system-notice:is([data-type="outage"],[data-type="emergency"],[data-type="bug"],[data-type="startup"]){--notice-accent:#ffa4b0;--notice-soft:#402c34;--notice-line:#68434d}#card-system-notice[data-type="recovery"]{--notice-accent:#8ed0a6;--notice-soft:#273b32;--notice-line:#3f6150}#card-system-notice:is([data-type="terms"],[data-type="privacy"]){--notice-accent:#c8a9ec;--notice-soft:#362e45;--notice-line:#58456d}#card-system-notice.is-confirmation{--notice-accent:#c5c8d2;--notice-soft:#33343b;--notice-line:#535661}}
