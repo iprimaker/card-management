@@ -378,6 +378,7 @@
         refreshTimer = null,
         pendingRefresh = false;
       let initialBrowsePreset = null, browsePresetError = "", browsePresetApplied = false;
+      window.CARD_NOTICE_CONTEXT = () => ({ ready: !!scope, signedIn: false, busy, series: scope === "aikatsu" ? "encore" : scope === "himitsu" ? "aipri" : scope?.startsWith("all-") ? "all" : scope });
       if (browseOnly) {
         try {
           const links = window.CARD_BROWSE_LINKS;

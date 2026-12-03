@@ -518,6 +518,10 @@
         const end = dialog.querySelector("[data-end]");
         end.textContent = plan.end ? "終了予定：" + format(plan.end) : "";
         end.hidden = !plan.end;
+        if (!dialog.open && document.querySelector('dialog[open]')) {
+          document.addEventListener('close', evaluate, { once: true, capture: true });
+          return;
+        }
         if (!dialog.open) {
           dialog.showModal();
           dialog.focus({ preventScroll: true });

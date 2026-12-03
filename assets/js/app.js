@@ -127,15 +127,15 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "717f30f091e1",
+    "album.js": "dd5a985569c9",
     "archive.js": "c962e38bd1f3",
-    "common.js": "9ecbd4963a2e",
+    "common.js": "59fd48b3ecb5",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
     "image-share.js": "1e101e155b66",
     "list.js": "b37850959b23",
     "login.js": "d66508302aa8",
-    "public.js": "ff93abcc87aa",
+    "public.js": "2ff75c48a6b3",
     "qr-encoder.js": "081f298a0ce2",
     "qr-tools.js": "3b5fb9305c4b",
     "qr.js": "6c663015921d",
@@ -953,7 +953,7 @@ window.APP_CONFIG = Object.freeze({
           const status = document.createElement("p");
           status.setAttribute("role", "alert");
           status.textContent = window.CARD_ERROR.message(error);
-          if (window.CARD_SYSTEM_NOTICE) window.CARD_SYSTEM_NOTICE.show({id:"startup-error",title:"サイトを正常に起動できませんでした",message:status.textContent,reload:true,priority:2}); else document.body.prepend(status);
+          if (window.CARD_SYSTEM_NOTICE) window.CARD_SYSTEM_NOTICE.show({id:"startup-error",title:"サイトを正常に起動できませんでした",message:status.textContent,reload:true,priority:2}); else { const d=document.createElement("dialog"); const h=document.createElement("h2"); h.textContent="システムからのお知らせ"; d.append(h,status); const b=document.createElement("button");b.textContent="閉じる";b.onclick=()=>d.close();d.append(b);document.body.append(d);d.showModal(); }
         }
       });
   })();

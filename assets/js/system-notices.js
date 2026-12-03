@@ -1,0 +1,57 @@
+(() => {
+ 'use strict';
+ const base=new URL('../../',document.currentScript.src),nativeFetch=window.fetch.bind(window),queue=new Map();
+ let quietUntil=0;
+ let dialog,current,pending=0,flight,last=0,failures=0,timer,backoff=60000,restore,previousFocus,displayTimer;
+ const memory=new Map(),tab=crypto.randomUUID();
+ const read=(area,key)=>{try{const v=window[area].getItem(key);return v===null?memory.get(area+key):JSON.parse(v);}catch{return memory.get(area+key);}};
+ const write=(area,key,value)=>{memory.set(area+key,value);try{window[area].setItem(key,JSON.stringify(value));}catch{}};
+ const version=v=>{const m=/^v(\d+)r(\d+)$/.exec(v||'');return m?Number(m[1])*100000+Number(m[2]):null;};
+ const context=()=>window.CARD_NOTICE_CONTEXT?.()||{ready:document.documentElement.dataset.cardPage==='browse',signedIn:false};
+ function eligible(n){
+  const now=Date.now(),c=context();
+  if(n.enabled===false||n.starts&&!(Date.parse(n.starts)<=now)||n.ends&&!(Date.parse(n.ends)>now))return false;
+  if(n.audience&&n.audience!=='all'&&(!c.ready||(n.audience==='signed_in')!==c.signedIn))return false;
+  if(n.database&&(!c.ready||n.database!==c.database))return false;
+  if(n.series&&(!c.ready||n.series!==c.series))return false;
+  const v=version(window.CARD_BUILD);if(n.min_version&&(v===null||v<version(n.min_version)))return false;if(n.max_version&&(v===null||v>version(n.max_version)))return false;
+  return true;
+ }
+ const key=n=>'card-notice:'+n.id+':'+(n.repeat==='once'?'once':String(n.revision||1));
+ function acknowledged(n){const area=n.repeat==='session'?'sessionStorage':'localStorage',stamp=read(area,key(n));return !!stamp&&(n.repeat!=='interval'||Date.now()-stamp<Math.max(1,Number(n.repeat_hours)||24)*3600000);}
+ function busy(){return pending>0||Date.now()<quietUntil||context().busy||document.hidden||!!document.querySelector('dialog[open]:not(#card-system-notice),[aria-busy="true"]')||[...document.querySelectorAll('video')].some(v=>v.srcObject&&v.getClientRects().length)||window.CARD_SHARE_HOST?.maintenance?.();}
+ function finish(ack=true){if(!current)return;const n=current;if(ack)write(n.repeat==='session'?'sessionStorage':'localStorage',key(n),Date.now());write('localStorage','card-notice-lease',null);current=null;clearTimeout(displayTimer);dialog?.close();document.body.style.overflow=restore||'';if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});document.dispatchEvent(new Event('card-system-notice-closed'));queueMicrotask(pump);}
+ function pump(){
+  if(current){if(!eligible(current)||document.querySelector('dialog[open]:not(#card-system-notice)')){finish(false);}return;}
+  if(!document.body||busy())return;
+  const lease=read('localStorage','card-notice-lease');if(lease&&lease.tab!==tab&&lease.until>Date.now())return;
+  const n=[...queue.values()].filter(n=>eligible(n)&&!acknowledged(n)).sort((a,b)=>(b.priority||0)-(a.priority||0))[0];if(!n)return;
+  if(!dialog){dialog=document.createElement('dialog');dialog.id='card-system-notice';dialog.setAttribute('aria-labelledby','system-notice-heading');dialog.innerHTML='<header><span data-icon aria-hidden="true"></span><strong>システムからのお知らせ</strong><button data-close aria-label="閉じる">×</button></header><h2 id="system-notice-heading"></h2><p data-message></p><p data-supplement></p><p data-version></p><footer><button data-action></button><button data-later>あとで</button></footer>';document.body.append(dialog);dialog.querySelector('[data-close]').onclick=()=>finish();dialog.querySelector('[data-later]').onclick=()=>finish();dialog.addEventListener('cancel',e=>{e.preventDefault();finish();});dialog.addEventListener('close',()=>{if(current&&!dialog.open)finish();});}
+  current=n;dialog.dataset.priority=String(n.priority||0);dialog.dataset.type=n.type||'important';
+  dialog.querySelector('[data-icon]').textContent=({outage:'⚠',emergency:'⚠',congestion:'⌛',recovery:'✓',terms:'§',privacy:'§',feature:'Ⅱ',bug:'!',important:'ⓘ'})[n.type]||'ⓘ';
+  dialog.querySelector('h2').textContent=n.title;dialog.querySelector('[data-message]').textContent=n.message;dialog.querySelector('[data-supplement]').textContent=n.supplement||'';dialog.querySelector('[data-version]').textContent=n.version?'現在：'+window.CARD_BUILD+' ／ 最新：'+n.version:'';
+  const action=dialog.querySelector('[data-action]');action.textContent=n.reload?'ページを再読み込み':n.url?'詳細を確認':'確認しました';dialog.querySelector('[data-later]').hidden=!(n.reload||n.url);
+  action.onclick=()=>{if(n.reload){if(pending||context().busy||Date.now()<quietUntil||document.querySelector('[aria-busy="true"]'))return;if(confirm('保存中の処理が完了していることを確認して再読み込みしますか？'))location.reload();}else{if(n.url){const u=new URL(n.url,location.href);if(u.protocol==='https:')window.open(u.href,'_blank','noopener');}finish();}};
+  write('localStorage','card-notice-lease',{tab,until:Date.now()+120000});previousFocus=document.activeElement;restore=document.body.style.overflow;document.body.style.overflow='hidden';try{dialog.showModal();dialog.querySelector('[data-close]').focus();if(n.ends)displayTimer=setTimeout(()=>finish(false),Math.min(2147483647,Date.parse(n.ends)-Date.now()));}catch{current=null;document.body.style.overflow=restore;}
+ }
+ function show(n){if(!n||typeof n.id!=='string'||typeof n.title!=='string'||typeof n.message!=='string')return;queue.set(n.id,{repeat:'revision',priority:0,...n});pump();}
+ window.CARD_SYSTEM_NOTICE=Object.freeze({show,remove(id){queue.delete(id);if(current?.id===id)finish(false);},busy:()=>busy()});
+ const errors=[];
+ window.fetch=async(input,options={})=>{let url;try{url=new URL(typeof input==='string'||input instanceof URL?input:input.url,location.href);}catch{return nativeFetch(input,options);}
+  const tracked=url.hostname.endsWith('.supabase.co')&&!url.pathname.includes('error-report');if(tracked)pending++;
+  try{const r=await nativeFetch(input,options);if(tracked&&[429,502,503,504].includes(r.status)&&navigator.onLine!==false&&!document.hidden){errors.push(Date.now());while(errors[0]<Date.now()-120000)errors.shift();if(errors.length>=3)show({id:'local-congestion',type:'congestion',priority:1,repeat:'interval',repeat_hours:1,title:'現在、通信が混み合っています',message:'この端末からの通信で混雑が続いています。一部の操作に時間がかかる場合があります。時間をおいてから再度お試しください。'});}return r;}finally{if(tracked){pending--;quietUntil=Date.now()+1200;setTimeout(pump,1250);}}};
+ async function check(){if(document.hidden||navigator.onLine===false||flight||Date.now()-last<backoff)return;last=Date.now();flight=(async()=>{
+  let db,staticData;const opts={cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(8000)};
+  const results=await Promise.allSettled([nativeFetch('https://dwhlljqfredkiijrimwe.supabase.co/rest/v1/rpc/card_system_notices_public',{...opts,method:'POST',headers:{apikey:'sb_publishable_DI0p9r9UnHDZXryphpWCxg_ZhO8Bc8u','Content-Type':'application/json'},body:'{}'}).then(r=>{if(!r.ok)throw Error();return r.json();}),nativeFetch(new URL('system-notices.json',base),opts).then(r=>{if(!r.ok)throw Error();return r.json();})]);
+  if(results[0].status==='fulfilled')db=results[0].value;if(results[1].status==='fulfilled')staticData=results[1].value;
+  if(!Array.isArray(db?.notices)&&!Array.isArray(staticData?.notices)){failures++;backoff=Math.min(900000,60000*2**failures);return;}
+  failures=0;backoff=60000;const merged=new Map();for(const n of staticData?.notices||[])if(n&&typeof n.id==='string')merged.set(n.id,n);
+  // A successful DB snapshot is authoritative for UUIDs, including stopped/removed notices.
+  if(Array.isArray(db?.notices)){for(const id of merged.keys())if(/^[0-9a-f-]{36}$/i.test(id))merged.delete(id);for(const n of db.notices)if(n&&typeof n.id==='string')merged.set(n.id,n);}
+  for(const [id,n] of queue)if(n.remote&&!merged.has(id)){queue.delete(id);if(current?.id===id)finish(false);}
+  for(const n of merged.values()){if(n.enabled!==true||!eligible(n)){queue.delete(n.id);if(current?.id===n.id)finish(false);}else{if(current?.id===n.id&&current.revision!==n.revision)finish(false);show({...n,remote:true});}}
+ })().finally(()=>{flight=null;});return flight;}
+ function wake(){if(current)write('localStorage','card-notice-lease',{tab,until:Date.now()+120000});pump();void check();clearTimeout(timer);if(!document.hidden)timer=setTimeout(wake,60000);}
+ document.addEventListener('visibilitychange',wake);window.addEventListener('storage',()=>pump());window.addEventListener('online',wake);window.addEventListener('pagehide',()=>{if(current)write('localStorage','card-notice-lease',null);});
+ document.addEventListener('DOMContentLoaded',()=>{new MutationObserver(()=>queueMicrotask(pump)).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','aria-busy','hidden'],childList:true});wake();},{once:true});
+})();

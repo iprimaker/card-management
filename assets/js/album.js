@@ -6212,6 +6212,7 @@
       base: () => siteBase.href,
     };
 
+    window.CARD_NOTICE_CONTEXT = () => ({ ready: !document.body.classList.contains("auth-checking"), signedIn: !!session?.user?.id, busy: saving.size > 0 || favoriteSaving.size > 0 || accountActionBusy || signupBusy || signupIssueBusy, database: window.CARD_DB?.key, series: document.querySelector("#verse:not([hidden])") ? "verse-" + window.CARD_VERSE?.family?.() : document.querySelector("#all-collection:not([hidden])") ? "all" : document.querySelector("#collection:not([hidden])") ? game === "aikatsu" ? "encore" : game === "aipri" ? aipriFamily === "おねがい" ? "onegai" : "aipri" : game : null });
     init();
 
     /* dropdowns.js */
