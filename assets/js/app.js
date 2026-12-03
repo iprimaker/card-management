@@ -153,7 +153,7 @@ window.APP_CONFIG = Object.freeze({
     "card-image-transform.js": "list.js",
     "multi-filter.js": "list.js",
     "coordinate-assets.js": "list.js",
-    "album.js": "e70e76a236d4",
+    "album.js": "album.js",
     "trade-image-controls.js": "album.js",
     "aikatsu-all.js": "archive.js",
     "settings-commands.js": "account-tools.js",
