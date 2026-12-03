@@ -1019,17 +1019,22 @@ window.APP_CONFIG = Object.freeze({
     event.stopImmediatePropagation();
     if (active.has(dialog)) return;
     active.add(dialog);
-    const host = image.parentElement;
+    const host = image;
+    const frames = (element, from, to) => {
+      const base = getComputedStyle(element).transform;
+      const suffix = base === "none" ? "" : " " + base;
+      return [from, to].map(angle => ({ transform: `rotateY(${angle}deg)${suffix}` }));
+    };
     const originalSrc = image.getAttribute("src");
-    const first = host.animate([{transform:"perspective(1000px) rotateY(0deg)"},{transform:"perspective(1000px) rotateY(90deg)"}],{duration:225,easing:"ease-in",fill:"forwards"});
+    const first = host.animate(frames(host, 0, 90),{duration:225,easing:"ease-in",fill:"forwards"});
     first.finished.then(() => {
       if (!dialog.open || !button.isConnected || button.disabled || image.getAttribute("src") !== originalSrc) return;
       replay.add(button);
       try { button.click(); } finally { replay.delete(button); }
       const next = dialog.querySelector("#modal-image,#all-modal-image,.public-modal-image img");
       if (!next || next.hidden) return;
-      const second = next.parentElement.animate([{transform:"perspective(1000px) rotateY(-90deg)"},{transform:"perspective(1000px) rotateY(0deg)"}],{duration:225,easing:"ease-out"});
       first.cancel();
+      const second = next.animate(frames(next, -90, 0),{duration:225,easing:"ease-out"});
       return second.finished;
     }).catch(() => {}).finally(() => { first.cancel(); active.delete(dialog); });
   }, true);
