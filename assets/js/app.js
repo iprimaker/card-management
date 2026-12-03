@@ -1019,6 +1019,18 @@ window.APP_CONFIG = Object.freeze({
     stage.append(content);
     return stage;
   }
+  function rotationFrames(stage, from, to) {
+    const width = stage.getBoundingClientRect().width;
+    const distance = 1000;
+    return Array.from({ length: 49 }, (_, i) => {
+      const angle = from + (to - from) * i / 48;
+      const sine = Math.abs(Math.sin(angle * Math.PI / 180));
+      // Scale after perspective projection so the near edge cannot grow
+      // beyond the unrotated frame and enter the fixed header/scroll clip.
+      const scale = Math.max(.1, 1 - width / (2 * distance) * sine - .002 * sine);
+      return { transform: `scale(${scale}) perspective(${distance}px) rotateY(${angle}deg)` };
+    });
+  }
   const active = new WeakSet();
   const replay = new WeakSet();
   document.addEventListener("click", event => {
@@ -1035,14 +1047,14 @@ window.APP_CONFIG = Object.freeze({
     active.add(dialog);
     const host = imageStage(image);
     const originalSrc = image.getAttribute("src");
-    const first = host.animate([{transform:"perspective(1000px) rotateY(0deg)"},{transform:"perspective(1000px) rotateY(90deg)"}],{duration:225,easing:"ease-in",fill:"forwards"});
+    const first = host.animate(rotationFrames(host, 0, 90),{duration:225,easing:"ease-in",fill:"forwards"});
     first.finished.then(() => {
       if (!dialog.open || !button.isConnected || button.disabled || image.getAttribute("src") !== originalSrc) return;
       replay.add(button);
       try { button.click(); } finally { replay.delete(button); }
       const next = dialog.querySelector("#modal-image,#all-modal-image,.public-modal-image img");
       if (!next || next.hidden) return;
-      const second = imageStage(next).animate([{transform:"perspective(1000px) rotateY(-90deg)"},{transform:"perspective(1000px) rotateY(0deg)"}],{duration:225,easing:"ease-out"});
+      const second = imageStage(next).animate(rotationFrames(imageStage(next), -90, 0),{duration:225,easing:"ease-out"});
       first.cancel();
       return second.finished;
     }).catch(() => {}).finally(() => { first.cancel(); active.delete(dialog); });

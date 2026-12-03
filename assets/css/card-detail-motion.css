@@ -1,0 +1,6 @@
+/* Compact the fixed code/close row without reducing the scrolling image area. */
+:is(#detail,#all-detail){padding-top:12px}
+:is(#detail,#all-detail) > .modal-top{margin:0 0 6px;padding:0;min-height:36px;gap:12px}
+:is(#detail,#all-detail) > .modal-top button{min-width:36px;min-height:36px;padding:4px 8px;line-height:1}
+:is(#detail,#all-detail) > .modal-body{margin-top:6px}
+.card-face-stage{transform-origin:50% 50%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
