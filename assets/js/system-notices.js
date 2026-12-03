@@ -19,17 +19,17 @@
   return true;
  }
  const key=n=>'card-notice:'+n.id+':'+(n.repeat==='once'?'once':String(n.revision||1));
- function acknowledged(n){const area=n.repeat==='session'?'sessionStorage':'localStorage',stamp=read(area,key(n));return !!stamp&&(n.repeat!=='interval'||Date.now()-stamp<Math.max(1,Number(n.repeat_hours)||24)*3600000);}
+ function acknowledged(n){if(typeof n.isLocalAcknowledged==='function')return n.isLocalAcknowledged();const area=n.repeat==='session'?'sessionStorage':'localStorage',stamp=read(area,key(n));return !!stamp&&(n.repeat!=='interval'||Date.now()-stamp<Math.max(1,Number(n.repeat_hours)||24)*3600000);}
  function busy(){return pending>0||Date.now()<quietUntil||context().busy||document.hidden||!!document.querySelector('dialog[open]:not(#card-system-notice),[aria-busy="true"]')||[...document.querySelectorAll('video')].some(v=>v.srcObject&&v.getClientRects().length)||window.CARD_SHARE_HOST?.maintenance?.();}
  function finish(ack=true){if(!current)return;const n=current;if(ack){write(n.repeat==='session'?'sessionStorage':'localStorage',key(n),Date.now());if(typeof n.onLocalAcknowledge==="function")n.onLocalAcknowledge();}write('localStorage','card-notice-lease',null);current=null;clearTimeout(displayTimer);dialog?.close();document.body.style.overflow=restore||'';if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});document.dispatchEvent(new Event('card-system-notice-closed'));queueMicrotask(pump);}
  function pump(){
-  if(current){if(!eligible(current)||document.querySelector('dialog[open]:not(#card-system-notice)')){finish(false);}return;}
+  if(current){if(!eligible(current)||(typeof current.isLocalAcknowledged==='function'&&current.isLocalAcknowledged())||document.querySelector('dialog[open]:not(#card-system-notice)')){finish(false);}return;}
   if(!document.body||busy())return;
   const lease=read('localStorage','card-notice-lease');if(lease&&lease.tab!==tab&&lease.until>Date.now())return;
   const n=[...queue.values()].filter(n=>eligible(n)&&!acknowledged(n)).sort((a,b)=>(b.priority||0)-(a.priority||0))[0];if(!n)return;
   if(!dialog){dialog=document.createElement('dialog');dialog.id='card-system-notice';dialog.setAttribute('aria-labelledby','system-notice-heading');dialog.innerHTML='<header><span data-icon aria-hidden="true"></span><strong>システムからのお知らせ</strong><button data-close aria-label="閉じる">×</button></header><h2 id="system-notice-heading"></h2><p data-message></p><p data-supplement></p><p data-version></p><footer><button data-action></button><button data-later>あとで</button></footer>';document.body.append(dialog);dialog.querySelector('[data-close]').onclick=()=>{if(legalDetail&&current)render(current);else finish();};dialog.querySelector('[data-later]').onclick=()=>finish();dialog.addEventListener('cancel',e=>{e.preventDefault();if((legalDetail||dialog.classList.contains('is-confirmation'))&&current)render(current);else finish();});dialog.addEventListener('close',()=>{if(current&&!dialog.open)finish();});}
   current=n;render(n);
-  write('localStorage','card-notice-lease',{tab,until:Date.now()+120000});previousFocus=document.activeElement;restore=document.body.style.overflow;document.body.style.overflow='hidden';try{dialog.showModal();dialog.querySelector('[data-close]').focus();if(n.ends)displayTimer=setTimeout(()=>finish(false),Math.min(2147483647,Date.parse(n.ends)-Date.now()));}catch{current=null;document.body.style.overflow=restore;}
+  write('localStorage','card-notice-lease',{tab,until:Date.now()+120000});previousFocus=document.activeElement;restore=document.body.style.overflow;document.body.style.overflow='hidden';try{dialog.showModal();dialog.querySelector('[data-close]').focus();if(n.ends)displayTimer=setTimeout(()=>finish(false),Math.min(2147483647,Date.parse(n.ends)-Date.now()));}catch{current=null;write('localStorage','card-notice-lease',null);document.body.style.overflow=restore;}
  }
  function render(n,confirming=false){
   legalDetail=false;dialog.classList.remove('is-legal-detail');dialog.querySelector('[data-legal-content]')?.remove();dialog.querySelector('[data-legal-links]')?.remove();
@@ -81,13 +81,15 @@
    const documents=['terms','privacy'].map(k=>({key:k,...window.SITE_INFO?.[k]}));
    if(documents.some(d=>typeof d.body!=='string'||!d.body||typeof d.title!=='string'))return;
    for(const d of documents)d.revision=legalFingerprint(d.body);
-   const changed=documents.filter(d=>(read('localStorage','card-legal-seen:'+d.key)||legalBaseline[d.key])!==d.revision);
+   const seenRevision=d=>read('localStorage','card-legal-seen:'+d.key)||legalBaseline[d.key];
+   const changed=documents.filter(d=>seenRevision(d)!==d.revision);
    if(!changed.length){queue.delete('legal-revision-local');return;}
    const title=changed.map(d=>d.title).join('・');
    show({id:'legal-revision-local',type:changed[0].key,priority:1,repeat:'revision',
     revision:changed.map(d=>d.key+'-'+d.revision).join('_'),
     title:title+'の改定について',message:title+'を改定しました。最新の内容をご確認ください。',
     legalDocuments:documents,
+    isLocalAcknowledged:()=>changed.every(d=>seenRevision(d)===d.revision),
     onLocalAcknowledge:()=>{for(const d of changed)write('localStorage','card-legal-seen:'+d.key,d.revision);}
    });
   }catch(error){console.warn('Legal revision check unavailable',error);}
