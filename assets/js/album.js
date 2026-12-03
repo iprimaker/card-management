@@ -164,7 +164,7 @@
       if (modeButton.dataset.mode !== label) {
         modeButton.dataset.mode = label;
         modeButton.innerHTML = window.CARD_OWNERSHIP_MODE.current?.() === "play"
-          ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="14" height="18" rx="2"/><path d="M3 6v12a3 3 0 0 0 3 3m4-13h6m-6 4h4"/><path d="m12 15 4 2-4 2z"/></svg>'
+          ? '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="14" height="18" rx="2"/><path d="M3 6v12a3 3 0 0 0 3 3"/><path d="m13 8 1.35 2.74 3.02.44-2.19 2.13.52 3.01L13 14.9l-2.7 1.42.52-3.01-2.19-2.13 3.02-.44Z"/></svg>'
           : editing
           ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/></svg>'
           : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';

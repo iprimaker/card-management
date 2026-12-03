@@ -1918,7 +1918,7 @@
             preferred.type = "button";
             preferred.textContent = "優先";
             preferred.className = "play-priority";
-            preferred.title = "この端末で優先して開くQRに設定";
+            preferred.title = "優先して開くQRに設定（アカウントに保存）";
             preferred.setAttribute("aria-pressed", String(!!window.CARD_PLAY_MODE?.isDefault({series:row.series,id:row.id})));
             preferred.dataset.playDefaultSeries = row.series;
             preferred.dataset.playDefaultId = String(row.id);
@@ -1988,6 +1988,7 @@
       button.onclick = () => {
         if (!uid()) return;
         list.showModal();
+        document.dispatchEvent(new Event("card-qr-priorities-needed"));
         reload();
       };
       list.querySelector("[data-new]").onclick = () => {
