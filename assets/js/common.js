@@ -90,6 +90,7 @@
           {
             secret: "シークレットカード",
             prerelease: "発売前のカード",
+            parallel: "パラレルカード",
             review: "確認中のカード",
           }[v.reason] || "公開準備中のカード";
         const lines = date
