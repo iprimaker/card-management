@@ -20469,7 +20469,7 @@ body.game-primagi #album-ownership-mode:active {background:#f7e7b8;}
 #album-ownership-mode svg {width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round;}
 #album-ownership-mode[hidden] {display:none!important;}
 body.ownership-readonly :is(.list-quantity-controls [data-list-delta], .ownership-edit-mark, #quantity-minus, #quantity-plus, #all-minus, #all-plus, [data-verse-adjust]) {display:none!important;}
-body.ownership-readonly :is([data-toggle] > button, [data-all-own] > button, #modal-owned, #all-modal-owned, .verse-owned) {pointer-events:none;cursor:default;}
+body.ownership-readonly :is([data-toggle] > button, [data-all-own] > button, #modal-owned, #all-modal-owned, .verse-owned) {cursor:not-allowed;}
 body.ownership-readonly .list-quantity-inner {justify-content:center;grid-template-columns:1fr;}
 body.ownership-readonly .list-quantity-inner output {margin-inline:auto;}
 body.ownership-readonly .verse-quantity {justify-content:center;grid-template-columns:1fr;}

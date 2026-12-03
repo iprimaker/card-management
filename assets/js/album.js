@@ -3227,6 +3227,15 @@
     document.addEventListener(
       "click",
       (event) => {
+        const ownershipControl = event.target.closest(
+          "[data-toggle], [data-all-own], #modal-owned, #all-modal-owned, #quantity, #all-quantity, #quantity-minus, #quantity-plus, #all-minus, #all-plus, [data-verse-own], .verse-quantity",
+        );
+        if (ownershipControl && !window.CARD_OWNERSHIP_MODE.editing()) {
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          toast("閲覧モード中です。編集モードに切り替えてください。", "error");
+          return;
+        }
         if (event.target.closest(editingControls) && !requireEditingSession()) {
           event.preventDefault();
           event.stopImmediatePropagation();
