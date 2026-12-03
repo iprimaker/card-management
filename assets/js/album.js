@@ -148,6 +148,7 @@
         modeButton.type = "button";
         modeButton.className = "album-back-to-top";
         modeButton.addEventListener("click", () => {
+          if (window.CARD_PLAY_MODE) { window.CARD_PLAY_MODE.toggleMenu(); return; }
           window.CARD_OWNERSHIP_MODE.toggle();
           syncOwnershipMode();
           toast(window.CARD_OWNERSHIP_MODE.editing() ? "編集モードに切り替えました" : "閲覧モードに切り替えました");
@@ -155,14 +156,16 @@
         document.body.append(modeButton);
       }
       const editing = window.CARD_OWNERSHIP_MODE.editing();
-      const label = editing ? "編集モード" : "閲覧モード";
+      const label = window.CARD_OWNERSHIP_MODE.current?.() === "play" ? "プレイモード" : editing ? "編集モード" : "閲覧モード";
       document.body.classList.toggle("ownership-readonly", !editing);
       modeButton.hidden = !session || !document.querySelector("#collection:not([hidden]), #verse:not([hidden]), #all-collection:not([hidden])");
       modeButton.setAttribute("aria-label", label + "（タップで切り替え）");
       modeButton.title = label + "（タップで切り替え）";
       if (modeButton.dataset.mode !== label) {
         modeButton.dataset.mode = label;
-        modeButton.innerHTML = editing
+        modeButton.innerHTML = window.CARD_OWNERSHIP_MODE.current?.() === "play"
+          ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4a1 1 0 0 1 1-1h5m6 0h5a1 1 0 0 1 1 1v5m0 6v5a1 1 0 0 1-1 1h-5m-6 0H4a1 1 0 0 1-1-1v-5"/></svg>'
+          : editing
           ? '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5 4 4M4 20l4.5-1 12-12a2.8 2.8 0 0 0-4-4l-12 12L4 20Z"/></svg>'
           : '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
       }
@@ -3233,7 +3236,7 @@
         if (ownershipControl && !window.CARD_OWNERSHIP_MODE.editing()) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          toast("閲覧モード中です。編集モードに切り替えてください。", "warning");
+          toast(window.CARD_OWNERSHIP_MODE.current?.() === "play" ? "プレイモード中の所持数変更は、詳細設定で許可してください。" : "閲覧モード中です。編集モードに切り替えてください。", "warning");
           return;
         }
         if (event.target.closest(editingControls) && !requireEditingSession()) {

@@ -274,6 +274,7 @@
           },
           { passive: true },
         );
+        document.dispatchEvent(new CustomEvent("card-qr-shown", {detail:t}));
         content.querySelector("[data-delete]").onclick = async (e) => {
           e.target.disabled = true;
           try {
@@ -548,12 +549,12 @@
       });
       function openManagedQr(row) {
         if (uid() !== managerOwner || managing) return;
-        display(
+        return display(
           row.payload,
           row.name,
           () => removeManaged(row),
           row.kind !== "save" && row.series === "primagi",
-          { kind: row.kind, id: row.target_id },
+          { kind: row.kind, id: row.target_id, series: row.series },
         );
       }
       function infoFields(entries) {
@@ -1398,6 +1399,7 @@
           });
           content.querySelector("[data-name]").textContent = title;
           appendCardCharacter(target);
+          document.dispatchEvent(new CustomEvent("card-qr-shown", {detail:target}));
           if (onDelete) {
             const b = document.createElement("button");
             b.dataset.delete = "";
@@ -1419,6 +1421,7 @@
         }
       }
       window.CARD_QR = {
+        openRegistered(row) { if (!uid()) return; managerOwner = uid(); return openManagedQr(row); },
         button,
         load,
         sync,
@@ -1911,6 +1914,12 @@
             const name = document.createElement("strong");
             name.textContent = row.character_name;
             const qr = document.createElement("button");
+            const preferred = document.createElement("button");
+            preferred.type = "button";
+            preferred.textContent = window.CARD_PLAY_MODE?.isDefault({series:row.series,id:row.id}) ? "いつも開くQRに設定済み" : "いつも開くQRに設定";
+            preferred.dataset.playDefaultSeries = row.series;
+            preferred.dataset.playDefaultId = String(row.id);
+            preferred.onclick = () => { if (uid() === rowsOwner) window.CARD_PLAY_MODE?.setDefault({kind:"save",id:String(row.id),series:row.series}); };
             qr.type = "button";
             qr.className = "private-qr-button is-registered";
             qr.innerHTML = window.CARD_QR.icon;
@@ -1921,7 +1930,7 @@
                 if (!(await confirmDelete(row))) return false;
                 await remove(row);
                 return true;
-              });
+              }, false, {kind:"save",id:String(row.id),series:row.series});
             };
             const del = document.createElement("button");
             del.type = "button";
@@ -1946,7 +1955,7 @@
             idButton.disabled = !id;
             idButton.title = id ? "タップしてコピー" : "";
             idButton.onclick = () => copy(id);
-            article.append(top);
+            article.append(top, preferred);
             if (key === "friend") {
               const memo = document.createElement("p");
               memo.className = "save-code-memo";
