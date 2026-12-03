@@ -1005,6 +1005,9 @@ window.APP_CONFIG = Object.freeze({
 /* Card face transition: retain the existing side-switch handlers and image transforms. */
 (() => {
   const selector = "[data-modal-side],[data-all-side],[data-public-side]";
+  const style = document.createElement("style");
+  style.textContent = "#detail > .modal-top, #all-detail > .modal-top, #public-detail > .modal-top { margin-bottom: 8px; } #detail > .modal-body, #all-detail > .modal-body { margin-top: 8px; }";
+  document.head.append(style);
   const active = new WeakSet();
   const replay = new WeakSet();
   document.addEventListener("click", event => {
@@ -1023,8 +1026,14 @@ window.APP_CONFIG = Object.freeze({
     const frames = (element, from, to) => {
       const base = getComputedStyle(element).transform;
       const suffix = base === "none" ? "" : " " + base;
-      // Orthographic flip without a 3D compositing layer (avoids Safari scroll clipping).
-      return [from, to].map(angle => ({ transform: `scaleX(${Math.abs(angle) === 90 ? 0 : 1})${suffix}` }));
+      // Bound the perspective projection within the original image area.
+      const width = element.getBoundingClientRect().width;
+      const distance = Math.max(1000, width * 3);
+      return Array.from({length: 19}, (_, i) => {
+        const angle = from + (to - from) * i / 18;
+        const scale = 1 / (1 + width / (2 * distance) * Math.abs(Math.sin(angle * Math.PI / 180)));
+        return { transform: `perspective(${distance}px) rotateY(${angle}deg) scale(${scale})${suffix}`, transformOrigin: "50% 50%" };
+      });
     };
     const originalSrc = image.getAttribute("src");
     const first = host.animate(frames(host, 0, 90),{duration:225,easing:"ease-in",fill:"forwards"});
