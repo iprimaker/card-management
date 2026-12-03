@@ -26,13 +26,31 @@
   if(!document.body||busy())return;
   const lease=read('localStorage','card-notice-lease');if(lease&&lease.tab!==tab&&lease.until>Date.now())return;
   const n=[...queue.values()].filter(n=>eligible(n)&&!acknowledged(n)).sort((a,b)=>(b.priority||0)-(a.priority||0))[0];if(!n)return;
-  if(!dialog){dialog=document.createElement('dialog');dialog.id='card-system-notice';dialog.setAttribute('aria-labelledby','system-notice-heading');dialog.innerHTML='<header><span data-icon aria-hidden="true"></span><strong>システムからのお知らせ</strong><button data-close aria-label="閉じる">×</button></header><h2 id="system-notice-heading"></h2><p data-message></p><p data-supplement></p><p data-version></p><footer><button data-action></button><button data-later>あとで</button></footer>';document.body.append(dialog);dialog.querySelector('[data-close]').onclick=()=>finish();dialog.querySelector('[data-later]').onclick=()=>finish();dialog.addEventListener('cancel',e=>{e.preventDefault();finish();});dialog.addEventListener('close',()=>{if(current&&!dialog.open)finish();});}
-  current=n;dialog.dataset.priority=String(n.priority||0);dialog.dataset.type=n.type||'important';
-  dialog.querySelector('[data-icon]').textContent=({outage:'⚠',emergency:'⚠',congestion:'⌛',recovery:'✓',terms:'§',privacy:'§',feature:'Ⅱ',bug:'!',important:'ⓘ'})[n.type]||'ⓘ';
-  dialog.querySelector('h2').textContent=n.title;dialog.querySelector('[data-message]').textContent=n.message;dialog.querySelector('[data-supplement]').textContent=n.supplement||'';dialog.querySelector('[data-version]').textContent=n.version?'現在：'+window.CARD_BUILD+' ／ 最新：'+n.version:'';
-  const action=dialog.querySelector('[data-action]');action.textContent=n.reload?'ページを再読み込み':n.url?'詳細を確認':'確認しました';dialog.querySelector('[data-later]').hidden=!(n.reload||n.url);
-  action.onclick=()=>{if(n.reload){if(pending||context().busy||Date.now()<quietUntil||document.querySelector('[aria-busy="true"]'))return;if(confirm('保存中の処理が完了していることを確認して再読み込みしますか？'))location.reload();}else{if(n.url){const u=new URL(n.url,location.href);if(u.protocol==='https:')window.open(u.href,'_blank','noopener');}finish();}};
+  if(!dialog){dialog=document.createElement('dialog');dialog.id='card-system-notice';dialog.setAttribute('aria-labelledby','system-notice-heading');dialog.innerHTML='<header><span data-icon aria-hidden="true"></span><strong>システムからのお知らせ</strong><button data-close aria-label="閉じる">×</button></header><h2 id="system-notice-heading"></h2><p data-message></p><p data-supplement></p><p data-version></p><footer><button data-action></button><button data-later>あとで</button></footer>';document.body.append(dialog);dialog.querySelector('[data-close]').onclick=()=>finish();dialog.querySelector('[data-later]').onclick=()=>finish();dialog.addEventListener('cancel',e=>{e.preventDefault();if(dialog.classList.contains('is-confirmation')&&current)render(current);else finish();});dialog.addEventListener('close',()=>{if(current&&!dialog.open)finish();});}
+  current=n;render(n);
   write('localStorage','card-notice-lease',{tab,until:Date.now()+120000});previousFocus=document.activeElement;restore=document.body.style.overflow;document.body.style.overflow='hidden';try{dialog.showModal();dialog.querySelector('[data-close]').focus();if(n.ends)displayTimer=setTimeout(()=>finish(false),Math.min(2147483647,Date.parse(n.ends)-Date.now()));}catch{current=null;document.body.style.overflow=restore;}
+ }
+ function render(n,confirming=false){
+  dialog.classList.toggle('is-confirmation',confirming);
+  dialog.dataset.priority=String(n.priority||0);dialog.dataset.type=n.type||'important';
+  dialog.querySelector('[data-icon]').textContent=({outage:'⚠',emergency:'⚠',congestion:'⌛',recovery:'✓',terms:'§',privacy:'§',feature:'Ⅱ',bug:'!',important:'ⓘ'})[n.type]||'ⓘ';
+  dialog.querySelector('h2').textContent=confirming?'ページを再読み込みしますか？':n.title;
+  dialog.querySelector('[data-message]').textContent=confirming?'保存が完了していることをご確認ください。再読み込み後は、現在の画面を開き直します。':n.message;
+  dialog.querySelector('[data-supplement]').textContent=confirming?'':n.supplement||'';
+  dialog.querySelector('[data-version]').textContent=!confirming&&n.version?'現在：'+window.CARD_BUILD+' ／ 最新：'+n.version:'';
+  const action=dialog.querySelector('[data-action]'),later=dialog.querySelector('[data-later]');
+  action.classList.add('primary');action.textContent=n.reload?'再読み込み':n.url?'詳細を確認':'確認しました';
+  later.textContent=confirming?'キャンセル':'あとで';later.hidden=!(confirming||n.reload||n.url);
+  later.onclick=()=>confirming?render(n):finish();
+  action.onclick=()=>{
+   if(n.reload){
+    if(pending||context().busy||Date.now()<quietUntil||document.querySelector('[aria-busy="true"]')){
+     dialog.querySelector('[data-message]').textContent='保存中の処理があります。完了してから、もう一度お試しください。';return;
+    }
+    if(!confirming){render(n,true);later.focus();return;}
+    location.reload();
+   }else{if(n.url){try{const u=new URL(n.url,location.href);if(u.protocol==='https:')window.open(u.href,'_blank','noopener');}catch{}}finish();}
+  };
  }
  function show(n){if(!n||typeof n.id!=='string'||typeof n.title!=='string'||typeof n.message!=='string')return;queue.set(n.id,{repeat:'revision',priority:0,...n});pump();}
  window.CARD_SYSTEM_NOTICE=Object.freeze({show,remove(id){queue.delete(id);if(current?.id===id)finish(false);},busy:()=>busy()});
