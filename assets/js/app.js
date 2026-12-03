@@ -953,7 +953,7 @@ window.APP_CONFIG = Object.freeze({
           const status = document.createElement("p");
           status.setAttribute("role", "alert");
           status.textContent = window.CARD_ERROR.message(error);
-          document.body.prepend(status);
+          if (window.CARD_SYSTEM_NOTICE) window.CARD_SYSTEM_NOTICE.show({id:"startup-error",title:"サイトを正常に起動できませんでした",message:status.textContent,reload:true,priority:2}); else document.body.prepend(status);
         }
       });
   })();
