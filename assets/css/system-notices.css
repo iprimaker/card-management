@@ -42,3 +42,6 @@
 #card-system-notice [data-legal-content] h3{font-size:1rem;margin:18px 0 8px}
 #card-system-notice [data-legal-content] a{color:var(--notice-accent)}
 #card-system-notice [hidden]{display:none!important}
+
+/* Icon-only close control: no text underline, including programmatic focus. */
+html body #card-system-notice button[data-close]:is(:focus,:focus-visible,:hover,:active),html body #card-system-notice button[data-close]{text-decoration:none!important;}
