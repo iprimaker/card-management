@@ -127,14 +127,14 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "908cd462aef2",
+    "album.js": "efd33abe1857",
     "archive.js": "be6f250f3420",
     "common.js": "77a59172cb96",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
     "image-share.js": "1e101e155b66",
     "list.js": "b37850959b23",
-    "login.js": "d66508302aa8",
+    "login.js": "111394696688",
     "public.js": "legal-revision-20261204-2",
     "qr-encoder.js": "081f298a0ce2",
     "qr-tools.js": "7b35b8a041f2",

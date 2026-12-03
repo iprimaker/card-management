@@ -2067,10 +2067,10 @@
         }
         if (g === "aipri") {
           const preferred = window.CARD_STARTUP_PREVIEW?.preferredAipri || [
-            "aipri:OA4-001",
-            "aipri:OA4-005",
+            "aipri:OA5-010",
+            "aipri:OA5-007",
           ];
-          picks = ["いのり", "ナナ"]
+          picks = ["いのり", "フォーチュ"]
             .map((character, index) => {
               const pool = available.filter(
                 (c) =>

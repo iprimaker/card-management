@@ -1187,7 +1187,7 @@
           brand: [],
         },
       ],
-      preferredAipri: ["aipri:OA4-001", "aipri:OA4-005"],
+      preferredAipri: ["aipri:OA5-010", "aipri:OA5-007"],
       preferredAikatsu: ["aikatsu:E1-01_PR", "aikatsu:E1-83_N"],
       weights: {
         encore: 2,
