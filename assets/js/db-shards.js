@@ -37,6 +37,7 @@
   const catalogRPCs = new Set([
     "card_visibility_public_status",
     "card_visibility_display_catalog",
+    "card_visibility_courtesy_catalog_v1",
     "card_verse_catalog_cached",
     "card_verse_catalog_family_cached",
     "card_verse_catalog_related_count",

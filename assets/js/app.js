@@ -129,7 +129,7 @@ window.APP_CONFIG = Object.freeze({
     "account-tools.js": "e7c3a105e4cd",
     "album.js": "908cd462aef2",
     "archive.js": "be6f250f3420",
-    "common.js": "1d0cde52bf6f",
+    "common.js": "77a59172cb96",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
     "image-share.js": "1e101e155b66",
@@ -143,7 +143,7 @@ window.APP_CONFIG = Object.freeze({
     "album.css": "9e9dafe42b8d",
     "contact.css": "58f076a7e34c",
     "shared.css": "f4e5b7bc8472",
-    "db-shards.js": "dc4641ec1491",
+    "db-shards.js": "b89885aab170",
   };
   const moduleFiles = {
     "maintenance-warning.js": "common.js",

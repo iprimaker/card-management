@@ -53,19 +53,21 @@
         }
         if(!snapshot||courtesyFingerprint===fingerprint||Date.now()<courtesyRetryAt)return;
         if(courtesyFlight)return courtesyFlight;
-        const ticket=++courtesyGeneration,expected=fingerprint;
+        const ticket=++courtesyGeneration,expected=fingerprint,started=performance.now();
         const task=(async()=>{
           try{
             const r=await rpc('card_visibility_courtesy_catalog_v1',{p_include:true});
             if(ticket!==courtesyGeneration||!courtesyEnabled())return;
-            if(r.error||!Array.isArray(r.data?.cards)||r.data.fingerprint!==expected||fingerprint!==expected)throw Error('配慮非表示のカードを取得できませんでした');
+            if(r.error)throw Object.assign(new Error('配慮非表示カードを取得できませんでした'),r.error,{status:r.status});
+            if(!Array.isArray(r.data?.cards)||r.data.fingerprint!==expected||fingerprint!==expected)throw Error('配慮非表示カードを取得できませんでした');
             courtesyCards=new Map(r.data.cards.filter(c=>c&&typeof c.id==='string'&&c._visibility?.courtesy_revealed===true).map(c=>[c.id,c]));
             courtesyFingerprint=expected;courtesyRetryAt=0;
             document.dispatchEvent(new CustomEvent('card-visibility-updated'));
-          }catch{
+          }catch(error){
             if(ticket===courtesyGeneration&&courtesyEnabled()){
               courtesyRetryAt=Date.now()+30000;
-              window.CARD_SHARE_HOST?.toast?.('配慮非表示カードを取得できませんでした。画像は非表示のままです。時間をおいて再度お試しください。','error');
+              window.CARD_DIAGNOSTICS?.report?.(error,{operation:'other',stage:'response',target:'operations',telemetry:{operation_kind:'read',duration_ms:performance.now()-started,timeout_ms:10000}});
+              window.CARD_SHARE_HOST?.toast?.('配慮非表示カードを取得できませんでした。非表示のまま継続します。時間をおいて再度お試しください。','warning');
             }
           }finally{if(courtesyFlight===task)courtesyFlight=null;}
         })();courtesyFlight=task;return task;
