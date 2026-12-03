@@ -1005,6 +1005,20 @@ window.APP_CONFIG = Object.freeze({
 /* Card face transition: retain the existing side-switch handlers and image transforms. */
 (() => {
   const selector = "[data-modal-side],[data-all-side],[data-public-side]";
+  // Keep side controls outside the rotating image stage.
+  function imageStage(image) {
+    const publicFrame = image.closest(".public-modal-image");
+    if (publicFrame) return publicFrame;
+    const existing = image.closest(".card-face-stage");
+    if (existing) return existing;
+    const content = image.closest(".card-crop-frame") || image;
+    const stage = document.createElement("div");
+    stage.className = "card-face-stage";
+    stage.style.cssText = "display:block;width:100%;margin:0;transform-origin:50% 50%";
+    content.before(stage);
+    stage.append(content);
+    return stage;
+  }
   const active = new WeakSet();
   const replay = new WeakSet();
   document.addEventListener("click", event => {
@@ -1019,7 +1033,7 @@ window.APP_CONFIG = Object.freeze({
     event.stopImmediatePropagation();
     if (active.has(dialog)) return;
     active.add(dialog);
-    const host = image.parentElement;
+    const host = imageStage(image);
     const originalSrc = image.getAttribute("src");
     const first = host.animate([{transform:"perspective(1000px) rotateY(0deg)"},{transform:"perspective(1000px) rotateY(90deg)"}],{duration:225,easing:"ease-in",fill:"forwards"});
     first.finished.then(() => {
@@ -1028,7 +1042,7 @@ window.APP_CONFIG = Object.freeze({
       try { button.click(); } finally { replay.delete(button); }
       const next = dialog.querySelector("#modal-image,#all-modal-image,.public-modal-image img");
       if (!next || next.hidden) return;
-      const second = next.parentElement.animate([{transform:"perspective(1000px) rotateY(-90deg)"},{transform:"perspective(1000px) rotateY(0deg)"}],{duration:225,easing:"ease-out"});
+      const second = imageStage(next).animate([{transform:"perspective(1000px) rotateY(-90deg)"},{transform:"perspective(1000px) rotateY(0deg)"}],{duration:225,easing:"ease-out"});
       first.cancel();
       return second.finished;
     }).catch(() => {}).finally(() => { first.cancel(); active.delete(dialog); });
