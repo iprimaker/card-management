@@ -56,6 +56,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
   "card_admin_verse_list",
   "card_admin_verse_save",
   "card_album_change_quantity",
+  "card_quantity_operation_status_v24",
   "card_album_change_quantity_once",
   "card_album_clear_quantity",
   "card_album_clear_quantity_once",
@@ -156,13 +157,20 @@ const CARD_ERROR_OPERATIONS_V180 = [
   if (window.CARD_DIAGNOSTICS) return;
   const operations = new Set(CARD_ERROR_OPERATIONS_V180);
   const readRPCs = new Set([
+    "card_quantity_operation_status_v24",
     "card_visibility_display_catalog",
     "card_album_maintenance_warning_schedule",
     "card_album_share_read",
     "card_album_login_identifier",
     "card_album_registration_status_v3",
     "card_album_shard_status_v1",
-  ]);
+    "card_admin_maintenance_warning_save",
+  "card_album_archive_summary_v181",
+  "card_ops_admin_runtime_status_v147",
+  "card_visibility_admin_save",
+  "card_visibility_admin_state",
+  "is_card_admin",
+]);
   let leavingPage = false;
   window.addEventListener("pagehide", () => { leavingPage = true; });
   window.addEventListener("pageshow", () => { leavingPage = false; });
@@ -216,6 +224,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
     "42P01",
     "42703",
     "57014",
+    "PT503",
     "53300",
     "57P01",
   ]);
@@ -254,7 +263,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
   }
   function identity(context) {
     const cfg = window.APP_CONFIG || {};
-    const host = window.CARD_SHARE_HOST || window.CARD_CONTACT_HOST;
+    const host = window.CARD_SHARE_HOST || window.CARD_CONTACT_HOST || window.CARD_VISIBILITY_ADMIN_HOST;
     const session = host?.session?.();
     const selected = cfg.operationsAdmin ? "operations" : window.CARD_DB?.key || "main";
     const requestBearer = context.bearer || "";
@@ -425,7 +434,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
         upstream: up,
         exception,
         version: /^v[0-9]{1,5}(?:-?r[0-9]{1,5})?$/.test(window.CARD_BUILD || "")
-          ? window.CARD_BUILD : "v181r16",
+          ? window.CARD_BUILD : window.CARD_BUILD,
         target_database: context.target || "unknown",
       };
       // Timing and network state must not split the same failure into separate groups.
@@ -436,10 +445,13 @@ const CARD_ERROR_OPERATIONS_V180 = [
         timeout_ms: Math.max(0, Math.min(3600000, Number(telemetry.timeout_ms) || 0)),
         online: navigator.onLine !== false,
         visibility: document.hidden ? "hidden" : "visible",
-        operation_kind: ["read", "write"].includes(telemetry.operation_kind) ? telemetry.operation_kind : "unknown",
+        operation_kind: ["read", "write", "auth", "static"].includes(telemetry.operation_kind) ? telemetry.operation_kind : stage === "resource" ? "static" : "unknown",
         abort_reason: ["timeout", "superseded", "cancelled"].includes(telemetry.abort_reason) ? telemetry.abort_reason : "none",
         client_request_id: /^[0-9a-f-]{36}$/i.test(telemetry.client_request_id || "") ? telemetry.client_request_id : "",
         server_request_id: /^[A-Za-z0-9_-]{1,128}$/.test(telemetry.server_request_id || "") ? telemetry.server_request_id : "",
+        operation_id: /^[0-9a-f-]{36}$/i.test(telemetry.operation_id || "") ? telemetry.operation_id : "",
+        save_outcome: telemetry.operation_kind === "write" ? "unconfirmed" : "not_applicable",
+        first_seen: new Date().toISOString(), last_seen: new Date().toISOString(),
         occurrences: 1, retry_count: 0, retry_outcome: "not_retried",
       };
       if (context.stage === "response" && !status) {
@@ -451,6 +463,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
       const previous = seen.get(dedup);
       if (previous && Date.now() - previous.time < 60000) {
         previous.record.telemetry.occurrences = Math.min(10000, previous.record.telemetry.occurrences + 1);
+        previous.record.telemetry.last_seen = new Date().toISOString();
         changed(previous);
         return previous.receipt;
       }
@@ -560,15 +573,22 @@ const CARD_ERROR_OPERATIONS_V180 = [
       return nativeFetch(input, options);
     }
     const began = performance.now();
+    let operationID = "";
+    try {
+      if (typeof options.body === "string" && operation.endsWith("_once"))
+        operationID = JSON.parse(options.body).p_operation_id || "";
+    } catch {}
     const clientRequestID = crypto.randomUUID();
     const method = (options.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
-    const isRead = method === "GET" || method === "HEAD" || readRPCs.has(operation) ||
-      /(?:_list|_status|_load|_count|_counts|_cached|_my_inventory|_my_id|_ownership|_favorites|_trade_requests)$/.test(operation);
+    const isRead = method === "GET" || method === "HEAD" ||
+      (url.pathname.startsWith("/rest/v1/rpc/") && (readRPCs.has(operation) ||
+        /(?:_list|_status|_load|_count|_counts|_cached|_my_inventory|_my_id|_ownership|_favorites|_trade_requests)$/.test(operation)));
     const signal = options.signal ?? (input instanceof Request ? input.signal : null);
     const telemetry = (response) => ({
       duration_ms: performance.now() - began,
-      timeout_ms: signal?.reason?.name === "TimeoutError" ? (Number(signal.reason.timeoutMs) || 0) : 0,
-      operation_kind: isRead ? "read" : "write",
+      timeout_ms: window.CARD_NETWORK?.timeoutFor(signal) || Number(signal?.reason?.timeoutMs) || 0,
+      operation_kind: url.pathname.startsWith("/auth/v1/") ? "auth" : isRead ? "read" : "write",
+      operation_id: operationID,
       abort_reason: signal?.aborted ? (signal.reason?.name === "TimeoutError" ? "timeout" :
         signal.reason?.message === "CardAlbumSuperseded" ? "superseded" : "cancelled") : "none",
       client_request_id: clientRequestID,
@@ -629,8 +649,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
       return response;
     } catch (error) {
       const name = transportException(error, signal) || error?.name;
-      if (name !== "AbortError" && (!leavingPage || name === "TimeoutError"))
-        report({ name, code: error?.code }, {
+      if (name !== "AbortError" && (!leavingPage || name === "TimeoutError")) {
+        const receipt = report({ name, code: error?.code }, {
           operation,
           stage: "request",
           target: target(url),
@@ -638,6 +658,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
           signal,
           telemetry: telemetry(),
         });
+        try { if (receipt && error) error.card_receipt = receipt; } catch {}
+      }
       throw error;
     }
   };
@@ -667,8 +689,10 @@ const CARD_ERROR_OPERATIONS_V180 = [
     if (!query || typeof query.then !== "function") return query;
     if (queries.has(query)) return queries.get(query);
     let flight;
-    const run = () =>
-      (flight ||= Promise.resolve(query).then((result) => {
+    const run = () => {
+      const began = performance.now();
+      const clientRequestID = crypto.randomUUID();
+      return (flight ||= Promise.resolve(query).then((result) => {
         if (
           !result?.error ||
           receiptPattern.test(result.error.card_receipt || result.error.message || "") ||
@@ -687,6 +711,13 @@ const CARD_ERROR_OPERATIONS_V180 = [
           stage: "response",
           signal: query.signal,
           target: target(new URL(query.url || origin)),
+          telemetry: {
+            duration_ms: performance.now() - began,
+            timeout_ms: window.CARD_NETWORK?.timeoutFor(query.signal) || 0,
+            client_request_id: clientRequestID,
+            operation_kind: readRPCs.has(operation) ||
+              /(?:_list|_status|_load|_count|_counts|_cached|_my_inventory|_my_id|_ownership|_favorites|_trade_requests)$/.test(operation) ? "read" : "write",
+          },
         });
         if (!receipt) return result;
         return {
@@ -700,6 +731,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
           },
         };
       }));
+    };
     const proxy = new Proxy(query, {
       get(object, key) {
         if (key === "then") return (yes, no) => run().then(yes, no);
@@ -752,5 +784,13 @@ const CARD_ERROR_OPERATIONS_V180 = [
     clients.set(client, proxy);
     return proxy;
   }
-  window.CARD_DIAGNOSTICS = Object.freeze({ report, feedback, wrapClient, retryOutcome });
+  function quantityOutcome(id, outcome) {
+    if (!["saved", "not_saved", "unconfirmed"].includes(outcome)) return;
+    for (const entry of seen.values()) {
+      if (entry.record.telemetry.operation_id !== id) continue;
+      entry.record.telemetry.save_outcome = outcome;
+      changed(entry);
+    }
+  }
+  window.CARD_DIAGNOSTICS = Object.freeze({ report, feedback, wrapClient, retryOutcome, quantityOutcome });
 })();

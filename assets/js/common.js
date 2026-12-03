@@ -4,22 +4,34 @@
     window.CARD_RUNTIME;
   // Only call this for reads that are safe to repeat.
   window.CARD_READ_RETRY = async (read, active = () => true) => {
-    if (!active()) return { data: null, error: { name: "AbortError", message: "Read superseded" }, status: 0 };
-    const result = await read();
-    const transient = result?.error && !/^(AbortError|TimeoutError)$/.test(result.error.name || "") && (
-      [0, 502, 503, 504, 520].includes(result.status) ||
-      /^(PGRST00[012]|08[0-9A-Z]{3}|57P0[123])$/.test(result.error.code || "")
-    );
-    if (!transient || navigator.onLine === false || !active()) return result;
-    await new Promise((resolve) => setTimeout(resolve, 700 + Math.random() * 500));
-    if (navigator.onLine === false || !active()) return result;
-    try {
-      const next = await read();
-      window.CARD_DIAGNOSTICS?.retryOutcome?.(result.error.card_receipt, 1, next?.error ? "failed" : "recovered");
-      return next;
-    } catch (error) {
-      window.CARD_DIAGNOSTICS?.retryOutcome?.(result.error.card_receipt, 1, "failed");
-      throw error;
+    let receipt;
+    let result;
+    for (let attempt = 0; attempt <= 2; attempt++) {
+      if (!active() || navigator.onLine === false) return result || {
+        data: null, error: { name: "AbortError", message: "Read superseded" }, status: 0,
+      };
+      if (attempt) {
+        await new Promise(resolve => setTimeout(resolve, 700 * 2 ** (attempt - 1) + Math.random() * 400));
+        if (!active() || navigator.onLine === false) return result;
+      }
+      try { result = await read(); }
+      catch (error) {
+        if (error?.name !== "TypeError" && error?.name !== "TimeoutError") throw error;
+        result = { data: null, error, status: 0 };
+      }
+      receipt ||= result?.error?.card_receipt;
+      if (!result?.error) {
+        if (receipt) window.CARD_DIAGNOSTICS?.retryOutcome?.(receipt, attempt, "recovered");
+        return result;
+      }
+      const retryable = result.error.name !== "AbortError" && (
+        [0, 408, 429, 500, 502, 503, 504, 520].includes(result.status) ||
+        /^(57014|PGRST00[012]|08[0-9A-Z]{3}|57P0[123])$/.test(result.error.code || "")
+      );
+      if (!retryable || attempt === 2) {
+        if (receipt) window.CARD_DIAGNOSTICS?.retryOutcome?.(receipt, attempt, "failed");
+        return result;
+      }
     }
   };
   modules["card-visibility.js"] = function (sourceURL) {
@@ -35,7 +47,7 @@
         failures = 0,
         lastError,
         scheduledData = null;
-      const MIN_FRESH = 15000,
+      const MIN_FRESH = 60000,
         POLL_MS = 120000;
       const offline = () =>
         typeof navigator !== "undefined" && navigator.onLine === false;
@@ -148,6 +160,7 @@
       async function rpc(name) {
         const controller = new AbortController(),
           timeout = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 10000 })), 10000);
+          window.CARD_NETWORK?.trackDeadline(controller.signal, 10000);
         try {
           let request = client.rpc(name);
           if (typeof request.abortSignal === "function")
@@ -294,9 +307,11 @@
       }
       async function refresh() {
         if (flight) return flight;
+        if (Date.now() - checkedAt < 60000) return enabled;
         flight = (async () => {
           const controller = new AbortController();
           const timer = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 8000 })), 8000);
+          window.CARD_NETWORK?.trackDeadline(controller.signal, 8000);
           try {
             const config = (window.CARD_DB.catalogConfig || window.CARD_DB.primaryConfig);
             const response = await nativeFetch(
@@ -530,6 +545,7 @@
         if (!config?.supabaseUrl || !config?.supabaseKey) return;
         const controller = new AbortController();
         const timeout = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 10000 })), 10000);
+          window.CARD_NETWORK?.trackDeadline(controller.signal, 10000);
         request = (async () => {
           try {
             const { response } = await window.CARD_READ_RETRY(async () => {
@@ -3760,6 +3776,7 @@
       async function requestOnce(family, version) {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 10000 })), 10000);
+          window.CARD_NETWORK?.trackDeadline(controller.signal, 10000);
         try {
           let call = window.CARD_DB.catalogClient().rpc("card_verse_catalog_family_cached", {
             p_family: family,
@@ -3785,18 +3802,12 @@
         }
       }
       async function request(family, version) {
-        try {
-          return await requestOnce(family, version);
-        } catch (error) {
-          const transient =
-            [502, 503, 504, 520].includes(error?.status) ||
-            /^(PGRST00[012]|08[0-9A-Z]{3}|57P0[123])$/.test(error?.code || "") ||
-            (error?.status === 0 && !error.aborted);
-          if (!transient || navigator.onLine === false) throw error;
-          await new Promise((resolve) => setTimeout(resolve, 500 + Math.random() * 300));
-          if (navigator.onLine === false) throw error;
-          return requestOnce(family, version);
-        }
+        const result = await window.CARD_READ_RETRY(async () => {
+          try { return { data: await requestOnce(family, version), error: null }; }
+          catch (error) { return { data: null, error, status: error.status || 0 }; }
+        }, () => !document.hidden);
+        if (result.error) throw result.error;
+        return result.data;
       }
       async function load(client, { family, force = false } = {}) {
         const entry = slot(family);
@@ -3947,6 +3958,7 @@
                 pending = (async () => {
                   const controller = new AbortController();
                   const timeout = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 10000 })), 10000);
+          window.CARD_NETWORK?.trackDeadline(controller.signal, 10000);
                   try {
                     const config = window.APP_CONFIG;
                     const response = await nativeFetch(

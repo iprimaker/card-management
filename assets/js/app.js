@@ -14,7 +14,6 @@ window.CARD_OWNERSHIP_MODE = (() => {
     }
   });
 })();
-window.CARD_BUILD = "v181r23";
 window.CARD_QUANTITY_OPERATION = {
   createID() {
     const bytes = crypto.getRandomValues(new Uint8Array(16));
@@ -34,6 +33,7 @@ window.CARD_QUANTITY_OPERATION = {
     const send = async () => {
       const result = await client.rpc(name, parameters);
       if (result.error) throw { ...result.error, status: result.status };
+      window.CARD_DIAGNOSTICS?.quantityOutcome(id, "saved");
       return result;
     };
     try {
@@ -43,6 +43,17 @@ window.CARD_QUANTITY_OPERATION = {
         ["40001", "57014", "55P03"].includes(error?.code);
       if (!transient || !current() || navigator.onLine === false) throw error;
       try {
+        const lookup = await client.rpc("card_quantity_operation_status_v24", {
+          p_expected_user: user, p_operation_id: id,
+        });
+        if (!current()) throw error;
+        if (!lookup.error && lookup.data?.state === "saved") {
+          window.CARD_DIAGNOSTICS?.quantityOutcome(id, "saved");
+          return { data: lookup.data.result, error: null, status: 200, quantityReplayed: true };
+        }
+        if (lookup.error && !["PGRST202", "42883"].includes(lookup.error.code)) throw lookup.error;
+        await new Promise(resolve => setTimeout(resolve, 350 + Math.random() * 300));
+        if (!current() || navigator.onLine === false) throw error;
         return { ...await send(), quantityReplayed: true };
       } catch (retryError) {
         throw { ...retryError, message: retryError?.message, quantityUnconfirmed: true };
@@ -114,9 +125,9 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "e08297a6c140",
-    "archive.js": "2e62a9ce5961",
-    "common.js": "9c34f0344e83",
+    "album.js": "67f3d87aa461",
+    "archive.js": "c962e38bd1f3",
+    "common.js": "0d0f48c4a4cb",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
     "image-share.js": "1e101e155b66",
@@ -124,10 +135,10 @@ window.APP_CONFIG = Object.freeze({
     "login.js": "d66508302aa8",
     "public.js": "ff93abcc87aa",
     "qr-encoder.js": "081f298a0ce2",
-    "qr-tools.js": "5272c3c207a1",
+    "qr-tools.js": "3b5fb9305c4b",
     "qr.js": "6c663015921d",
     "supabase.js": "546c8475d523",
-    "album.css": "fb188f758b1c",
+    "album.css": "9ce73d9121e2",
     "contact.css": "58f076a7e34c",
     "shared.css": "f4e5b7bc8472",
     "db-shards.js": "dc4641ec1491",

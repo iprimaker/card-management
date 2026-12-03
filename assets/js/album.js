@@ -1090,6 +1090,7 @@
       const key = await signupIssueKey();
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 12000 })), 12000);
+          window.CARD_NETWORK?.trackDeadline(controller.signal, 12000);
       try {
         let request = anonymousReservationClient().rpc("card_album_reservation_v1", {
           p_key: key,
@@ -1391,6 +1392,7 @@
       signupRegistrationFlight = (async () => {
         const controller = new AbortController(),
           timeout = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 10000 })), 10000);
+          window.CARD_NETWORK?.trackDeadline(controller.signal, 10000);
         try {
           if (mode === "signup" && !session && !signupReservation) {
             const recovered = await readSignupReservation();
@@ -1499,6 +1501,7 @@
           );
         const controller = new AbortController(),
           timer = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 20000 })), 20000);
+          window.CARD_NETWORK?.trackDeadline(controller.signal, 20000);
         let result;
         try {
           let request = db.rpc("card_album_invitation_claim", {
@@ -1676,7 +1679,7 @@
           (document.hidden ||
             accountPresenceLoggingOut || accountPresenceBusy ||
             Date.now() < accountPresenceRetryAt ||
-            Date.now() - accountPresenceSent < 55000))
+            Date.now() - accountPresenceSent < 300000))
       )
         return Promise.resolve();
       const client = db,
@@ -1694,6 +1697,7 @@
             return;
           const controller = new AbortController(),
             timer = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 10000 })), 10000);
+          window.CARD_NETWORK?.trackDeadline(controller.signal, 10000);
           const requestToken = session?.access_token;
           try {
             let request = client.rpc("card_account_presence_touch", {
@@ -1741,6 +1745,7 @@
       if (!previous?.access_token) return;
       const controller = new AbortController(),
         timer = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 3000 })), 3000);
+          window.CARD_NETWORK?.trackDeadline(controller.signal, 3000);
       try {
         await fetch(
           new URL(
@@ -3010,7 +3015,7 @@
       albumSessionRecovery = recovery;
       void Promise.resolve().then(async () => {
         if (!isCurrent()) return;
-        const { data, error } = await client.auth.refreshSession();
+        const { data, error } = await window.CARD_NETWORK.refreshSession(client, window.APP_CONFIG.supabaseUrl);
         if (!isCurrent()) return;
         if (error || !data?.session) {
           if (terminalRefreshCodes.has(error?.code) ||
@@ -3133,7 +3138,7 @@
     }
     const terminalRefreshCodes = new Set([
       "session_expired", "session_not_found", "refresh_token_not_found",
-      "refresh_token_already_used", "user_not_found",
+      "user_not_found",
     ]);
     function storedAlbumSession(authOptions) {
       try {
@@ -3197,6 +3202,7 @@
           throw controller.signal.reason;
         if (epoch !== accountRequestEpoch || session?.user?.id !== uid || !hasCurrentBearer())
           return accountLoginResponse();
+        window.CARD_NETWORK.inheritDeadline(callerSignal, controller.signal);
         response = await window.CARD_MAINTENANCE.fetch(input, {
           ...options,
           signal: controller.signal,
@@ -8118,6 +8124,7 @@
           const controller = new AbortController();
           relatedController = controller;
           const timeout = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 10000 })), 10000);
+          window.CARD_NETWORK?.trackDeadline(controller.signal, 10000);
           try {
             const search = query;
             const { data, error } = await window.CARD_READ_RETRY(
@@ -11706,6 +11713,7 @@
       },
     ];
     const timer = setTimeout(() => localController.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 8000 })), 8000);
+          window.CARD_NETWORK?.trackDeadline(controller.signal, 8000);
     try {
       await Promise.all(
         probes.map(async (probe) => {
