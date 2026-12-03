@@ -125,7 +125,7 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "4cfb16db69a6",
+    "album.js": "717f30f091e1",
     "archive.js": "c962e38bd1f3",
     "common.js": "d318536256a0",
     "contact.js": "9136d5256fda",
@@ -605,10 +605,10 @@ window.APP_CONFIG = Object.freeze({
       success: '<path d="m5 12 4 4L19 6"/>',
       generic: '<circle cx="12" cy="12" r="8"/><path d="M12 7v6m0 3v.1"/>',
     };
-    function renderToast(node, error, isError) {
-      const info = isError
+    function renderToast(node, error, isError, { notice = false } = {}) {
+      const info = isError && !notice
         ? describe(error)
-        : { kind: "success", title: String(error ?? ""), detail: "" };
+        : { kind: isError ? "generic" : "success", title: String(error ?? ""), detail: "" };
       node.replaceChildren();
       node.classList.add("card-notice");
       node.classList.toggle("is-error", isError);

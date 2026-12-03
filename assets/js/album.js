@@ -952,7 +952,7 @@
         /できませんでした|失敗しました|エラーが発生/.test(s)
       )
         kind = "error";
-      window.CARD_ERROR.renderToast($("toast"), s, kind === "error");
+      window.CARD_ERROR.renderToast($("toast"), s, kind === "error" || kind === "warning", { notice: kind === "warning" });
       $("toast").hidden = false;
       window.CARD_TOAST_LAYER.raise($("toast"));
       clearTimeout(toastTimer);
@@ -961,7 +961,7 @@
           window.CARD_TOAST_LAYER.hide($("toast"));
           $("toast").hidden = true;
         },
-        kind === "error" ? 7000 : 3500,
+        kind === "error" || kind === "warning" ? 7000 : 3500,
       );
     }
     function randomizeAuthTheme() {
@@ -3233,7 +3233,7 @@
         if (ownershipControl && !window.CARD_OWNERSHIP_MODE.editing()) {
           event.preventDefault();
           event.stopImmediatePropagation();
-          toast("閲覧モード中です。編集モードに切り替えてください。", "error");
+          toast("閲覧モード中です。編集モードに切り替えてください。", "warning");
           return;
         }
         if (event.target.closest(editingControls) && !requireEditingSession()) {
