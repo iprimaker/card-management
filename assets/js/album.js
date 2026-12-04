@@ -1987,7 +1987,7 @@
             .normalize("NFKC")
             .trim()
             .toUpperCase();
-          if (serial.endsWith("P")) c.rarity = "パラレル";
+          if (/^[A-Z0-9]+-\d+P$/.test(serial)) c.rarity = "パラレル";
           else if (/^(?:AP(?:R)?\d+|OA\d+)M-\d+/.test(serial))
             c.rarity = "ミラクル";
         }
