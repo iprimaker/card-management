@@ -5203,86 +5203,16 @@
       box.innerHTML = latest.length
         ? albumNewsHTML(latest)
         : '<p class="album-news-empty">現在、掲載情報はありません</p>';
-      if (rows.length <= 5) return;
-      let cursor = latest[latest.length - 1];
-      let loading = false;
-      let loaded = false;
-      const history = document.createElement("div");
-      history.id = target + "-history";
-      history.hidden = true;
-      const list = document.createElement("div");
-      history.append(list);
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "album-news-history";
-      button.textContent = "過去の情報も確認する";
-      button.setAttribute("aria-expanded", "false");
-      button.setAttribute("aria-controls", history.id);
-      button.style.cssText =
-        "display:block;margin:10px 0 0 auto;padding:4px 0;border:0;background:transparent;color:var(--accent);font:inherit;font-size:11px;line-height:1.6;box-shadow:none";
-      const more = button.cloneNode(false);
-      more.removeAttribute("aria-expanded");
-      more.removeAttribute("aria-controls");
-      more.textContent = "さらに過去の情報を確認する";
-      more.hidden = true;
-      history.append(more);
-      const status = document.createElement("p");
-      status.setAttribute("role", "status");
-      status.className = "album-news-empty";
-      status.hidden = true;
-      box.append(history, status, button);
-      function setExpanded(expanded) {
-        history.hidden = !expanded;
-        button.setAttribute("aria-expanded", String(expanded));
-        button.textContent = expanded ? "折りたたむ" : "過去の情報も確認する";
-        status.hidden = true;
-      }
-      async function loadOlder() {
-        if (loading || !db || !session || maintenanceActive) return;
-        loading = true;
-        button.disabled = true;
-        more.disabled = true;
-        status.hidden = false;
-        status.textContent = "読み込み中…";
-        try {
-          const result = await window.CARD_DB.catalogClient()
-            .from("card_announcements")
-            .select("id,title,body,posted_at,important")
-            .eq("published", true)
-            .eq("kind", target === "album-notices" ? "notice" : "update")
-            .or(
-              `posted_at.lt.${cursor.posted_at},and(posted_at.eq.${cursor.posted_at},id.lt.${cursor.id})`,
-            )
-            .order("posted_at", { ascending: false })
-            .order("id", { ascending: false })
-            .limit(21);
-          if (result.error) throw result.error;
-          if (!session || maintenanceActive || !button.isConnected) return;
-          const older = (result.data || []).slice(0, 20);
-          list.insertAdjacentHTML("beforeend", albumNewsHTML(older));
-          if (older.length) cursor = older[older.length - 1];
-          more.hidden = (result.data || []).length <= 20;
-          loaded = true;
-          setExpanded(true);
-        } catch {
-          if (button.isConnected) {
-            status.textContent =
-              "過去の情報を読み込めませんでした。もう一度お試しください。";
-            status.hidden = false;
-          }
-        } finally {
-          loading = false;
-          button.disabled = false;
-          more.disabled = false;
-        }
-      }
-      button.onclick = () => {
-        if (loading) return;
-        if (!history.hidden) setExpanded(false);
-        else if (loaded) setExpanded(true);
-        else loadOlder();
-      };
-      more.onclick = loadOlder;
+      const link = document.createElement("a");
+      link.className = "album-news-history";
+      link.textContent = "過去の情報も確認する ›";
+      const url = new URL("./", location.href);
+      url.searchParams.set("view", "news");
+      url.searchParams.set("kind", target === "album-notices" ? "notice" : "update");
+      url.searchParams.set("db", window.CARD_DB.key);
+      link.href = url.href;
+      link.style.cssText = "display:block;width:fit-content;margin:8px 0 0 auto;padding:8px 0;color:var(--accent);font-size:12px;text-decoration:none";
+      box.append(link);
     }
     async function loadAlbumNews() {
       if (!db || !session || maintenanceActive || $("selection").hidden) return;
