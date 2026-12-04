@@ -127,7 +127,7 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "v181r70-settings",
+    "album.js": "v181r71-rarity",
     "archive.js": "be6f250f3420",
     "common.js": "v181r70-hidden-font",
     "contact.js": "9136d5256fda",
