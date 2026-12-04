@@ -5187,8 +5187,15 @@
     const albumNewsPanel = document.createElement("div");
     albumNewsPanel.className = "album-news";
     albumNewsPanel.innerHTML =
-      '<section class="album-news-box"><h2><span class="news-dot"></span>お知らせ</h2><div id="album-contact-replies"></div><div id="album-notices"></div></section><section class="album-news-box updates"><h2><span class="news-dot"></span>更新情報</h2><div id="album-updates"></div></section>';
+      '<section class="album-news-box"><h2><span class="news-dot"></span>お知らせ</h2><div id="album-contact-replies"></div><div id="album-notices"></div><a class="album-news-history-link" data-history-kind="notice" href="./?view=news&amp;kind=notice">過去の情報も確認する ›</a></section><section class="album-news-box updates"><h2><span class="news-dot"></span>更新情報</h2><div id="album-updates"></div><a class="album-news-history-link" data-history-kind="update" href="./?view=news&amp;kind=update">過去の情報も確認する ›</a></section>';
     $("selection").append(albumNewsPanel);
+    for (const link of albumNewsPanel.querySelectorAll("[data-history-kind]")) {
+      const url = new URL("./", location.href);
+      url.searchParams.set("view", "news");
+      url.searchParams.set("kind", link.dataset.historyKind);
+      url.searchParams.set("db", window.CARD_DB.key);
+      link.href = url.href;
+    }
     function albumNewsHTML(rows) {
       return rows
         .map(
@@ -5203,21 +5210,7 @@
       box.innerHTML = latest.length
         ? albumNewsHTML(latest)
         : '<p class="album-news-empty">現在、掲載情報はありません</p>';
-      const link = document.createElement("a");
-      link.className = "album-news-history-link";
-      link.textContent = "過去の情報も確認する ›";
-      const url = new URL("./", location.href);
-      url.searchParams.set("view", "news");
-      url.searchParams.set("kind", target === "album-notices" ? "notice" : "update");
-      url.searchParams.set("db", window.CARD_DB.key);
-      link.href = url.href;
-      link.addEventListener("click", (event) => {
-        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
-        event.preventDefault();
-        event.stopPropagation();
-        location.assign(link.href);
-      });
-      box.append(link);
+
     }
     async function loadAlbumNews() {
       if (!db || !session || maintenanceActive || $("selection").hidden) return;
