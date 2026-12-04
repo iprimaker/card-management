@@ -127,7 +127,7 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "v181r59-native-images",
+    "album.js": "v181r63-news",
     "archive.js": "be6f250f3420",
     "common.js": "about-20261204-r60",
     "contact.js": "9136d5256fda",
@@ -249,7 +249,7 @@ window.APP_CONFIG = Object.freeze({
     ? "browse"
     : params.get("view") === "contact" && params.get("faq") === "1" ? "faq" : params.get("view");
   const route =
-    ["contact", "faq"].includes(requestedPage)
+    ["contact", "faq", "news"].includes(requestedPage)
       ? "contact"
       : ["browse", "shared"].includes(requestedPage)
         ? "shared"
@@ -734,7 +734,7 @@ window.APP_CONFIG = Object.freeze({
     const version = "20261122-rarity-fit-v126";
     const requested = requestedPage;
     const invitationRoute = requested === "invite";
-    const page = ["shared", "browse", "contact", "faq", "card-registration"].includes(
+    const page = ["shared", "browse", "contact", "faq", "news", "card-registration"].includes(
       requested,
     )
       ? requested
@@ -753,7 +753,7 @@ window.APP_CONFIG = Object.freeze({
         ? "カード検索｜カードアルバム"
         : page === "shared"
           ? "共有アルバム｜カードアルバム"
-          : page === "faq" ? "よくある質問｜カードアルバム" : page === "contact"
+          : page === "news" ? "お知らせ・更新情報｜カードアルバム" : page === "faq" ? "よくある質問｜カードアルバム" : page === "contact"
             ? "お問い合わせ｜カードアルバム"
             : page === "card-registration"
               ? "カード登録情報｜カードアルバム"
@@ -769,7 +769,7 @@ window.APP_CONFIG = Object.freeze({
         document.head.append(meta);
       }
     }
-    if (["contact", "faq"].includes(page)) {
+    if (["contact", "faq", "news"].includes(page)) {
       try {
         document.documentElement.classList.toggle(
           "contact-aipri",
@@ -779,7 +779,7 @@ window.APP_CONFIG = Object.freeze({
         );
       } catch {}
     }
-    if (["contact", "faq"].includes(page)) {
+    if (["contact", "faq", "news"].includes(page)) {
       const theme =
         new URLSearchParams(location.search).get("theme") ||
         (() => {
@@ -844,7 +844,7 @@ window.APP_CONFIG = Object.freeze({
     document.documentElement.classList.add(
       page === "album" || page === "card-registration"
         ? "style-album"
-        : ["contact", "faq"].includes(page)
+        : ["contact", "faq", "news"].includes(page)
           ? "style-contact"
           : "style-shared",
       ...(["album", "shared", "browse"].includes(page) ? ["style-list"] : []),
@@ -858,6 +858,110 @@ window.APP_CONFIG = Object.freeze({
       },
       () => {},
     );
+    if (page === "news") {
+      const list = document.getElementById("news-history-list");
+      const status = document.getElementById("news-history-status");
+      const more = document.getElementById("news-history-more");
+      const heading = document.getElementById("news-history-title");
+      const back = new URL("./", location.href);
+      const dbKey = params.get("db");
+      if (dbKey) back.searchParams.set("db", dbKey);
+      for (const node of document.querySelectorAll("[data-news-back]")) node.href = back.href;
+      const tabs = [...document.querySelectorAll("[data-news-kind]")];
+      const states = new Map();
+      let active = null;
+      function render(row) {
+        const article = document.createElement("article");
+        article.className = "news-history-item";
+        const meta = document.createElement("div");
+        meta.className = "news-history-item-meta";
+        const time = document.createElement("time");
+        time.dateTime = row.posted_at;
+        time.textContent = new Date(row.posted_at).toLocaleDateString("ja-JP", {timeZone:"Asia/Tokyo"});
+        meta.append(time);
+        if (row.important) {
+          const badge = document.createElement("span");
+          badge.className = "news-history-important";
+          badge.textContent = "重要";
+          meta.append(badge);
+        }
+        const title = document.createElement("h3");
+        title.textContent = row.title || "";
+        const body = document.createElement("p");
+        body.textContent = row.body || "";
+        article.append(meta, title, body);
+        return article;
+      }
+      function sync(state) {
+        if (active !== state) return;
+        list.setAttribute("aria-busy", String(state.busy));
+        more.disabled = state.busy;
+        more.hidden = state.done || (!state.started && !state.error);
+        more.textContent = state.error ? "再試行" : "さらに読み込む";
+        status.textContent = state.busy ? "読み込み中…" : state.error ? "情報を読み込めませんでした。通信状態を確認して再度お試しください。" : state.started && !state.rows.length ? "現在、掲載情報はありません。" : "";
+      }
+      async function load(state) {
+        if (!state || state.busy || state.done) return;
+        state.busy = true;
+        state.error = false;
+        sync(state);
+        try {
+          await vendorReady;
+          let query = window.CARD_DB.catalogClient().from("card_announcements")
+            .select("id,title,body,posted_at,important").eq("published", true).eq("kind", state.kind)
+            .order("posted_at",{ascending:false}).order("id",{ascending:false}).limit(21);
+          if (state.cursor) query = query.or(`posted_at.lt.${state.cursor.posted_at},and(posted_at.eq.${state.cursor.posted_at},id.lt.${state.cursor.id})`);
+          const {data,error} = await query;
+          if (error) throw error;
+          const rows = (data || []).slice(0,20);
+          for (const row of rows) {
+            if (state.seen.has(row.id)) continue;
+            state.seen.add(row.id);
+            state.rows.push(row);
+            if (active === state) list.append(render(row));
+          }
+          if (rows.length) state.cursor = rows[rows.length-1];
+          state.done = (data || []).length <= 20;
+          state.started = true;
+        } catch {
+          state.error = true;
+        } finally {
+          state.busy = false;
+          sync(state);
+        }
+      }
+      function select(kind, push = false) {
+        kind = kind === "update" ? "update" : "notice";
+        if (active?.kind === kind) return;
+        if (!states.has(kind)) states.set(kind,{kind,rows:[],seen:new Set(),cursor:null,busy:false,done:false,started:false,error:false});
+        active = states.get(kind);
+        if (push) {
+          const url = new URL(location.href);
+          url.searchParams.set("kind", kind);
+          history.pushState(null,"",url);
+        }
+        for (const tab of tabs) {
+          const url = new URL(location.href);
+          url.searchParams.set("kind", tab.dataset.newsKind);
+          tab.href = url.href;
+          if (tab.dataset.newsKind === kind) tab.setAttribute("aria-current","page");
+          else tab.removeAttribute("aria-current");
+        }
+        heading.textContent = (kind === "notice" ? "お知らせ" : "更新情報") + "一覧";
+        list.replaceChildren(...active.rows.map(render));
+        sync(active);
+        if (!active.started && !active.busy) void load(active);
+      }
+      for (const tab of tabs) tab.addEventListener("click",event=>{
+        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        select(tab.dataset.newsKind,true);
+      });
+      window.addEventListener("popstate",()=>select(new URLSearchParams(location.search).get("kind")));
+      more.addEventListener("click",()=>void load(active));
+      select(params.get("kind"));
+      return;
+    }
     if (page === "faq") {
       const faq = document.getElementById("contact-faq");
       const search = faq.querySelector("#faq-search");
