@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   if (window.CARD_NETWORK) return;
-  window.CARD_BUILD = "v181r56";
+  window.CARD_BUILD = "v181r58";
   const nativeFetch = window.fetch.bind(window);
   const cache = new Map();
   const flights = new Map();
@@ -15,11 +15,12 @@
     ["card_album_maintenance_warning_schedule", 60000],
   ]);
   const assetRoot = new URL(".", document.currentScript.src);
+  const UPDATE_CHECK_INTERVAL = 60000;
   let updateCheckedAt = 0;
   let updateShown = false;
   async function checkBuild() {
     if (updateShown || document.hidden || navigator.onLine === false ||
-        Date.now() - updateCheckedAt < 300000) return;
+        Date.now() - updateCheckedAt < UPDATE_CHECK_INTERVAL) return;
     updateCheckedAt = Date.now();
     try {
       const base = assetRoot.pathname.endsWith("/assets/js/") ? new URL("../../", assetRoot) : assetRoot;
@@ -28,12 +29,22 @@
       });
       if (!response.ok) return;
       const data = await response.json();
-      if (!/^v[0-9]+r[0-9]+$/.test(data?.build || "") || data.build === window.CARD_BUILD) return;
+      const latest = /^v([0-9]+)r([0-9]+)$/.exec(data?.build || "");
+      const current = /^v([0-9]+)r([0-9]+)$/.exec(window.CARD_BUILD);
+      if (!latest || !current) return;
+      const newer = BigInt(latest[1]) > BigInt(current[1]) ||
+        (BigInt(latest[1]) === BigInt(current[1]) && BigInt(latest[2]) > BigInt(current[2]));
+      if (!newer || !window.CARD_SYSTEM_NOTICE) return;
       updateShown = true;
       window.CARD_SYSTEM_NOTICE.show({id:"build:"+data.build,title:"新しいバージョンがあります",message:"保存中の処理が完了してからページを再読み込みしてください。",version:data.build,reload:true});
     } catch {}
   }
-  setInterval(checkBuild, 300000);
+  setInterval(checkBuild, UPDATE_CHECK_INTERVAL);
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", checkBuild, { once: true });
+  } else {
+    void checkBuild();
+  }
   document.addEventListener("visibilitychange", () => { if (!document.hidden) void checkBuild(); });
   let lastResume = 0;
   function cancelled() {
