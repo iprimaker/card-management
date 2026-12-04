@@ -18,11 +18,11 @@
     <link rel="stylesheet" href="./assets/css/signup-consent.css?v=v181r46-f88b76db0f70">
     <script defer src="./assets/js/system-notices.js?v=v181r56-legal-auth1"></script>
     <link rel="stylesheet" href="./assets/css/card-detail-motion.css?v=v181r40-8b3361b9325c">
-    <script defer src="./assets/js/network.js?v=v181r65-news"></script>
+    <script defer src="./assets/js/network.js?v=v181r66-news"></script>
     <script defer src="./assets/js/diagnostics.js?v=v181r31-d066a295b511"></script>
     <script
       defer
-      src="./assets/js/app.js?v=v181r65-news"
+      src="./assets/js/app.js?v=v181r66-news"
     ></script>
     <link rel="stylesheet" href="./assets/css/play-mode.css?v=v181r46-fb3fdda62465">
     <script defer src="./assets/js/play-mode.js?v=v181r53-09e3d31e885f"></script>
@@ -93,6 +93,16 @@
     .news-history-page .news-history-item h3,.news-history-page .news-history-hero .eyebrow,.news-history-page #news-history-more { color:var(--news-accent); }
     .album-news-box .album-news-history-link[data-history-kind="notice"] { color:#b83d78; }
     .album-news-box .album-news-history-link[data-history-kind="update"] { color:#286a99; }
+    html[data-card-page="news"][data-news-kind="notice"], html[data-card-page="news"][data-news-kind="notice"] body.news-history-page { background:#fff8fc !important; }
+    html[data-card-page="news"][data-news-kind="update"], html[data-card-page="news"][data-news-kind="update"] body.news-history-page { background:#f3f8fd !important; }
+    html[data-card-page="news"][data-news-kind="update"] body.news-history-page > header { border-bottom-color:#d4e6f4; }
+    html[data-card-page="news"][data-news-kind="update"] body.news-history-page > header .wordmark { color:#286a99; }
+    .news-history-page[data-news-active="notice"] .news-history-main { background:transparent; }
+    .news-history-page[data-news-active="update"] .news-history-main { background:transparent; }
+    .album-news-box > .album-news-history-link { position:relative; z-index:2; }
+    .album-news-box #album-notices button.album-news-history, .album-news-box #album-updates button.album-news-history { display:none !important; }
+    .album-news-box #album-notices [id$="-history"], .album-news-box #album-updates [id$="-history"] { display:none !important; }
+    #album-contact-replies .album-news-history:not([hidden]) { color:#77697b; }
   </style>
     <link rel="stylesheet" href="./assets/css/interaction-focus.css?v=v181r51-close">
   </head>
