@@ -5287,7 +5287,7 @@
       const more = document.createElement("button");
       more.type = "button";
       more.className = "album-news-history";
-      more.textContent = "以前の返信を表示";
+      more.textContent = "過去のお問い合わせ返信を表示";
       more.hidden = true;
       const status = document.createElement("p");
       status.className = "album-news-empty";
