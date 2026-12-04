@@ -1987,7 +1987,7 @@
             .normalize("NFKC")
             .trim()
             .toUpperCase();
-          if (serial === "SP" || c.id === "aipri:SP-AEON2026-INORI") c.rarity = "スペシャル";
+          if (serial === "SP" || c.id === "aipri:SP-AEON2026-INORI") c.rarity = "SP";
           else if (/^[A-Z0-9]+-\d+P$/.test(serial)) c.rarity = "パラレル";
           else if (/^(?:AP(?:R)?\d+|OA\d+)M-\d+/.test(serial))
             c.rarity = "ミラクル";
@@ -2940,9 +2940,6 @@
         $("modal-image"),
         side ? null : c.frontTransform,
       );
-      // Enlarge OA3 parallel fronts only; retain the full image without cropping.
-      const oa3ParallelFront = !side && c.game === "aipri" && /^OA3-(?:001|002|005|007|010|023)P$/i.test(String(c.code || "")) && !c.frontTransform;
-      $("modal-image").style.maxHeight = oa3ParallelFront ? "min(72vh, 560px)" : "";
       $("modal-image").src = url || "";
       $("modal-image").alt = `${name(c)} ${side ? "裏面" : "表面"}`;
       $("side-label").textContent = side ? "裏面" : "表面";
@@ -4922,7 +4919,7 @@
           .normalize("NFKC")
           .trim()
           .toUpperCase();
-        if (code === "SP" || c.id === "aipri:SP-AEON2026-INORI") return "スペシャル";
+        if (code === "SP" || c.id === "aipri:SP-AEON2026-INORI") return "SP";
         if (/^OP-?132$/.test(code)) return "SP";
         if (/^[A-Z0-9]+-\d+P$/.test(code)) return "パラレル";
         if (/^(?:AP(?:R)?\d+|OA\d+)M-\d+/.test(code)) return "ミラクル";
@@ -7493,7 +7490,7 @@
         entries.delete(image);
       }
       function draw(image) {
-        if (nativeVerseImage(image) || image.closest(".card-crop-frame")) {
+        if (image.matches("#modal-image,#all-modal-image") || image.closest("#public-detail .public-modal-image") || nativeVerseImage(image) || image.closest(".card-crop-frame")) {
           restoreNativeListImage(image);
           return;
         }
