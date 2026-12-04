@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   if (window.CARD_NETWORK) return;
-  window.CARD_BUILD = "v181r66";
+  window.CARD_BUILD = "v181r67";
   const nativeFetch = window.fetch.bind(window);
   const cache = new Map();
   const flights = new Map();
@@ -18,6 +18,9 @@
   const UPDATE_CHECK_INTERVAL = 60000;
   let updateCheckedAt = 0;
   let updateShown = false;
+  const updateAckKey = "card-album-build-notice-ack-v1";
+  const readAck = () => { try { return localStorage.getItem(updateAckKey); } catch { return null; } };
+  const writeAck = v => { try { localStorage.setItem(updateAckKey,v); } catch {} };
   async function checkBuild() {
     if (updateShown || document.hidden || navigator.onLine === false ||
         Date.now() - updateCheckedAt < UPDATE_CHECK_INTERVAL) return;
@@ -35,8 +38,9 @@
       const newer = BigInt(latest[1]) > BigInt(current[1]) ||
         (BigInt(latest[1]) === BigInt(current[1]) && BigInt(latest[2]) > BigInt(current[2]));
       if (!newer || !window.CARD_SYSTEM_NOTICE) return;
+      if (readAck() === data.build) return;
       updateShown = true;
-      window.CARD_SYSTEM_NOTICE.show({id:"build:"+data.build,title:"新しいバージョンがあります",message:"保存中の処理が完了してからページを再読み込みしてください。",version:data.build,reload:true});
+      window.CARD_SYSTEM_NOTICE.show({id:"build:"+data.build,title:"新しいバージョンがあります",message:"保存中の処理が完了してからページを再読み込みしてください。",version:data.build,reload:true,isLocalAcknowledged:()=>readAck()===data.build,onLocalAcknowledge:()=>writeAck(data.build)});
     } catch {}
   }
   setInterval(checkBuild, UPDATE_CHECK_INTERVAL);
