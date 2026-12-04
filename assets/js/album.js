@@ -1987,7 +1987,7 @@
             .normalize("NFKC")
             .trim()
             .toUpperCase();
-          if (serial === "SP" || c.id === "aipri:SP-AEON2026-INORI") c.rarity = "スペシャル";
+          if (serial === "SP" || c.id === "aipri:SP-AEON2026-INORI") c.rarity = "SP";
           else if (/^[A-Z0-9]+-\d+P$/.test(serial)) c.rarity = "パラレル";
           else if (/^(?:AP(?:R)?\d+|OA\d+)M-\d+/.test(serial))
             c.rarity = "ミラクル";
@@ -4919,7 +4919,7 @@
           .normalize("NFKC")
           .trim()
           .toUpperCase();
-        if (code === "SP" || c.id === "aipri:SP-AEON2026-INORI") return "スペシャル";
+        if (code === "SP" || c.id === "aipri:SP-AEON2026-INORI") return "SP";
         if (/^OP-?132$/.test(code)) return "SP";
         if (/^[A-Z0-9]+-\d+P$/.test(code)) return "パラレル";
         if (/^(?:AP(?:R)?\d+|OA\d+)M-\d+/.test(code)) return "ミラクル";
