@@ -839,6 +839,7 @@
       function detail() {
         const c = selected;
         if (!c) return;
+        window.CARD_DETAIL_PRELOAD?.prepare($("public-detail"), !verse() && c.back ? window.CARD_PRIMAGI.image(c.back, 900) : null);
         const held = full(c);
         const rows = archive()
           ? [

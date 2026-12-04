@@ -2899,6 +2899,7 @@
       $("metadata-note").hidden = true;
       $("modal-source").href = c.source;
       showSide();
+      window.CARD_DETAIL_PRELOAD?.prepare($("detail"), c.back);
       updateModalOwnership();
       updateDetailNavigation();
       if (!$("detail").open) $("detail").showModal();
