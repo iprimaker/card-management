@@ -5188,7 +5188,20 @@
     albumNewsPanel.className = "album-news";
     albumNewsPanel.innerHTML =
       '<section class="album-news-box"><h2><span class="news-dot"></span>お知らせ</h2><div id="album-contact-replies"></div><div id="album-notices"></div><a class="album-news-history-link" data-history-kind="notice" href="./?view=news&amp;kind=notice">過去の情報も確認する ›</a></section><section class="album-news-box updates"><h2><span class="news-dot"></span>更新情報</h2><div id="album-updates"></div><a class="album-news-history-link" data-history-kind="update" href="./?view=news&amp;kind=update">過去の情報も確認する ›</a></section>';
+    // There must be exactly one public history link per panel.
+    for (const old of $("selection").querySelectorAll(".album-news")) old.remove();
     $("selection").append(albumNewsPanel);
+    function cleanLegacyNewsHistory() {
+      for (const box of albumNewsPanel.querySelectorAll(".album-news-box")) {
+        for (const node of box.querySelectorAll("button,a")) {
+          if (node.matches("[data-history-kind]") || node.closest("#album-contact-replies") && !/過去の情報/.test(node.textContent)) continue;
+          if (/過去の情報|さらに過去の情報/.test(node.textContent)) node.remove();
+        }
+        for (const old of box.querySelectorAll("#album-notices-history,#album-updates-history")) old.remove();
+      }
+    }
+    new MutationObserver(cleanLegacyNewsHistory).observe(albumNewsPanel,{childList:true,subtree:true,characterData:true});
+    cleanLegacyNewsHistory();
     for (const link of albumNewsPanel.querySelectorAll("[data-history-kind]")) {
       const url = new URL("./", location.href);
       url.searchParams.set("view", "news");
