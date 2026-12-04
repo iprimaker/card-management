@@ -468,7 +468,7 @@
           return "SP";
         if (c.game === "aipri") {
           const code = String(c.code || "").toUpperCase();
-          if (code.trim() === "SP" || c.id === "aipri:SP-AEON2026-INORI") return "スペシャル";
+          if (code.trim() === "SP" || c.id === "aipri:SP-AEON2026-INORI") return "SP";
           if (/^[A-Z0-9]+-\d+P$/.test(code.trim())) return "パラレル";
           if (/^(?:AP(?:R)?\d+|OA\d+)M-\d+/.test(code)) return "ミラクル";
         }
