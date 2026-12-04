@@ -127,15 +127,15 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "v181r73-modal",
-    "archive.js": "be6f250f3420",
+    "album.js": "v181r74-preload",
+    "archive.js": "v181r74-preload",
     "common.js": "v181r70-hidden-font",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
     "image-share.js": "1e101e155b66",
     "list.js": "b37850959b23",
     "login.js": "111394696688",
-    "public.js": "v181r73-modal",
+    "public.js": "v181r74-preload",
     "qr-encoder.js": "081f298a0ce2",
     "qr-tools.js": "7b35b8a041f2",
     "qr.js": "6c663015921d",
@@ -1109,6 +1109,28 @@ window.APP_CONFIG = Object.freeze({
   })();
 })();
 
+
+/* Retain only the active card's decoded reverse image per detail dialog. */
+window.CARD_DETAIL_PRELOAD = (() => {
+  const entries = new WeakMap();
+  function prepare(dialog, url) {
+    if (!dialog) return;
+    if (!url) { entries.delete(dialog); return; }
+    if (entries.get(dialog)?.url === url) return;
+    const image = new Image();
+    image.decoding = "async";
+    const entry = { url, image, ready: false };
+    entries.set(dialog, entry);
+    image.onload = () => {
+      const decoded = image.decode ? image.decode() : Promise.resolve();
+      decoded.catch(() => {}).then(() => { entry.ready = image.naturalWidth > 0; });
+    };
+    image.onerror = () => { if (entries.get(dialog) === entry) entries.delete(dialog); };
+    image.src = url;
+  }
+  document.addEventListener("close", event => entries.delete(event.target), true);
+  return Object.freeze({ prepare });
+})();
 
 /* Card face transition: retain the existing side-switch handlers and image transforms. */
 (() => {
