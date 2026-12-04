@@ -1062,3 +1062,53 @@ window.APP_CONFIG = Object.freeze({
     }).catch(() => {}).finally(() => { first.cancel(); active.delete(dialog); });
   }, true);
 })();
+
+
+/* Prioritize only near-viewport catalogue images; preserve existing transforms and controls. */
+(() => {
+  if (!("IntersectionObserver" in window) || !("MutationObserver" in window)) return;
+  const selector = "img[data-card-image], .coordinate-card-image img, .verse-card-picture img, .verse-coordinate-images img, .public-card .public-image img";
+  const observed = new WeakSet();
+  const observer = new IntersectionObserver(entries => {
+    for (const entry of entries) {
+      if (!entry.isIntersecting) continue;
+      const img = entry.target;
+      observer.unobserve(img);
+      if (!img.isConnected || img.complete && img.naturalWidth > 0) continue;
+      img.loading = "eager";
+      const rect = entry.boundingClientRect;
+      if (rect.bottom > 0 && rect.top < window.innerHeight) img.fetchPriority = "high";
+    }
+  }, {rootMargin: "240px 0px", threshold: 0});
+  function scan(root) {
+    if (root.nodeType !== 1) return;
+    const register = img => {
+      if (observed.has(img)) return;
+      observed.add(img);
+      if (!(img.complete && img.naturalWidth > 0)) observer.observe(img);
+    };
+    if (root.matches(selector)) register(root);
+    root.querySelectorAll(selector).forEach(register);
+  }
+  function remove(root) {
+    if (root.nodeType !== 1) return;
+    const release = img => {
+      if (img.isConnected) return;
+      observer.unobserve(img);
+      observed.delete(img);
+    };
+    if (root.matches(selector)) release(root);
+    root.querySelectorAll(selector).forEach(release);
+  }
+  const start = () => {
+    new MutationObserver(records => {
+      for (const record of records) {
+        record.removedNodes.forEach(remove);
+        record.addedNodes.forEach(scan);
+      }
+    }).observe(document.body, {childList:true,subtree:true});
+    scan(document.body);
+  };
+  if (document.body) start();
+  else document.addEventListener("DOMContentLoaded",start,{once:true});
+})();
