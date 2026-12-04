@@ -137,7 +137,7 @@
           '<rect x="18" y="18" width="384" height="564" rx="18" fill="white" stroke="#ddd1ef"/>' +
           '<g transform="translate(182 ' + (canReveal ? '128' : '164') + ') scale(1.4)" fill="none" stroke="#a397b3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
           '<path d="M2 20s6-12 18-12 18 12 18 12-6 12-18 12S2 20 2 20Z"/><circle cx="20" cy="20" r="6"/><path d="M4 4l32 32" stroke="white" stroke-width="6"/><path d="M4 4l32 32"/></g>' +
-          '<g text-anchor="middle" font-family="M PLUS Rounded 1c,Hiragino Maru Gothic ProN,Yu Gothic,Noto Sans CJK JP,sans-serif">' +
+          '<g text-anchor="middle" lang="ja" xml:lang="ja" font-family="&apos;Hiragino Sans&apos;,&apos;Hiragino Kaku Gothic ProN&apos;,&apos;Yu Gothic&apos;,Meiryo,&apos;Noto Sans CJK JP&apos;,sans-serif">' +
           text(canReveal ? 236 : 272, 27, 500, "#72617f", reason) +
           text(canReveal ? 276 : 312, 20, 400, "#82758e", "画像を非公開にしています") +
           (date
