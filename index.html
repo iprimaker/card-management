@@ -18,7 +18,7 @@
     <link rel="stylesheet" href="./assets/css/signup-consent.css?v=v181r46-f88b76db0f70">
     <script defer src="./assets/js/system-notices.js?v=v181r56-legal-auth1"></script>
     <link rel="stylesheet" href="./assets/css/card-detail-motion.css?v=v181r40-8b3361b9325c">
-    <script defer src="./assets/js/network.js?v=v181r63-news"></script>
+    <script defer src="./assets/js/network.js?v=v181r64-news-tabs"></script>
     <script defer src="./assets/js/diagnostics.js?v=v181r31-d066a295b511"></script>
     <script
       defer
@@ -68,8 +68,8 @@
     .news-history-hero { padding:20px 0 18px; }
     .news-history-hero h1 { margin:6px 0 8px; font-size:clamp(24px,4vw,34px); }
     .news-history-hero p { margin:0; font-size:13px; color:var(--muted); }
-    .news-history-page .news-history-tabs { display:grid; grid-template-columns:1fr 1fr; gap:5px; padding:5px; background:var(--soft); border:1px solid var(--line); border-radius:15px; margin:0 0 25px; }
-    .news-history-tabs a { display:flex; justify-content:center; align-items:center; min-height:44px; border-radius:11px; color:var(--muted); font-weight:700; text-decoration:none; }
+    .news-history-page .news-history-tabs { position:static; inset:auto; width:100%; box-sizing:border-box; display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:5px; padding:5px; background:var(--soft); border:1px solid var(--line); border-radius:15px; margin:0 0 25px; }
+    .news-history-tabs a { min-width:0; margin:0; padding:0 8px; text-align:center; display:flex; justify-content:center; align-items:center; min-height:44px; border-radius:11px; color:var(--muted); font-weight:700; text-decoration:none; }
     .news-history-tabs a[aria-current="page"] { background:#fff; color:var(--accent); box-shadow:0 2px 5px #0000000c; }
     .news-history-list-title { font-size:15px; margin:0 0 12px; color:var(--muted); }
     #news-history-list { display:grid; gap:12px; }
@@ -966,7 +966,7 @@
       <header><a class="wordmark" href="./" data-news-back>カードアルバム</a><a class="back-link" href="./" data-news-back>アルバムへ戻る</a></header>
       <main class="news-history-main">
         <section class="news-history-hero"><span class="eyebrow">NEWS &amp; UPDATES</span><h1>お知らせ・更新情報</h1><p>これまでのお知らせや更新内容をご確認いただけます。</p></section>
-        <nav class="news-history-tabs" aria-label="情報の種類"><a data-news-kind="notice" href="?view=news&amp;kind=notice">お知らせ</a><a data-news-kind="update" href="?view=news&amp;kind=update">更新情報</a></nav>
+        <div class="news-history-tabs" role="navigation" aria-label="情報の種類"><a data-news-kind="notice" href="?view=news&amp;kind=notice">お知らせ</a><a data-news-kind="update" href="?view=news&amp;kind=update">更新情報</a></div>
         <section aria-labelledby="news-history-title"><h2 id="news-history-title" class="news-history-list-title"></h2><div id="news-history-list"></div><p id="news-history-status" role="status">読み込み中…</p><button id="news-history-more" type="button" hidden>さらに読み込む</button></section>
       </main>
       <footer class="site-footer site-footer-compact"><div class="footer-links"><a class="contact-footer-link" href="./?view=contact">お問い合わせ</a><a class="contact-footer-link" href="./?view=faq">よくある質問</a><a class="contact-footer-link" href="./" data-news-back>アルバムへ戻る</a></div></footer>
