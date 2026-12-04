@@ -16,13 +16,13 @@
     />
     <link rel="stylesheet" href="./assets/css/system-notices.css?v=v181r50-close">
     <link rel="stylesheet" href="./assets/css/signup-consent.css?v=v181r46-f88b76db0f70">
-    <script defer src="./assets/js/system-notices.js?v=v181r56-legal-auth1"></script>
+    <script defer src="./assets/js/system-notices.js?v=v181r67-final"></script>
     <link rel="stylesheet" href="./assets/css/card-detail-motion.css?v=v181r40-8b3361b9325c">
-    <script defer src="./assets/js/network.js?v=v181r66-news"></script>
+    <script defer src="./assets/js/network.js?v=v181r67-final"></script>
     <script defer src="./assets/js/diagnostics.js?v=v181r31-d066a295b511"></script>
     <script
       defer
-      src="./assets/js/app.js?v=v181r66-news"
+      src="./assets/js/app.js?v=v181r67-final"
     ></script>
     <link rel="stylesheet" href="./assets/css/play-mode.css?v=v181r46-fb3fdda62465">
     <script defer src="./assets/js/play-mode.js?v=v181r53-09e3d31e885f"></script>
@@ -103,6 +103,9 @@
     .album-news-box #album-notices button.album-news-history, .album-news-box #album-updates button.album-news-history { display:none !important; }
     .album-news-box #album-notices [id$="-history"], .album-news-box #album-updates [id$="-history"] { display:none !important; }
     #album-contact-replies .album-news-history:not([hidden]) { color:#77697b; }
+    .album-news-box #album-notices :is(button,a)[class*="history"], .album-news-box #album-updates :is(button,a)[class*="history"] { display:none !important; }
+    html[data-card-page="news"][data-news-kind="update"] { --accent:#286a99; --soft:#eaf4fc; --line:#d4e6f4; }
+    html[data-card-page="news"][data-news-kind="notice"] { --accent:#b83d78; --soft:#fcecf4; --line:#efd5e3; }
   </style>
     <link rel="stylesheet" href="./assets/css/interaction-focus.css?v=v181r51-close">
   </head>
