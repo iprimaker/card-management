@@ -5204,14 +5204,19 @@
         ? albumNewsHTML(latest)
         : '<p class="album-news-empty">現在、掲載情報はありません</p>';
       const link = document.createElement("a");
-      link.className = "album-news-history";
+      link.className = "album-news-history-link";
       link.textContent = "過去の情報も確認する ›";
       const url = new URL("./", location.href);
       url.searchParams.set("view", "news");
       url.searchParams.set("kind", target === "album-notices" ? "notice" : "update");
       url.searchParams.set("db", window.CARD_DB.key);
       link.href = url.href;
-      link.style.cssText = "display:block;width:fit-content;margin:8px 0 0 auto;padding:8px 0;color:var(--accent);font-size:12px;text-decoration:none";
+      link.addEventListener("click", (event) => {
+        if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+        event.preventDefault();
+        event.stopPropagation();
+        location.assign(link.href);
+      });
       box.append(link);
     }
     async function loadAlbumNews() {
