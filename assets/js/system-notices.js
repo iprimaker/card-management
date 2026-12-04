@@ -15,7 +15,13 @@
   if(n.audience&&n.audience!=='all'&&(!c.ready||(n.audience==='signed_in')!==c.signedIn))return false;
   if(n.database&&(!c.ready||n.database!==c.database))return false;
   if(n.series&&(!c.ready||n.series!==c.series))return false;
-  const v=version(window.CARD_BUILD);if(n.min_version&&(v===null||v<version(n.min_version)))return false;if(n.max_version&&(v===null||v>version(n.max_version)))return false;
+  const v=version(window.CARD_BUILD);
+  // A build notification is never valid for an already loaded or newer build.
+  if(n.reload && (n.version || n.id.startsWith('build:'))){
+   const target=version(n.version||n.id.slice(6));
+   if(v===null||target===null||target<=v)return false;
+  }
+  if(n.min_version&&(v===null||v<version(n.min_version)))return false;if(n.max_version&&(v===null||v>version(n.max_version)))return false;
   return true;
  }
  const key=n=>'card-notice:'+n.id+':'+(n.repeat==='once'?'once':String(n.revision||1));
@@ -27,6 +33,7 @@
   // The app replaces body children when mounting its page template.
   if(dialog&&!dialog.isConnected){if(current)finish(false);dialog=null;}
   if(current){if(!eligible(current)||(typeof current.isLocalAcknowledged==='function'&&current.isLocalAcknowledged())||document.querySelector('dialog[open]:not(#card-system-notice)')){finish(false);}return;}
+  for(const [id,n] of queue)if(n.reload&&(n.version||id.startsWith('build:'))&&version(window.CARD_BUILD)!==null&&version(n.version||id.slice(6))!==null&&version(n.version||id.slice(6))<=version(window.CARD_BUILD))queue.delete(id);
   if(!document.body||busy())return;
   const lease=read('localStorage','card-notice-lease');if(lease&&lease.tab!==tab&&lease.until>Date.now())return;
   const n=[...queue.values()].filter(n=>eligible(n)&&!acknowledged(n)).sort((a,b)=>(b.priority||0)-(a.priority||0))[0];if(!n)return;
@@ -66,6 +73,7 @@
   }
   action.onclick=()=>{
    if(n.reload){
+    if(!eligible(n)){queue.delete(n.id);finish(false);return;}
     if(pending||context().busy||Date.now()<quietUntil||visibleBusy()){
      dialog.querySelector('[data-message]').textContent='保存中の処理があります。完了してから、もう一度お試しください。';return;
     }
