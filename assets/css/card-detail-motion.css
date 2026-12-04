@@ -4,3 +4,40 @@
 :is(#detail,#all-detail) > .modal-top button{min-width:36px;min-height:36px;padding:4px 8px;line-height:1}
 :is(#detail,#all-detail) > .modal-body{margin-top:6px}
 .card-face-stage{transform-origin:50% 50%;backface-visibility:hidden;-webkit-backface-visibility:hidden}
+
+
+/* Card detail image geometry is independent of intrinsic pixel dimensions. */
+:is(#detail,#all-detail,#public-detail) {
+  --card-detail-image-height: min(65vh, 540px);
+}
+:is(#detail,#all-detail) .viewer :is(#modal-image,#all-modal-image):not([hidden]):not(.card-crop-frame > img) {
+  display: block;
+  width: 100%;
+  height: var(--card-detail-image-height);
+  max-height: none;
+  object-fit: contain;
+  object-position: center;
+  margin-inline: auto;
+}
+:is(#detail,#all-detail) .viewer .card-crop-frame {
+  width: min(100%, calc(var(--card-detail-image-height) * 460 / 670));
+  height: auto;
+  aspect-ratio: 460 / 670;
+  margin: 0 auto;
+}
+#public-detail .public-modal-image {
+  width: 100%;
+  height: var(--card-detail-image-height);
+  max-height: none;
+}
+#public-detail .public-modal-image > img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
+}
+@media (max-width: 760px) {
+  :is(#detail,#all-detail,#public-detail) {
+    --card-detail-image-height: min(53vh, 440px);
+  }
+}
