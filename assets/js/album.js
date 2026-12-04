@@ -7447,7 +7447,14 @@
       // canvas overlays at the viewport edge must not compete with a slow pan.
       const touchImages = matchMedia("(pointer: coarse)").matches;
       const nativeVerseImage = (image) =>
-        touchImages && !!image.closest("#verse");
+        touchImages && !!image.closest("#verse, #cards, #all-cards, #public-cards, #verse-collection-list");
+      function restoreNativeListImage(image) {
+        clear(image);
+        if (image.complete && image.naturalWidth && !image.closest(".card-crop-frame") &&
+            image.parentElement?.matches(".card-image-frame")) {
+          image.parentElement.classList.toggle("landscape", image.naturalWidth > image.naturalHeight);
+        }
+      }
       const normalizedFrames =
         ".family-card-image,.coordinate-card-image,.card-image-frame,.marquee-image-frame,.album-card-frame,.verse-full-image,.verse-family-image,.verse-nav-image,.verse-part-image-frame,.verse-collage-item,.public-image,.public-banner-image,.public-modal-image";
       function orientedFrame(image) {
@@ -7512,7 +7519,7 @@
       }
       function draw(image) {
         if (nativeVerseImage(image) || image.closest(".card-crop-frame")) {
-          clear(image);
+          restoreNativeListImage(image);
           return;
         }
         if (
@@ -7708,7 +7715,7 @@
       function schedule(image) {
         if (!(image instanceof HTMLImageElement) || !image.isConnected) return;
         if (nativeVerseImage(image)) {
-          clear(image);
+          restoreNativeListImage(image);
           return;
         }
         if (image.hidden) {
@@ -7751,7 +7758,7 @@
         for (const image of images) {
           removeOrphans(image);
           if (nativeVerseImage(image)) {
-            clear(image);
+            restoreNativeListImage(image);
             continue;
           }
           if (!watched.has(image)) {
