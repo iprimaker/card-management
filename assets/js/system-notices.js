@@ -81,6 +81,8 @@
  function legalFingerprint(s){let h=14695981039346656037n;for(let i=0;i<s.length;i++){h^=BigInt(s.charCodeAt(i));h=BigInt.asUintN(64,h*1099511628211n);}return h.toString(16).padStart(16,'0');}
  function checkLegalRevision(){
   try{
+   const c=context();
+   if(!c.ready||c.signedIn!==true){queue.delete('legal-revision-local');if(current?.id==='legal-revision-local')finish(false);return;}
    const documents=['terms','privacy'].map(k=>({key:k,...window.SITE_INFO?.[k]}));
    if(documents.some(d=>typeof d.body!=='string'||!d.body||typeof d.title!=='string'))return;
    for(const d of documents)d.revision=legalFingerprint(d.body);
@@ -89,7 +91,7 @@
    if(!changed.length){queue.delete('legal-revision-local');return;}
    if(queue.has('legal-revision-local')||current?.id==='legal-revision-local')return;
    const title=changed.map(d=>d.title).join('・');
-   show({id:'legal-revision-local',type:changed[0].key,priority:1,repeat:'revision',
+   show({id:'legal-revision-local',audience:'signed_in',type:changed[0].key,priority:1,repeat:'revision',
     revision:changed.map(d=>d.key+'-'+d.revision).join('_'),
     title:title+'の改定について',message:title+'を改定しました。最新の内容をご確認ください。',
     legalDocuments:documents,
