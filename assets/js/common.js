@@ -106,8 +106,9 @@
             })[c],
         );
       function placeholder(v) {
-        const date = v.until
-          ? new Date(v.until).toLocaleString("ja-JP", {
+        const timestamp = Date.parse(v.until);
+        const date = Number.isFinite(timestamp)
+          ? new Date(timestamp).toLocaleString("ja-JP", {
               timeZone: "Asia/Tokyo",
               month: "long",
               day: "numeric",
@@ -123,28 +124,32 @@
             parallel: "パラレルカード",
             review: "確認中のカード",
           }[v.reason] || "公開準備中のカード";
-        const lines = date
-          ? [reason + "のため", date + "まで", "画像を非公開にしています"]
-          : [
-              reason + "のため",
-              "画像を非公開にしています",
-              "公開日時は決まり次第ご案内します",
-            ];
+        // Match the existing courtesy-catalog eligibility; do not change visibility rules.
+        const canReveal = ["parallel", "secret", "prerelease"].includes(v.reason)
+          && Number.isFinite(timestamp) && timestamp > Date.now();
+        const text = (y, size, weight, fill, content) =>
+          '<text x="210" y="' + y + '" font-size="' + size +
+          '" font-weight="' + weight + '" fill="' + fill + '">' +
+          esc(content) + '</text>';
         const svg =
-          '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="600" viewBox="0 0 420 600"><rect width="420" height="600" rx="24" fill="#f3effb"/><rect x="18" y="18" width="384" height="564" rx="18" fill="white" stroke="#ddd1ef"/><g text-anchor="middle" fill="#625371" font-family="sans-serif">' +
-          lines
-            .map(
-              (s, i) =>
-                '<text x="210" y="' +
-                (225 + i * 45) +
-                '" font-size="' +
-                (i ? 18 : 25) +
-                '">' +
-                esc(s) +
-                "</text>",
-            )
-            .join("") +
-          "</g></svg>";
+          '<svg xmlns="http://www.w3.org/2000/svg" width="420" height="600" viewBox="0 0 420 600">' +
+          '<rect width="420" height="600" rx="24" fill="#f3effb"/>' +
+          '<rect x="18" y="18" width="384" height="564" rx="18" fill="white" stroke="#ddd1ef"/>' +
+          '<g transform="translate(182 ' + (canReveal ? '128' : '164') + ') scale(1.4)" fill="none" stroke="#a397b3" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">' +
+          '<path d="M2 20s6-12 18-12 18 12 18 12-6 12-18 12S2 20 2 20Z"/><circle cx="20" cy="20" r="6"/><path d="M4 4l32 32" stroke="white" stroke-width="6"/><path d="M4 4l32 32"/></g>' +
+          '<g text-anchor="middle" font-family="M PLUS Rounded 1c,Hiragino Maru Gothic ProN,Yu Gothic,Noto Sans CJK JP,sans-serif">' +
+          text(canReveal ? 236 : 272, 27, 500, "#72617f", reason) +
+          text(canReveal ? 276 : 312, 20, 400, "#82758e", "画像を非公開にしています") +
+          (date
+            ? text(canReveal ? 339 : 375, 17, 400, "#94869f", "公開予定") +
+              text(canReveal ? 373 : 409, 27, 500, "#72617f", date)
+            : text(375, 18, 400, "#82758e", "公開日時は決まり次第ご案内します")) +
+          (canReveal
+            ? '<path d="M61 406H359" stroke="#e3dcea"/>' +
+              text(442, 19, 400, "#82758e", "詳細設定を変更することで") +
+              text(472, 19, 400, "#82758e", "公開前でも画像を表示できます。")
+            : "") +
+          '</g></svg>';
         return "data:image/svg+xml;charset=utf-8," + encodeURIComponent(svg);
       }
       function mask(cards) {
