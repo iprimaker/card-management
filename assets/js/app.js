@@ -127,7 +127,7 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "v181r65-news",
+    "album.js": "v181r66-news",
     "archive.js": "be6f250f3420",
     "common.js": "about-20261204-r60",
     "contact.js": "9136d5256fda",
@@ -936,6 +936,7 @@ window.APP_CONFIG = Object.freeze({
         if (!states.has(kind)) states.set(kind,{kind,rows:[],seen:new Set(),cursor:null,busy:false,done:false,started:false,error:false});
         active = states.get(kind);
         document.body.dataset.newsActive = kind;
+        document.documentElement.dataset.newsKind = kind;
         if (push) {
           const url = new URL(location.href);
           url.searchParams.set("kind", kind);
