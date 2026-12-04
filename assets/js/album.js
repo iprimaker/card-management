@@ -5200,7 +5200,25 @@
         for (const old of box.querySelectorAll("#album-notices-history,#album-updates-history")) old.remove();
       }
     }
-    new MutationObserver(cleanLegacyNewsHistory).observe(albumNewsPanel,{childList:true,subtree:true,characterData:true});
+    function reconcileAlbumNewsEmpty() {
+      for (const panel of albumNewsPanel.querySelectorAll(".album-news-box")) {
+        const isNotice = !panel.classList.contains("updates");
+        const sources = isNotice
+          ? [panel.querySelector("#album-notices"), panel.querySelector("#album-contact-replies")]
+          : [panel.querySelector("#album-updates")];
+        const populated = !!panel.querySelector(".album-news-item");
+        const ready = sources.every(source => source?.dataset.newsState === "ready");
+        for (const node of panel.querySelectorAll(".album-news-empty")) {
+          if (node.textContent.trim().replace(/。$/, "") === "現在、掲載情報はありません") {
+            if (node.hidden !== (populated || !ready)) node.hidden = populated || !ready;
+          }
+        }
+      }
+    }
+    new MutationObserver(() => {
+      cleanLegacyNewsHistory();
+      reconcileAlbumNewsEmpty();
+    }).observe(albumNewsPanel,{childList:true,subtree:true,characterData:true,attributes:true,attributeFilter:["data-news-state"]});
     cleanLegacyNewsHistory();
     for (const link of albumNewsPanel.querySelectorAll("[data-history-kind]")) {
       const url = new URL("./", location.href);
@@ -5222,7 +5240,9 @@
       const latest = rows.slice(0, 5);
       box.innerHTML = latest.length
         ? albumNewsHTML(latest)
-        : '<p class="album-news-empty">現在、掲載情報はありません</p>';
+        : '<p class="album-news-empty" hidden>現在、掲載情報はありません</p>';
+      box.dataset.newsState = "ready";
+      reconcileAlbumNewsEmpty();
 
     }
     async function loadAlbumNews() {
@@ -5232,8 +5252,11 @@
         return;
       if (albumNewsFlight) return albumNewsFlight;
       const flight = (async () => {
-        for (const id of ["album-notices", "album-updates"])
+        for (const id of ["album-notices", "album-updates"]) {
           $(id).setAttribute("aria-busy", "true");
+          $(id).dataset.newsState = "loading";
+        }
+        reconcileAlbumNewsEmpty();
         try {
           const results = await Promise.all(
             ["notice", "update"].map((kind) =>
@@ -5253,9 +5276,12 @@
           renderAlbumNews(results[1].data || [], "album-updates");
           albumNewsFetchedAt = Date.now();
         } catch {
-          for (const id of ["album-notices", "album-updates"])
-            if (!$(id).children.length)
+          for (const id of ["album-notices", "album-updates"]) {
+            $(id).dataset.newsState = "error";
+            if (!$(id).querySelector(".album-news-item"))
               $(id).textContent = "現在、掲載情報を読み込めません。";
+          }
+          reconcileAlbumNewsEmpty();
         } finally {
           for (const id of ["album-notices", "album-updates"])
             $(id).removeAttribute("aria-busy");
@@ -5276,7 +5302,7 @@
       loadContactReplyNews.state = null;
       const box = document.getElementById("album-contact-replies");
       box?.replaceChildren();
-      if (box) delete box.dataset.noticeOwner;
+      if (box) { delete box.dataset.noticeOwner; delete box.dataset.newsState; }
     }
     function loadContactReplyNews() {
       const box = document.getElementById("album-contact-replies");
@@ -5289,6 +5315,7 @@
       if (previous?.owner === user && previous.flight) return previous.flight;
       if (previous) previous.cancelled = true;
       box.dataset.noticeOwner = user;
+      box.dataset.newsState = "loading";
       const state = { owner: user, cancelled: false, flight: null };
       loadContactReplyNews.state = state;
       const current = () =>
@@ -5345,8 +5372,10 @@
           if (rows.length) cursor = rows[rows.length - 1];
           more.hidden = (data || []).length <= 20;
           status.textContent = "";
+          box.dataset.newsState = "ready";
         } catch {
           if (current()) {
+            box.dataset.newsState = "error";
             status.textContent =
               "返信を読み込めませんでした。再度お試しください。";
             more.textContent = "返信を再読み込み";
