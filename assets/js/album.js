@@ -2940,9 +2940,6 @@
         $("modal-image"),
         side ? null : c.frontTransform,
       );
-      // Enlarge OA3 parallel fronts only; retain the full image without cropping.
-      const oa3ParallelFront = !side && c.game === "aipri" && /^OA3-(?:001|002|005|007|010|023)P$/i.test(String(c.code || "")) && !c.frontTransform;
-      $("modal-image").style.maxHeight = oa3ParallelFront ? "min(72vh, 560px)" : "";
       $("modal-image").src = url || "";
       $("modal-image").alt = `${name(c)} ${side ? "裏面" : "表面"}`;
       $("side-label").textContent = side ? "裏面" : "表面";
@@ -7493,7 +7490,7 @@
         entries.delete(image);
       }
       function draw(image) {
-        if (nativeVerseImage(image) || image.closest(".card-crop-frame")) {
+        if (image.matches("#modal-image,#all-modal-image") || image.closest("#public-detail .public-modal-image") || nativeVerseImage(image) || image.closest(".card-crop-frame")) {
           restoreNativeListImage(image);
           return;
         }
