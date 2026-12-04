@@ -468,7 +468,8 @@
           return "SP";
         if (c.game === "aipri") {
           const code = String(c.code || "").toUpperCase();
-          if (code.endsWith("P")) return "パラレル";
+          if (code.trim() === "SP" || c.id === "aipri:SP-AEON2026-INORI") return "スペシャル";
+          if (/^[A-Z0-9]+-\d+P$/.test(code.trim())) return "パラレル";
           if (/^(?:AP(?:R)?\d+|OA\d+)M-\d+/.test(code)) return "ミラクル";
         }
         return window.CARD_VISIBILITY.rarity(c.rarity || "記載なし");
