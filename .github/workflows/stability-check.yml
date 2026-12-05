@@ -1,0 +1,34 @@
+name: Stability checks
+on:
+  push:
+    branches: [stability-r75]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check all JavaScript syntax
+        run: find assets/js -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Verify build and asset references
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'), assert=require('node:assert/strict');
+          const build=JSON.parse(fs.readFileSync('build.json','utf8')).build;
+          assert.match(build,/^v\d+r\d+$/);
+          assert.ok(fs.readFileSync('assets/js/network.js','utf8').includes('window.CARD_BUILD = "'+build+'"'));
+          const pages=['index.html','view/index.html'].map(p=>fs.readFileSync(p,'utf8'));
+          const assets=pages.map(html=>Object.fromEntries([...html.matchAll(/(?:src|href)="\.\/(assets\/[^"?]+)\?v=([^"]+)"/g)].map(m=>[m[1],m[2]])));
+          for(const a of assets)for(const p of Object.keys(a))assert.ok(fs.existsSync(p),p);
+          for(const p of Object.keys(assets[0]))if(p in assets[1])assert.equal(assets[0][p],assets[1][p],p);
+          const app=fs.readFileSync('assets/js/app.js','utf8');
+          const map=app.match(/const moduleFiles = \{([\s\S]*?)\n  \};/)[1];
+          for(const m of map.matchAll(/"([^"]+)": "([^"]+)"/g))assert.ok(fs.existsSync('assets/js/'+m[2]),m[1]);
+          console.log('Build, common asset versions and module paths verified');
+          NODE
