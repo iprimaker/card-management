@@ -2899,7 +2899,7 @@
       $("metadata-note").hidden = true;
       $("modal-source").href = c.source;
       showSide();
-      window.CARD_DETAIL_PRELOAD?.prepare($("detail"), c.back);
+      window.CARD_DETAIL_PRELOAD?.prepare($("detail"), c.back, c.id);
       updateModalOwnership();
       updateDetailNavigation();
       if (!$("detail").open) $("detail").showModal();
