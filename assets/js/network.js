@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   if (window.CARD_NETWORK) return;
-  window.CARD_BUILD = "v181r80";
+  window.CARD_BUILD = "v181r81";
   const nativeFetch = window.fetch.bind(window);
   const cache = new Map();
   const flights = new Map();
@@ -72,7 +72,7 @@
     for (const box of document.querySelectorAll("[data-card-version]")) {
       if (panels.has(box)) continue;
       panels.add(box);
-      box.innerHTML = '<div class="card-version-heading"><h3>バージョン情報</h3><span data-version-state>確認前</span></div><dl><div><dt>現在のバージョン</dt><dd data-current-build></dd></div><div><dt>最新バージョン</dt><dd data-latest-build>—</dd></div></dl><p data-version-message role="status" aria-live="polite">更新状態を確認できます。</p><div class="card-version-actions"><button type="button" data-version-check>更新を確認</button><button type="button" data-version-update disabled>最新状態に更新</button></div>';
+      box.innerHTML = '<div class="card-version-heading"><div class="card-version-number"><span>バージョン</span><strong data-current-build></strong></div><span data-version-state>確認前</span></div><p data-latest-row>最新 <span data-latest-build>—</span></p><p data-version-message role="status" aria-live="polite">更新状態を確認できます。</p><div class="card-version-actions"><button type="button" data-version-check>再確認</button><button type="button" data-version-update disabled>更新する</button></div>';
       const current = box.querySelector("[data-current-build]");
       const latest = box.querySelector("[data-latest-build]");
       const badge = box.querySelector("[data-version-state]");
@@ -135,19 +135,24 @@
   function setupVersionPanels() {
     const style = document.createElement("style");
     style.textContent = `
-      [data-card-version]{margin-top:28px;padding:22px;border:1px solid color-mix(in srgb,var(--accent,#ce6594) 23%,transparent);border-radius:20px;background:color-mix(in srgb,var(--accent,#ce6594) 5%,var(--soft,#fff8fc));font-family:inherit}
-      .card-version-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
-      [data-card-version] h3{margin:0;font-size:16px}
-      [data-version-state]{font-size:11px;font-weight:600;padding:5px 10px;border-radius:20px;background:color-mix(in srgb,var(--accent,#ce6594) 12%,transparent);color:var(--accent,#a44471)}
-      [data-card-version][data-state=current] [data-version-state]{background:#e9f5ef;color:#347557}
-      [data-card-version] dl{margin:18px 0 12px;display:grid;gap:10px}
-      [data-card-version] dl>div{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
-      [data-card-version] dt{font-size:12px;opacity:.75}
-      [data-card-version] dd{margin:0;font-size:14px;font-variant-numeric:tabular-nums;font-weight:600}
-      [data-card-version] [data-version-message]{font-size:12px;line-height:1.7;margin:12px 0 18px}
-      .card-version-actions{display:flex;gap:10px;flex-wrap:wrap}
-      [data-card-version] button{flex:1 1 140px;min-height:42px;border-radius:12px;border:1px solid color-mix(in srgb,var(--accent,#ce6594) 35%,transparent);padding:10px 14px;font:inherit;font-size:12px;cursor:pointer;background:transparent;color:inherit}
-      [data-card-version] [data-version-update]{background:var(--accent,#ce6594);color:#fff;border-color:transparent}
+      [data-card-version]{margin-top:24px;padding:16px 18px;border:1px solid var(--line,#efdce7);border-radius:14px;font-family:inherit}
+      .card-version-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+      .card-version-number{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+      .card-version-number>span{font-size:12px;opacity:.7}
+      [data-current-build]{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
+      [data-version-state]{font-size:11px;color:var(--muted,#77697b)}
+      [data-card-version][data-state=current] [data-version-state]{color:#347557}
+      [data-card-version][data-state=available] [data-version-state]{color:var(--accent,#ce6594)}
+      [data-card-version] [data-latest-row]{display:none;margin:10px 0 0;font-size:12px}
+      [data-card-version][data-state=available] [data-latest-row]{display:block}
+      [data-card-version] [data-version-message]{font-size:12px;line-height:1.7;margin:10px 0 0}
+      [data-card-version][data-state=current] [data-version-message],
+      [data-card-version][data-state=checking] [data-version-message]{display:none}
+      .card-version-actions{display:flex;justify-content:flex-end;margin-top:4px}
+      [data-card-version] button{min-height:40px;padding:8px 0 4px;border:0;border-radius:4px;background:transparent;box-shadow:none;color:var(--accent,#ce6594);font:inherit;font-size:12px;cursor:pointer}
+      [data-card-version] [data-version-update],
+      [data-card-version][data-state=available] [data-version-check]{display:none}
+      [data-card-version][data-state=available] [data-version-update]{display:block}
       [data-card-version] button:disabled{opacity:.45;cursor:default}
       [data-card-version] button:focus-visible{outline:2px solid var(--accent,#ce6594);outline-offset:3px}
     `;
