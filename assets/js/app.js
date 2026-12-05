@@ -143,8 +143,8 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "v181r78",
-    "archive.js": "v181r78",
+    "album.js": "v181r79",
+    "archive.js": "v181r79",
     "common.js": "v181r75-stability",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
@@ -169,7 +169,7 @@ window.APP_CONFIG = Object.freeze({
     "card-image-transform.js": "list.js",
     "multi-filter.js": "list.js",
     "coordinate-assets.js": "list.js",
-    "album.js": "v181r78",
+    "album.js": "album.js",
     "trade-image-controls.js": "album.js",
     "aikatsu-all.js": "archive.js",
     "settings-commands.js": "account-tools.js",
