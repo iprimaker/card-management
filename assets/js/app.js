@@ -1117,7 +1117,9 @@ window.CARD_DETAIL_PRELOAD = (() => {
     if (!dialog) return;
     const old = entries.get(dialog);
     if (old && old.url === url && old.cardId === cardId && old.state !== "failed") return;
-    const entry = { url, cardId, state: url ? "loading" : "absent", image: null, promise: null };
+    old?.cancel?.();
+    const entry = { url, cardId, state: url ? "loading" : "absent", image: null, promise: null, cancel: null };
+    document.dispatchEvent(new CustomEvent("card-detail-selection-changed", { detail: dialog }));
     entries.set(dialog, entry);
     if (!url) return;
     const image = new Image();
@@ -1132,6 +1134,7 @@ window.CARD_DETAIL_PRELOAD = (() => {
         entry.state = ok ? "ready" : "failed";
         resolve(ok);
       };
+      entry.cancel = () => { finish(false); image.removeAttribute("src"); };
       timer = setTimeout(() => finish(false), 10000);
       image.onerror = () => finish(false);
       image.onload = async () => {
@@ -1142,7 +1145,11 @@ window.CARD_DETAIL_PRELOAD = (() => {
     });
   }
   function current(dialog) { return entries.get(dialog); }
-  document.addEventListener("close", event => entries.delete(event.target), true);
+  document.addEventListener("close", event => {
+    if (event.target.open) return;
+    entries.get(event.target)?.cancel?.();
+    entries.delete(event.target);
+  }, true);
   return Object.freeze({ prepare, current });
 })();
 
@@ -1178,14 +1185,17 @@ window.CARD_DETAIL_PRELOAD = (() => {
   const active = new WeakMap();
   const replay = new WeakSet();
   const imageSelector = "#modal-image,#all-modal-image,.public-modal-image img";
+  function cancelTransition(dialog) {
+    const task = active.get(dialog);
+    if (!task) return;
+    active.delete(dialog);
+    task.first?.cancel();
+    task.second?.cancel();
+  }
   document.addEventListener("close", event => {
-    const task = active.get(event.target);
-    if (task) {
-      active.delete(event.target);
-      task.first?.cancel();
-      task.second?.cancel();
-    }
+    if (!event.target.open) cancelTransition(event.target);
   }, true);
+  document.addEventListener("card-detail-selection-changed", event => cancelTransition(event.detail));
   document.addEventListener("click", event => {
     const button = event.target.closest?.(selector);
     if (!button || replay.has(button) || button.disabled ||
@@ -1211,9 +1221,12 @@ window.CARD_DETAIL_PRELOAD = (() => {
     const reverse = (button.dataset.modalSide ?? button.dataset.allSide ?? button.dataset.publicSide) === "1";
     if (!reverse && (reduced || !image.animate || !image.complete || !image.naturalWidth)) return;
     if (reverse && !entry?.url) return;
+    if (reverse && entry.state === "failed") {
+      preload.prepare(dialog, entry.url, entry.cardId);
+    }
     event.preventDefault();
     event.stopImmediatePropagation();
-    const task = { entry, first: null, second: null };
+    const task = { entry: preload.current(dialog), first: null, second: null };
     active.set(dialog, task);
     const originalSrc = image.getAttribute("src");
     const valid = () => active.get(dialog) === task && dialog.open &&
@@ -1225,10 +1238,6 @@ window.CARD_DETAIL_PRELOAD = (() => {
     };
     void (async () => {
       if (reverse) {
-        if (task.entry.state === "failed") {
-          preload.prepare(dialog, task.entry.url, task.entry.cardId);
-          task.entry = preload.current(dialog);
-        }
         if (task.entry.state !== "ready" && !(await task.entry.promise)) return;
       }
       if (!valid()) return;
