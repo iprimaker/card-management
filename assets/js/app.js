@@ -1011,7 +1011,6 @@ window.APP_CONFIG = Object.freeze({
       .then(() => {
         window.CARD_SITE_COMMON.init(page);
         window.CARD_SYSTEM_NOTICE?.checkLegalRevision?.();
-        window.CARD_SHARED_PAGE_READY = page;
       })
       .then(() =>
         ["album", "browse", "shared"].includes(page)
