@@ -20485,9 +20485,22 @@ body.ownership-readonly .verse-quantity-value {margin-inline:auto;}
   border-color: #ebdba9;
   box-shadow: 0 7px 0 #f3e9ca;
 }
+#selection .album[data-top-verse] {
+  isolation: isolate;
+}
+#selection [data-top-verse] .album-card-frame {
+  aspect-ratio: 3 / 4;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+  transform: none !important;
+}
 #selection [data-top-verse] .album-card-frame img {
   width: 100%;
   height: 100%;
   object-fit: contain;
-  background: #fff;
+  object-position: center bottom;
+  background: transparent;
+  mix-blend-mode: multiply;
 }
