@@ -20504,3 +20504,19 @@ body.ownership-readonly .verse-quantity-value {margin-inline:auto;}
   background: transparent;
   mix-blend-mode: multiply;
 }
+
+/* Match character heights despite different source image proportions. */
+#selection [data-top-verse="onegai"] .album-card-frame img {
+  mix-blend-mode: normal;
+}
+#selection [data-top-verse="onegai"] .album-card-frame:first-child img {
+  width: calc(100% * 4 / 3);
+  max-width: none;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%) !important;
+}
+#selection [data-top-verse="onegai"] .album-card-frame:nth-child(2) img {
+  transform: scale(1.05) !important;
+  transform-origin: center bottom;
+}

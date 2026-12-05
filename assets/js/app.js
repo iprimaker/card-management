@@ -143,7 +143,7 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "v181r83",
+    "album.js": "v181r85",
     "archive.js": "v181r79",
     "common.js": "v181r80",
     "contact.js": "9136d5256fda",
@@ -156,7 +156,7 @@ window.APP_CONFIG = Object.freeze({
     "qr-tools.js": "v181r77",
     "qr.js": "6c663015921d",
     "supabase.js": "546c8475d523",
-    "album.css": "v181r84",
+    "album.css": "v181r85",
     "contact.css": "58f076a7e34c",
     "shared.css": "f4e5b7bc8472",
     "db-shards.js": "b89885aab170",

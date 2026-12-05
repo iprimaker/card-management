@@ -7562,7 +7562,7 @@
         entries.delete(image);
       }
       function draw(image) {
-        if (image.matches("#modal-image,#all-modal-image") || image.closest("#public-detail .public-modal-image") || nativeVerseImage(image) || image.closest(".card-crop-frame")) {
+        if (image.matches("#modal-image,#all-modal-image") || image.closest("#public-detail .public-modal-image") || image.closest("#selection [data-top-verse]") || nativeVerseImage(image) || image.closest(".card-crop-frame")) {
           restoreNativeListImage(image);
           return;
         }
