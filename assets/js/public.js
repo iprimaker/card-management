@@ -548,14 +548,7 @@
               ];
       }
       function songFilterValue(value) {
-        let song = String(value || "").trim();
-        const personal = song.match(/^(.+?のひみつマイソング♪)/u);
-        if (personal) return personal[1];
-        song = song.replace(/(?:～|〜)まんかい\s*ver\.?[～〜]?/giu, "");
-        // 歌手・人数・バージョンはカード情報に残し、曲の選択肢だけをまとめる。
-        while (/[（(][^()（）]*[）)]\s*$/u.test(song))
-          song = song.replace(/\s*[（(][^()（）]*[）)]\s*$/u, "");
-        return song.replace(/^わいるど[☆★]?すたー/u, "わいるどすたー").trim();
+        return window.CARD_VISIBILITY.songFilterValue(value);
       }
 
       function fieldValues(c, key) {
