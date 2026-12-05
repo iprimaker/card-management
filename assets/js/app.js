@@ -1110,26 +1110,40 @@ window.APP_CONFIG = Object.freeze({
 })();
 
 
-/* Retain only the active card's decoded reverse image per detail dialog. */
+/* Retain only the selected card's reverse image; invalidate stale transitions. */
 window.CARD_DETAIL_PRELOAD = (() => {
   const entries = new WeakMap();
-  function prepare(dialog, url) {
+  function prepare(dialog, url, cardId) {
     if (!dialog) return;
-    if (!url) { entries.delete(dialog); return; }
-    if (entries.get(dialog)?.url === url) return;
-    const image = new Image();
-    image.decoding = "async";
-    const entry = { url, image, ready: false };
+    const old = entries.get(dialog);
+    if (old && old.url === url && old.cardId === cardId && old.state !== "failed") return;
+    const entry = { url, cardId, state: url ? "loading" : "absent", image: null, promise: null };
     entries.set(dialog, entry);
-    image.onload = () => {
-      const decoded = image.decode ? image.decode() : Promise.resolve();
-      decoded.catch(() => {}).then(() => { entry.ready = image.naturalWidth > 0; });
-    };
-    image.onerror = () => { if (entries.get(dialog) === entry) entries.delete(dialog); };
-    image.src = url;
+    if (!url) return;
+    const image = new Image();
+    entry.image = image;
+    image.decoding = "async";
+    entry.promise = new Promise(resolve => {
+      let timer;
+      const finish = ok => {
+        if (entry.state !== "loading") return;
+        clearTimeout(timer);
+        image.onload = image.onerror = null;
+        entry.state = ok ? "ready" : "failed";
+        resolve(ok);
+      };
+      timer = setTimeout(() => finish(false), 10000);
+      image.onerror = () => finish(false);
+      image.onload = async () => {
+        try { if (image.decode) await image.decode(); } catch {}
+        finish(image.naturalWidth > 0);
+      };
+      image.src = url;
+    });
   }
+  function current(dialog) { return entries.get(dialog); }
   document.addEventListener("close", event => entries.delete(event.target), true);
-  return Object.freeze({ prepare });
+  return Object.freeze({ prepare, current });
 })();
 
 /* Card face transition: retain the existing side-switch handlers and image transforms. */
@@ -1161,33 +1175,83 @@ window.CARD_DETAIL_PRELOAD = (() => {
       return { transform: `scale(${scale}) perspective(${distance}px) rotateY(${angle}deg)` };
     });
   }
-  const active = new WeakSet();
+  const active = new WeakMap();
   const replay = new WeakSet();
+  const imageSelector = "#modal-image,#all-modal-image,.public-modal-image img";
+  document.addEventListener("close", event => {
+    const task = active.get(event.target);
+    if (task) {
+      active.delete(event.target);
+      task.first?.cancel();
+      task.second?.cancel();
+    }
+  }, true);
   document.addEventListener("click", event => {
     const button = event.target.closest?.(selector);
     if (!button || replay.has(button) || button.disabled ||
-        button.getAttribute("aria-pressed") === "true" ||
-        matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        button.getAttribute("aria-pressed") === "true") return;
     const dialog = button.closest("dialog");
-    const image = dialog?.querySelector("#modal-image,#all-modal-image,.public-modal-image img");
-    if (!dialog?.open || !image || image.hidden || !image.animate || !image.complete || !image.naturalWidth) return;
+    if (!dialog?.open) return;
+    const preload = window.CARD_DETAIL_PRELOAD;
+    const entry = preload.current(dialog);
+    const previous = active.get(dialog);
+    if (previous && previous.entry === entry) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
+    if (previous) {
+      active.delete(dialog);
+      previous.first?.cancel();
+      previous.second?.cancel();
+    }
+    const image = dialog.querySelector(imageSelector);
+    if (!image || image.hidden) return;
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const reverse = (button.dataset.modalSide ?? button.dataset.allSide ?? button.dataset.publicSide) === "1";
+    if (!reverse && (reduced || !image.animate || !image.complete || !image.naturalWidth)) return;
+    if (reverse && !entry?.url) return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    if (active.has(dialog)) return;
-    active.add(dialog);
-    const host = imageStage(image);
+    const task = { entry, first: null, second: null };
+    active.set(dialog, task);
     const originalSrc = image.getAttribute("src");
-    const first = host.animate(rotationFrames(host, 0, 90),{duration:225,easing:"ease-in",fill:"forwards"});
-    first.finished.then(() => {
-      if (!dialog.open || !button.isConnected || button.disabled || image.getAttribute("src") !== originalSrc) return;
+    const valid = () => active.get(dialog) === task && dialog.open &&
+      button.isConnected && !button.disabled && preload.current(dialog) === task.entry &&
+      dialog.querySelector(imageSelector) === image && image.getAttribute("src") === originalSrc;
+    const switchFace = () => {
       replay.add(button);
       try { button.click(); } finally { replay.delete(button); }
-      const next = dialog.querySelector("#modal-image,#all-modal-image,.public-modal-image img");
+    };
+    void (async () => {
+      if (reverse) {
+        if (task.entry.state === "failed") {
+          preload.prepare(dialog, task.entry.url, task.entry.cardId);
+          task.entry = preload.current(dialog);
+        }
+        if (task.entry.state !== "ready" && !(await task.entry.promise)) return;
+      }
+      if (!valid()) return;
+      if (reduced || !image.animate || !image.complete || !image.naturalWidth) {
+        switchFace();
+        return;
+      }
+      const host = imageStage(image);
+      task.first = host.animate(rotationFrames(host, 0, 90),{duration:225,easing:"ease-in",fill:"forwards"});
+      await task.first.finished;
+      if (!valid()) return;
+      switchFace();
+      const next = dialog.querySelector(imageSelector);
       if (!next || next.hidden) return;
-      const second = imageStage(next).animate(rotationFrames(imageStage(next), -90, 0),{duration:225,easing:"ease-out"});
-      first.cancel();
-      return second.finished;
-    }).catch(() => {}).finally(() => { first.cancel(); active.delete(dialog); });
+      const stage = imageStage(next);
+      task.second = stage.animate(rotationFrames(stage, -90, 0),{duration:225,easing:"ease-out"});
+      task.first.cancel();
+      await task.second.finished;
+    })().catch(() => {}).finally(() => {
+      task.first?.cancel();
+      task.second?.cancel();
+      if (active.get(dialog) === task) active.delete(dialog);
+    });
   }, true);
 })();
 
