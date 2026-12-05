@@ -773,7 +773,7 @@ window.APP_CONFIG = Object.freeze({
             ? "お問い合わせ｜カードアルバム"
             : page === "card-registration"
               ? "カード登録情報｜カードアルバム"
-              : "カードアルバム";
+              : "カードアルバム｜アイカツ！・アイプリ・プリマジのカード記録・所持管理";
     if (page === "shared" || page === "browse" || invitationRoute) {
       for (const [name, content] of [
         ["referrer", "no-referrer"],
