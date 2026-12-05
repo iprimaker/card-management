@@ -2113,6 +2113,7 @@
       try { sessionStorage.setItem(key, raw); } catch {}
     }
     function clearSessionFilters() {
+      try { sessionStorage.removeItem("card-album:reload-view:v1:" + window.CARD_DB.key); } catch {}
       sessionFilterMemory.clear();
       cardFilterKey = "";
       try {
@@ -3319,6 +3320,77 @@
       if (db && remember !== albumRememberSession) configureAlbumAuth(remember);
     });
 
+    const reloadViewKey = "card-album:reload-view:v1:" + window.CARD_DB.key;
+    let restoringReloadView = false;
+    window.addEventListener("pagehide", () => {
+      if (restoringReloadView || !session || maintenanceActive) return;
+      const view = ["selection", "collection", "all-collection", "probabilities", "verse", "trade-page", "command-page"]
+        .find(id => $(id) && !$(id).hidden);
+      if (!view) return;
+      const state = {
+        user: session.user.id, view, game, family: aipriFamily,
+        page, pageSize, scroll: window.scrollY,
+        controls: ["card-sort", "verse-sort"].map(id => [id, $(id)?.value]),
+        verse: window.CARD_VERSE?.reloadState(),
+        archive: window.CARD_ALL?.reloadState(),
+        trade: window.CARD_TRADE?.reloadState(),
+      };
+      try { sessionStorage.setItem(reloadViewKey, JSON.stringify(state)); } catch {}
+    });
+    async function restoreReloadView() {
+      let saved;
+      try {
+        saved = JSON.parse(sessionStorage.getItem(reloadViewKey) || "null");
+        sessionStorage.removeItem(reloadViewKey);
+      } catch { return; }
+      if (performance.getEntriesByType("navigation")[0]?.type !== "reload" ||
+          !saved || saved.user !== session?.user.id || maintenanceActive ||
+          callbackPending || authResultShowing || recovering) return;
+      const user = session.user.id;
+      restoringReloadView = true;
+      try {
+        if (["おねがい", "ひみつ"].includes(saved.family)) aipriFamily = saved.family;
+        if (saved.view === "all-collection") {
+          await loadModule("aikatsu-all.js");
+          await window.CARD_ALL.restoreReloadState(saved.archive);
+        } else if (saved.view === "verse") {
+          await requireShareVerse();
+          await window.CARD_VERSE.restoreReloadState(saved.verse);
+        } else if (saved.view === "trade-page" && saved.trade?.kind === "coordinate") {
+          await requireShareVerse();
+          await window.CARD_VERSE.restoreReloadState(saved.verse);
+          await window.CARD_TRADE.open();
+        } else if (saved.view === "command-page") {
+          await loadModule("settings-commands.js");
+          document.querySelector(".command-entry")?.click();
+        } else if (["collection", "probabilities", "trade-page"].includes(saved.view) &&
+                   ["aikatsu", "aipri"].includes(saved.game)) {
+          chooseGame(saved.game);
+          pageSize = [20, 50, 100, "all"].includes(saved.pageSize) ? saved.pageSize : pageSize;
+          page = Number.isSafeInteger(saved.page) && saved.page > 0 ? saved.page : 1;
+          render();
+          if (saved.view === "probabilities") openProbabilities();
+          if (saved.view === "trade-page") await window.CARD_TRADE?.open();
+        }
+        if (session?.user.id !== user || maintenanceActive) return;
+        for (const [id, value] of saved.controls || []) {
+          const input = $(id);
+          if (["card-sort", "verse-sort"].includes(id) &&
+              input?.options && [...input.options].some(option => option.value === value)) {
+            input.value = value;
+          }
+        }
+        if (saved.view === "collection") render();
+        if (saved.view === "verse") window.CARD_VERSE.renderReloadState(saved.verse);
+        await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        window.scrollTo({top: Number.isFinite(saved.scroll) ? Math.max(0, saved.scroll) : 0, behavior: "instant"});
+      } catch {
+        if (session?.user.id === user && !maintenanceActive) screen("selection");
+      } finally {
+        restoringReloadView = false;
+      }
+    }
+
     async function init() {
       loadInitialCatalog();
       if (!invitationPage) buildMarquee();
@@ -3374,6 +3446,10 @@
               startupProbabilityRoute === "onegai" ? "おねがい" : "ひみつ",
             );
           openProbabilities();
+        }
+        if (session && !confirmationCallback && !callbackError) {
+          await catalogStartup;
+          await restoreReloadView();
         }
       } catch (e) {
         if (invitationPage) {
@@ -9635,6 +9711,21 @@
           });
       });
       window.CARD_VERSE = {
+        reloadState() {
+          return {family, page, size};
+        },
+        renderReloadState(state) {
+          page = Number.isSafeInteger(state?.page) && state.page > 0 ? state.page : 1;
+          render();
+        },
+        async restoreReloadState(state) {
+          if (!["primagi", "onegai", "himitsu"].includes(state?.family)) return;
+          await open(state.family);
+          size = [20, 50, 100, "all"].map(String).includes(String(state.size)) ? state.size : 20;
+          $("verse-size").value = String(size);
+          page = Number.isSafeInteger(state.page) && state.page > 0 ? state.page : 1;
+          render();
+        },
         canPullRefresh() {
           return !refreshing && !busy.size && !favoriteBusy.size && !panel.hidden;
         },
@@ -11149,6 +11240,7 @@
         }
       });
       window.CARD_TRADE = {
+        reloadState: () => origin ? {...origin} : null,
         sync,
         reset,
         markup,

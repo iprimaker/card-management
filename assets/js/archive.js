@@ -1152,6 +1152,27 @@
       window.addEventListener("focus", refreshOnReturn);
       window.addEventListener("online", refreshOnReturn);
       window.CARD_ALL = {
+        reloadState() {
+          return {system: current, query, ownedFilter, qrFilter, favoriteFilter, filters: {...filters}, page, size, sort};
+        },
+        async restoreReloadState(state) {
+          if (!systems.some(system => system[0] === state?.system)) return;
+          await openSystem(state.system);
+          if (!catalog) return;
+          query = typeof state.query === "string" ? state.query : "";
+          ownedFilter = ["all", "yes", "no"].includes(state.ownedFilter) ? state.ownedFilter : "all";
+          qrFilter = ["all", "yes", "no"].includes(state.qrFilter) ? state.qrFilter : "all";
+          favoriteFilter = state.favoriteFilter === true;
+          filters = state.filters && typeof state.filters === "object" ? state.filters : {};
+          page = Number.isSafeInteger(state.page) && state.page > 0 ? state.page : 1;
+          size = [20, 50, 100, "all"].includes(state.size) ? state.size : 20;
+          sort = [...byId("all-sort").options].some(option => option.value === state.sort) ? state.sort : "official";
+          byId("all-sort").value = sort;
+          byId("all-size").value = String(size);
+          byId("all-query").value = query;
+          fillFilters();
+          render();
+        },
         canPullRefresh() {
           return !saving.size && !favoriteSaving.size && !inventoryRequest &&
             !favoritesRequest && !panel.hidden && !!catalog;
