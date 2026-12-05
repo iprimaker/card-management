@@ -457,22 +457,7 @@
         $("public-status").textContent = "";
       }
       function rarity(c) {
-        if (
-          c.game === "aipri" &&
-          /^OP-?132$/i.test(
-            String(c.code || "")
-              .normalize("NFKC")
-              .trim(),
-          )
-        )
-          return "SP";
-        if (c.game === "aipri") {
-          const code = String(c.code || "").toUpperCase();
-          if (code.trim() === "SP" || c.id === "aipri:SP-AEON2026-INORI") return "SP";
-          if (/^[A-Z0-9]+-\d+P$/.test(code.trim())) return "パラレル";
-          if (/^(?:AP(?:R)?\d+|OA\d+)M-\d+/.test(code)) return "ミラクル";
-        }
-        return window.CARD_VISIBILITY.rarity(c.rarity || "記載なし");
+        return window.CARD_VISIBILITY.inferredRarity(c, true) || window.CARD_VISIBILITY.rarity(c.rarity || "記載なし");
       }
       function ownsFull(c) {
         return verse() ? (fullQuantities.get(c.id) || 0) > 0 : (quantities.get(c.id) || 0) > 0;
