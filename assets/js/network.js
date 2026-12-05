@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   if (window.CARD_NETWORK) return;
-  window.CARD_BUILD = "v181r81";
+  window.CARD_BUILD = "v181r82";
   const nativeFetch = window.fetch.bind(window);
   const cache = new Map();
   const flights = new Map();
@@ -72,9 +72,8 @@
     for (const box of document.querySelectorAll("[data-card-version]")) {
       if (panels.has(box)) continue;
       panels.add(box);
-      box.innerHTML = '<div class="card-version-heading"><div class="card-version-number"><span>バージョン</span><strong data-current-build></strong></div><span data-version-state>確認前</span></div><p data-latest-row>最新 <span data-latest-build>—</span></p><p data-version-message role="status" aria-live="polite">更新状態を確認できます。</p><div class="card-version-actions"><button type="button" data-version-check>再確認</button><button type="button" data-version-update disabled>更新する</button></div>';
+      box.innerHTML = '<button type="button" data-version-check aria-label="バージョンの更新状態を再確認"><span class="card-version-number"><span>バージョン</span><strong data-current-build></strong></span><span data-version-state role="status" aria-live="polite">確認前</span></button><p data-version-message role="status" aria-live="polite"></p><div class="card-version-actions"><button type="button" data-version-update disabled>更新する</button></div>';
       const current = box.querySelector("[data-current-build]");
-      const latest = box.querySelector("[data-latest-build]");
       const badge = box.querySelector("[data-version-state]");
       const message = box.querySelector("[data-version-message]");
       const check = box.querySelector("[data-version-check]");
@@ -92,10 +91,14 @@
         message.textContent = "最新の公開バージョンを確認しています…";
         box.dataset.state = "checking";
         try {
-          const data = await readBuild();
+          const [result] = await Promise.allSettled([
+            readBuild(),
+            new Promise(resolve => setTimeout(resolve, 1500)),
+          ]);
+          if (result.status === "rejected") throw result.reason;
+          const data = result.value;
           if (!box.isConnected) return;
           latestBuild = data.build;
-          latest.textContent = latestBuild;
           const order = compareBuild(latestBuild, window.CARD_BUILD);
           badge.textContent = order === 0 ? "最新です" : order === 1 ? "更新があります" : "配信確認中";
           message.textContent = order === 0 ? "最新のバージョンを利用しています。" : order === 1
@@ -135,25 +138,22 @@
   function setupVersionPanels() {
     const style = document.createElement("style");
     style.textContent = `
-      [data-card-version]{margin-top:24px;padding:16px 18px;border:1px solid var(--line,#efdce7);border-radius:14px;font-family:inherit}
-      .card-version-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+      [data-card-version]{margin-top:24px;border:1px solid var(--line,#efdce7);border-radius:14px;font-family:inherit}
+      [data-card-version] [data-version-check]{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;width:100%;min-height:54px;padding:16px 18px;border:0;border-radius:14px;background:transparent;box-shadow:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
+      [data-card-version] [data-version-check]:disabled{opacity:1;cursor:wait}
       .card-version-number{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
       .card-version-number>span{font-size:12px;opacity:.7}
       [data-current-build]{font-size:14px;font-weight:600;font-variant-numeric:tabular-nums}
       [data-version-state]{font-size:11px;color:var(--muted,#77697b)}
       [data-card-version][data-state=current] [data-version-state]{color:#347557}
       [data-card-version][data-state=available] [data-version-state]{color:var(--accent,#ce6594)}
-      [data-card-version] [data-latest-row]{display:none;margin:10px 0 0;font-size:12px}
-      [data-card-version][data-state=available] [data-latest-row]{display:block}
-      [data-card-version] [data-version-message]{font-size:12px;line-height:1.7;margin:10px 0 0}
+      [data-card-version] [data-version-message]{font-size:12px;line-height:1.7;margin:0 18px 12px}
       [data-card-version][data-state=current] [data-version-message],
       [data-card-version][data-state=checking] [data-version-message]{display:none}
-      .card-version-actions{display:flex;justify-content:flex-end;margin-top:4px}
-      [data-card-version] button{min-height:40px;padding:8px 0 4px;border:0;border-radius:4px;background:transparent;box-shadow:none;color:var(--accent,#ce6594);font:inherit;font-size:12px;cursor:pointer}
-      [data-card-version] [data-version-update],
-      [data-card-version][data-state=available] [data-version-check]{display:none}
-      [data-card-version][data-state=available] [data-version-update]{display:block}
-      [data-card-version] button:disabled{opacity:.45;cursor:default}
+      .card-version-actions{display:none;justify-content:flex-end;margin:0 18px 10px}
+      [data-card-version][data-state=available] .card-version-actions{display:flex}
+      [data-card-version] [data-version-update]{min-height:40px;padding:8px 0 4px;border:0;border-radius:4px;background:transparent;box-shadow:none;color:var(--accent,#ce6594);font:inherit;font-size:12px;cursor:pointer}
+      [data-card-version] [data-version-update]:disabled{opacity:.45;cursor:default}
       [data-card-version] button:focus-visible{outline:2px solid var(--accent,#ce6594);outline-offset:3px}
     `;
     document.head.append(style);
