@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   if (window.CARD_NETWORK) return;
-  window.CARD_BUILD = "v181r75";
+  window.CARD_BUILD = "v181r76";
   const nativeFetch = window.fetch.bind(window);
   const cache = new Map();
   const flights = new Map();

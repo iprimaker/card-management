@@ -1460,9 +1460,13 @@
           loading = false;
           last = 0;
           box?.replaceChildren();
-          if (box) box.dataset.noticeOwner = user || "";
+          if (box) {
+            box.dataset.noticeOwner = user || "";
+            delete box.dataset.newsState;
+          }
         }
-        if (!user || host()?.maintenance() || document.getElementById("selection")?.hidden) return;
+        if (!user || document.hidden || navigator.onLine === false ||
+            host()?.maintenance() || document.getElementById("selection")?.hidden) return;
         const anchor = document.getElementById("album-contact-replies");
         if (!anchor) return;
         if (!box) {
@@ -1473,6 +1477,8 @@
         }
         if (loading || (!force && Date.now() - last < 60000)) return;
         loading = true;
+        last = Date.now();
+        box.dataset.newsState = "loading";
         const request = ++token;
         try {
           const all = [];
@@ -1518,12 +1524,10 @@
             item.append(summary, body);
             box.append(item);
           }
-          last = Date.now();
+          box.dataset.newsState = "ready";
         } catch {
-          if (request === token && !box.children.length) {
-            box.textContent =
-              "個別のお知らせを読み込めませんでした。時間をおいて再度お試しください。";
-          }
+          if (request === token && user === host()?.session()?.user?.id)
+            box.dataset.newsState = "error";
         } finally {
           if (request === token) loading = false;
         }
@@ -1539,7 +1543,6 @@
       let owner,
         expanded = false,
         scheduled = false,
-        section = null,
         output = null;
       const user = () => window.CARD_VERSE_HOST?.session()?.user?.id;
       const sources = () =>
@@ -1556,9 +1559,7 @@
             (button) =>
               !button.hidden &&
               !button.disabled &&
-              (button.hasAttribute("aria-expanded")
-                ? button.getAttribute("aria-expanded") === "false"
-                : !button.parentElement.hidden),
+              button.getAttribute("aria-expanded") !== "true",
           );
       }
       function schedule() {
@@ -1580,12 +1581,16 @@
             delete list.dataset.signature;
           }
         }
-        if (output) output.hidden = !current;
+        if (output && output.hidden !== !current) output.hidden = !current;
         const anchor = document.getElementById("album-notices");
-        if (!anchor || !current) return;
-        section = anchor.closest(".album-news-box");
-        if (!section) return;
-        if (!output?.isConnected) {
+        const section = anchor?.closest(".album-news-box");
+        if (!section || !current) return;
+        if (output?.parentElement !== section ||
+            !output.querySelector("[data-notice-items]") ||
+            !output.querySelector("[data-notice-status]") ||
+            !output.querySelector("[data-notice-toggle]") ||
+            !output.querySelector("[data-notice-more]")) {
+          output?.remove();
           output = document.createElement("div");
           output.id = "album-combined-notices";
           const list = document.createElement("div");
@@ -1599,7 +1604,7 @@
           more.type = "button";
           more.className = "album-news-history";
           more.dataset.noticeMore = "";
-          more.textContent = "さらに過去の情報を確認する";
+          more.textContent = "返信をさらに読み込む";
           const toggle = document.createElement("button");
           toggle.type = "button";
           toggle.className = "album-news-history";
@@ -1623,15 +1628,16 @@
             render();
           };
           output.append(list, status, more, toggle);
-          section.querySelector("h2").after(output);
+          const heading = section.querySelector("h2");
+          if (heading) heading.after(output);
+          else section.prepend(output);
         }
         const feeds = sources();
         for (const source of feeds) if (!source.hidden) source.hidden = true;
-        const nodes = feeds
-          .filter(
-            (source) => source.id === "album-notices" || source.dataset.noticeOwner === current,
-          )
-          .flatMap((source) => [...source.querySelectorAll(".album-news-item")]);
+        const currentFeeds = feeds.filter(
+          (source) => source.id === "album-notices" || source.dataset.noticeOwner === current,
+        );
+        const nodes = currentFeeds.flatMap((source) => [...source.querySelectorAll(".album-news-item")]);
         nodes.sort(
           (a, b) =>
             (Date.parse(b.querySelector("time")?.dateTime) || 0) -
@@ -1654,24 +1660,29 @@
         [...list.children].forEach((node, index) => {
           node.hidden = index >= 5 && !expanded;
         });
-        const remaining = list.children.length > 5 || loaders().length > 0;
+        const pendingLoaders = loaders();
+        const retryReplies = pendingLoaders.some(
+          (button) => button.closest("#album-contact-replies")?.dataset.newsState === "error",
+        );
         const toggle = output.querySelector("[data-notice-toggle]"),
           more = output.querySelector("[data-notice-more]");
-        toggle.hidden = !remaining;
+        toggle.hidden = list.children.length <= 5 && !pendingLoaders.some(
+          (button) => button.closest("#album-contact-replies")?.dataset.newsState !== "error",
+        );
         toggle.setAttribute("aria-expanded", String(expanded));
-        toggle.textContent = expanded ? "折りたたむ" : "過去の情報も確認する";
-        more.hidden = !expanded || loaders().length === 0;
+        toggle.textContent = expanded ? "折りたたむ" : "お知らせをさらに表示";
+        more.hidden = !retryReplies && (!expanded || pendingLoaders.length === 0);
+        more.textContent = retryReplies ? "返信を再読み込み" : "返信をさらに読み込む";
         const status = output.querySelector("[data-notice-status]");
-        const errors = feeds
-          .filter(
-            (source) => source.id === "album-notices" || source.dataset.noticeOwner === current,
-          )
-          .flatMap((source) => [...source.querySelectorAll('[role="status"]')])
-          .map((node) => node.textContent)
-          .filter((text) => /できません|読み込めません/.test(text));
-        status.textContent =
-          errors.join("\n") || (!nodes.length ? "現在、掲載情報はありません" : "");
-        status.hidden = !status.textContent;
+        const errors = currentFeeds.filter((source) => source.dataset.newsState === "error");
+        const message = errors.length
+          ? "一部のお知らせを読み込めませんでした。"
+          : !nodes.length && currentFeeds.length === 3 &&
+              currentFeeds.every((source) => source.dataset.newsState === "ready")
+            ? "現在、掲載情報はありません"
+            : "";
+        if (status.textContent !== message) status.textContent = message;
+        status.hidden = !message;
       }
       new MutationObserver((records) => {
         if (records.some((record) => !output?.contains(record.target))) schedule();
@@ -1680,7 +1691,7 @@
         subtree: true,
         characterData: true,
         attributes: true,
-        attributeFilter: ["hidden", "disabled", "aria-expanded"],
+        attributeFilter: ["hidden", "disabled", "aria-expanded", "data-news-state", "data-notice-owner"],
       });
       setInterval(() => {
         if (user() !== owner) schedule();

@@ -580,7 +580,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
     const began = performance.now();
     let operationID = "";
     try {
-      if (typeof options.body === "string" && operation.endsWith("_once"))
+      if (typeof options.body === "string" &&
+          (operation.endsWith("_once") || operation === "card_quantity_operation_status_v24"))
         operationID = JSON.parse(options.body).p_operation_id || "";
     } catch {}
     const clientRequestID = crypto.randomUUID();
@@ -693,7 +694,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
   );
   const clients = new WeakMap(),
     queries = new WeakMap();
-  function wrapQuery(query, operation, origin) {
+  function wrapQuery(query, operation, origin, operationID = "") {
     if (!query || typeof query.then !== "function") return query;
     if (queries.has(query)) return queries.get(query);
     let flight;
@@ -723,7 +724,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
             duration_ms: performance.now() - began,
             timeout_ms: window.CARD_NETWORK?.timeoutFor(query.signal) || 0,
             client_request_id: clientRequestID,
-            operation_kind: readRPCs.has(operation) ||
+            operation_id: operationID,
+            operation_kind: ["GET", "HEAD"].includes(query.method) || readRPCs.has(operation) ||
               /(?:_list|_status|_load|_count|_counts|_cached|_my_inventory|_my_id|_ownership|_favorites|_trade_requests)$/.test(operation) ? "read" : "write",
           },
         });
@@ -747,7 +749,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
         if (key === "finally") return (done) => run().finally(done);
         const value = object[key];
         return typeof value === "function"
-          ? (...args) => wrapQuery(value.apply(object, args), operation, origin)
+          ? (...args) => wrapQuery(value.apply(object, args), operation, origin, operationID)
           : value;
       },
     });
@@ -764,6 +766,9 @@ const CARD_ERROR_OPERATIONS_V180 = [
               object.rpc(name, ...args),
               operations.has(name) ? name : "other",
               origin,
+              name.endsWith("_once") || name === "card_quantity_operation_status_v24"
+                ? args[0]?.p_operation_id
+                : "",
             );
         if (key === "from")
           return (name) => {
@@ -795,7 +800,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
   function quantityOutcome(id, outcome) {
     if (!["saved", "not_saved", "unconfirmed"].includes(outcome)) return;
     for (const entry of seen.values()) {
-      if (entry.record.telemetry.operation_id !== id) continue;
+      if (entry.record.telemetry.operation_id !== id ||
+          entry.record.telemetry.operation_kind !== "write") continue;
       entry.record.telemetry.save_outcome = outcome;
       changed(entry);
     }

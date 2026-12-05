@@ -30,6 +30,19 @@ window.CARD_QUANTITY_OPERATION = {
   },
   async send(client, name, args, user, id, current) {
     const parameters = { ...args, p_expected_user: user, p_operation_id: id };
+    const canCheck = () => current() && navigator.onLine !== false;
+    const isTransient = (error) => !error?.status || error.status === 408 ||
+      error.status >= 500 || ["40001", "57014", "55P03"].includes(error?.code);
+    const waitForConnection = () =>
+      new Promise(resolve => setTimeout(resolve, 350 + Math.random() * 300));
+    const lookupStatus = async () => {
+      const result = await client.rpc("card_quantity_operation_status_v24", {
+        p_expected_user: user, p_operation_id: id,
+      });
+      if (result.error && !["PGRST202", "42883"].includes(result.error.code))
+        throw { ...result.error, status: result.status };
+      return result.data;
+    };
     const send = async () => {
       const result = await client.rpc(name, parameters);
       if (result.error) throw { ...result.error, status: result.status };
@@ -39,23 +52,26 @@ window.CARD_QUANTITY_OPERATION = {
     try {
       return await send();
     } catch (error) {
-      const transient = !error?.status || error.status === 408 || error.status >= 500 ||
-        ["40001", "57014", "55P03"].includes(error?.code);
       if (error?.code === "CARD_CATALOG_NOT_FOUND")
         window.CARD_DIAGNOSTICS?.quantityOutcome(id, "not_saved");
-      if (!transient || !current() || navigator.onLine === false) throw error;
+      if (!isTransient(error) || !canCheck()) throw error;
       try {
-        const lookup = await client.rpc("card_quantity_operation_status_v24", {
-          p_expected_user: user, p_operation_id: id,
-        });
-        if (!current()) throw error;
-        if (!lookup.error && lookup.data?.state === "saved") {
-          window.CARD_DIAGNOSTICS?.quantityOutcome(id, "saved");
-          return { data: lookup.data.result, error: null, status: 200, quantityReplayed: true };
+        let operation;
+        try {
+          operation = await lookupStatus();
+        } catch (lookupError) {
+          if (!isTransient(lookupError) || !canCheck()) throw lookupError;
+          await waitForConnection();
+          if (!canCheck()) throw lookupError;
+          operation = await lookupStatus();
         }
-        if (lookup.error && !["PGRST202", "42883"].includes(lookup.error.code)) throw lookup.error;
-        await new Promise(resolve => setTimeout(resolve, 350 + Math.random() * 300));
-        if (!current() || navigator.onLine === false) throw error;
+        if (!current()) throw error;
+        if (operation?.state === "saved") {
+          window.CARD_DIAGNOSTICS?.quantityOutcome(id, "saved");
+          return { data: operation.result, error: null, status: 200, quantityReplayed: true };
+        }
+        await waitForConnection();
+        if (!canCheck()) throw error;
         return { ...await send(), quantityReplayed: true };
       } catch (retryError) {
         throw { ...retryError, message: retryError?.message, quantityUnconfirmed: true };
@@ -127,7 +143,7 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "v181r75-stability",
+    "album.js": "v181r76",
     "archive.js": "v181r75-stability",
     "common.js": "v181r75-stability",
     "contact.js": "9136d5256fda",
@@ -137,7 +153,7 @@ window.APP_CONFIG = Object.freeze({
     "login.js": "111394696688",
     "public.js": "v181r75-stability",
     "qr-encoder.js": "081f298a0ce2",
-    "qr-tools.js": "7b35b8a041f2",
+    "qr-tools.js": "v181r76",
     "qr.js": "6c663015921d",
     "supabase.js": "546c8475d523",
     "album.css": "9e9dafe42b8d",

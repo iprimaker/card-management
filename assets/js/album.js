@@ -5172,7 +5172,8 @@
     function cleanLegacyNewsHistory() {
       for (const box of albumNewsPanel.querySelectorAll(".album-news-box")) {
         for (const node of box.querySelectorAll("button,a")) {
-          if (node.matches("[data-history-kind]") || node.closest("#album-contact-replies") && !/過去の情報/.test(node.textContent)) continue;
+          if (node.matches("[data-history-kind]") || node.closest("#album-combined-notices") ||
+              node.closest("#album-contact-replies") && !/過去の情報/.test(node.textContent)) continue;
           if (/過去の情報|さらに過去の情報/.test(node.textContent)) node.remove();
         }
         for (const old of box.querySelectorAll("#album-notices-history,#album-updates-history")) old.remove();
