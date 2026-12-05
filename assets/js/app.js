@@ -1,5 +1,5 @@
 // Ownership viewing mode is a UI safeguard, not an authorization boundary.
-window.CARD_OWNERSHIP_MODE = (() => {
+window.CARD_OWNERSHIP_MODE ||= (() => {
   const key = "card-album-ownership-mode";
   let mode = "edit";
   try { if (localStorage.getItem(key) === "view") mode = "view"; } catch {}
@@ -127,15 +127,15 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "v181r74-preload",
-    "archive.js": "v181r74-preload",
-    "common.js": "v181r70-hidden-font",
+    "album.js": "v181r75-stability",
+    "archive.js": "v181r75-stability",
+    "common.js": "v181r75-stability",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
     "image-share.js": "1e101e155b66",
     "list.js": "b37850959b23",
     "login.js": "111394696688",
-    "public.js": "v181r74-preload",
+    "public.js": "v181r75-stability",
     "qr-encoder.js": "081f298a0ce2",
     "qr-tools.js": "7b35b8a041f2",
     "qr.js": "6c663015921d",
