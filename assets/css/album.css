@@ -20477,3 +20477,17 @@ body.ownership-readonly .verse-quantity-value {margin-inline:auto;}
 .private-qr-tag[data-list-qr] {pointer-events:auto !important;cursor:pointer;touch-action:manipulation;}
 .private-qr-tag[data-list-qr] svg {pointer-events:none;}
 .private-qr-tag[data-list-qr]:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+
+
+/* Coordinate shortcuts on the album selection page. */
+#selection .album.album-primagi {
+  background: #fff9e9;
+  border-color: #ebdba9;
+  box-shadow: 0 7px 0 #f3e9ca;
+}
+#selection [data-top-verse] .album-card-frame img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #fff;
+}

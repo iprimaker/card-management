@@ -4060,6 +4060,25 @@
     document
       .querySelectorAll("[data-game]")
       .forEach((b) => (b.onclick = () => chooseGame(b.dataset.game)));
+    document.querySelectorAll("[data-top-verse]").forEach(button => {
+      button.onclick = async () => {
+        if (!session || maintenanceActive || button.disabled) return;
+        const user = session.user.id;
+        button.disabled = true;
+        try {
+          const verse = await requireShareVerse();
+          if (session?.user.id !== user || maintenanceActive) return;
+          const target = button.dataset.topVerse;
+          game = target === "primagi" ? "primagi" : "aipri";
+          if (target !== "primagi") aipriFamily = "おねがい";
+          await verse.open(target);
+        } catch (error) {
+          toast(error, "error");
+        } finally {
+          button.disabled = false;
+        }
+      };
+    });
     $("filters").onchange = (e) => {
       if (e.target.matches("[data-duplicate-filter]")) {
         duplicateFilter = e.target.value === "only";
