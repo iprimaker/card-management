@@ -938,14 +938,7 @@
     };
     const values = (v) => (Array.isArray(v) ? v : v ? [v] : []);
     function songFilterValue(value) {
-      let song = String(value || "").trim();
-      const personal = song.match(/^(.+?のひみつマイソング♪)/u);
-      if (personal) return personal[1];
-      song = song.replace(/(?:～|〜)まんかい\s*ver\.?[～〜]?/giu, "");
-      // 歌手・人数・バージョンはカード情報に残し、曲の選択肢だけをまとめる。
-      while (/[（(][^()（）]*[）)]\s*$/u.test(song))
-        song = song.replace(/\s*[（(][^()（）]*[）)]\s*$/u, "");
-      return song.replace(/^わいるど[☆★]?すたー/u, "わいるどすたー").trim();
+      return window.CARD_VISIBILITY.songFilterValue(value);
     }
 
     function toast(s, kind = "normal") {
@@ -1982,16 +1975,8 @@
           Object.keys(c).forEach((key) => delete c[key]);
           Object.assign(c, visible);
         }
-        if (c.game === "aipri") {
-          const serial = String(c.code || "")
-            .normalize("NFKC")
-            .trim()
-            .toUpperCase();
-          if (serial === "SP" || c.id === "aipri:SP-AEON2026-INORI") c.rarity = "SP";
-          else if (/^[A-Z0-9]+-\d+P$/.test(serial)) c.rarity = "パラレル";
-          else if (/^(?:AP(?:R)?\d+|OA\d+)M-\d+/.test(serial))
-            c.rarity = "ミラクル";
-        }
+        const inferred = window.CARD_VISIBILITY.inferredRarity(c);
+        if (inferred) c.rarity = inferred;
       }
     }
     async function loadPersonalMetadata() {
@@ -2899,7 +2884,7 @@
       $("metadata-note").hidden = true;
       $("modal-source").href = c.source;
       showSide();
-      window.CARD_DETAIL_PRELOAD?.prepare($("detail"), c.back);
+      window.CARD_DETAIL_PRELOAD?.prepare($("detail"), c.back, c.id);
       updateModalOwnership();
       updateDetailNavigation();
       if (!$("detail").open) $("detail").showModal();
@@ -4915,17 +4900,7 @@
       return order.includes(rare) ? order.indexOf(rare) : 99;
     }
     function displayRarity(c) {
-      if (c.game === "aipri") {
-        const code = String(c.code || "")
-          .normalize("NFKC")
-          .trim()
-          .toUpperCase();
-        if (code === "SP" || c.id === "aipri:SP-AEON2026-INORI") return "SP";
-        if (/^OP-?132$/.test(code)) return "SP";
-        if (/^[A-Z0-9]+-\d+P$/.test(code)) return "パラレル";
-        if (/^(?:AP(?:R)?\d+|OA\d+)M-\d+/.test(code)) return "ミラクル";
-      }
-      return window.CARD_VISIBILITY.rarity(c.rarity || "記載なし");
+      return window.CARD_VISIBILITY.inferredRarity(c, true) || window.CARD_VISIBILITY.rarity(c.rarity || "記載なし");
     }
 
     function probabilitySummary(cards) {

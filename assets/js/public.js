@@ -457,22 +457,7 @@
         $("public-status").textContent = "";
       }
       function rarity(c) {
-        if (
-          c.game === "aipri" &&
-          /^OP-?132$/i.test(
-            String(c.code || "")
-              .normalize("NFKC")
-              .trim(),
-          )
-        )
-          return "SP";
-        if (c.game === "aipri") {
-          const code = String(c.code || "").toUpperCase();
-          if (code.trim() === "SP" || c.id === "aipri:SP-AEON2026-INORI") return "SP";
-          if (/^[A-Z0-9]+-\d+P$/.test(code.trim())) return "パラレル";
-          if (/^(?:AP(?:R)?\d+|OA\d+)M-\d+/.test(code)) return "ミラクル";
-        }
-        return window.CARD_VISIBILITY.rarity(c.rarity || "記載なし");
+        return window.CARD_VISIBILITY.inferredRarity(c, true) || window.CARD_VISIBILITY.rarity(c.rarity || "記載なし");
       }
       function ownsFull(c) {
         return verse() ? (fullQuantities.get(c.id) || 0) > 0 : (quantities.get(c.id) || 0) > 0;
@@ -563,14 +548,7 @@
               ];
       }
       function songFilterValue(value) {
-        let song = String(value || "").trim();
-        const personal = song.match(/^(.+?のひみつマイソング♪)/u);
-        if (personal) return personal[1];
-        song = song.replace(/(?:～|〜)まんかい\s*ver\.?[～〜]?/giu, "");
-        // 歌手・人数・バージョンはカード情報に残し、曲の選択肢だけをまとめる。
-        while (/[（(][^()（）]*[）)]\s*$/u.test(song))
-          song = song.replace(/\s*[（(][^()（）]*[）)]\s*$/u, "");
-        return song.replace(/^わいるど[☆★]?すたー/u, "わいるどすたー").trim();
+        return window.CARD_VISIBILITY.songFilterValue(value);
       }
 
       function fieldValues(c, key) {
@@ -839,7 +817,7 @@
       function detail() {
         const c = selected;
         if (!c) return;
-        window.CARD_DETAIL_PRELOAD?.prepare($("public-detail"), !verse() && c.back ? window.CARD_PRIMAGI.image(c.back, 900) : null);
+        window.CARD_DETAIL_PRELOAD?.prepare($("public-detail"), !verse() && c.back ? window.CARD_PRIMAGI.image(c.back, 900) : null, c.id);
         const held = full(c);
         const rows = archive()
           ? [

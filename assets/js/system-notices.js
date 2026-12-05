@@ -4,6 +4,8 @@
  const base=new URL('../../',document.currentScript.src),nativeFetch=window.fetch.bind(window),queue=new Map();
  let quietUntil=0;
  let dialog,current,pending=0,flight,last=0,failures=0,timer,backoff=60000,restore,previousFocus,displayTimer,legalDetail=false;
+ let pumpQueued=false,quietTimer;
+ function schedulePump(){if(pumpQueued)return;pumpQueued=true;queueMicrotask(()=>{pumpQueued=false;pump();});}
  const memory=new Map(),tab=crypto.randomUUID();
  const read=(area,key)=>{try{const v=window[area].getItem(key);return v===null?memory.get(area+key):JSON.parse(v);}catch{return memory.get(area+key);}};
  const write=(area,key,value)=>{memory.set(area+key,value);try{window[area].setItem(key,JSON.stringify(value));}catch{}};
@@ -28,7 +30,7 @@
  function acknowledged(n){if(typeof n.isLocalAcknowledged==='function')return n.isLocalAcknowledged();const area=n.repeat==='session'?'sessionStorage':'localStorage',stamp=read(area,key(n));return !!stamp&&(n.repeat!=='interval'||Date.now()-stamp<Math.max(1,Number(n.repeat_hours)||24)*3600000);}
  function visibleBusy(){return [...document.querySelectorAll('[aria-busy="true"]')].some(e=>e.getClientRects().length&&!e.closest('[hidden]')&&getComputedStyle(e).visibility!=='hidden');}
  function busy(){return pending>0||Date.now()<quietUntil||context().busy||document.hidden||document.body?.classList.contains('auth-checking')||document.body?.style.visibility==='hidden'||!!document.querySelector('dialog[open]:not(#card-system-notice)')||visibleBusy()||[...document.querySelectorAll('video')].some(v=>v.srcObject&&v.getClientRects().length)||window.CARD_SHARE_HOST?.maintenance?.();}
- function finish(ack=true){if(!current)return;const n=current;if(ack){write(n.repeat==='session'?'sessionStorage':'localStorage',key(n),Date.now());if(typeof n.onLocalAcknowledge==="function")n.onLocalAcknowledge();}write('localStorage','card-notice-lease',null);current=null;clearTimeout(displayTimer);dialog?.close();document.body.style.overflow=restore||'';if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});document.dispatchEvent(new Event('card-system-notice-closed'));queueMicrotask(pump);}
+ function finish(ack=true){if(!current)return;const n=current;if(ack){write(n.repeat==='session'?'sessionStorage':'localStorage',key(n),Date.now());if(typeof n.onLocalAcknowledge==="function")n.onLocalAcknowledge();}write('localStorage','card-notice-lease',null);current=null;clearTimeout(displayTimer);dialog?.close();document.body.style.overflow=restore||'';if(previousFocus?.isConnected)previousFocus.focus({preventScroll:true});document.dispatchEvent(new Event('card-system-notice-closed'));schedulePump();}
  function pump(){
   // The app replaces body children when mounting its page template.
   if(dialog&&!dialog.isConnected){if(current)finish(false);dialog=null;}
@@ -114,7 +116,7 @@
  const errors=[];
  window.fetch=async(input,options={})=>{let url;try{url=new URL(typeof input==='string'||input instanceof URL?input:input.url,location.href);}catch{return nativeFetch(input,options);}
   const tracked=url.hostname.endsWith('.supabase.co')&&!url.pathname.includes('error-report');if(tracked)pending++;
-  try{const r=await nativeFetch(input,options);if(tracked&&[429,502,503,504].includes(r.status)&&navigator.onLine!==false&&!document.hidden){errors.push(Date.now());while(errors[0]<Date.now()-120000)errors.shift();if(errors.length>=3)show({id:'local-congestion',type:'congestion',priority:1,repeat:'interval',repeat_hours:1,title:'現在、通信が混み合っています',message:'この端末からの通信で混雑が続いています。一部の操作に時間がかかる場合があります。時間をおいてから再度お試しください。'});}return r;}finally{if(tracked){pending--;quietUntil=Date.now()+1200;setTimeout(pump,1250);}}};
+  try{const r=await nativeFetch(input,options);if(tracked&&[429,502,503,504].includes(r.status)&&navigator.onLine!==false&&!document.hidden){errors.push(Date.now());while(errors[0]<Date.now()-120000)errors.shift();if(errors.length>=3)show({id:'local-congestion',type:'congestion',priority:1,repeat:'interval',repeat_hours:1,title:'現在、通信が混み合っています',message:'この端末からの通信で混雑が続いています。一部の操作に時間がかかる場合があります。時間をおいてから再度お試しください。'});}return r;}finally{if(tracked){pending--;quietUntil=Date.now()+1200;clearTimeout(quietTimer);quietTimer=setTimeout(schedulePump,1250);}}};
  async function check(){if(document.hidden||navigator.onLine===false||flight||Date.now()-last<backoff)return;last=Date.now();flight=(async()=>{
   let db,staticData;const opts={cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(8000)};
   const results=await Promise.allSettled([nativeFetch('https://dwhlljqfredkiijrimwe.supabase.co/rest/v1/rpc/card_system_notices_public',{...opts,method:'POST',headers:{apikey:'sb_publishable_DI0p9r9UnHDZXryphpWCxg_ZhO8Bc8u','Content-Type':'application/json'},body:'{}'}).then(r=>{if(!r.ok)throw Error();return r.json();}),nativeFetch(new URL('system-notices.json',base),opts).then(r=>{if(!r.ok)throw Error();return r.json();})]);
@@ -128,5 +130,5 @@
  })().finally(()=>{flight=null;});return flight;}
  function wake(){if(document.hidden){clearTimeout(timer);if(current)finish(false);return;}if(current)write('localStorage','card-notice-lease',{tab,until:Date.now()+120000});checkLegalRevision();pump();void check();clearTimeout(timer);timer=setTimeout(wake,60000);}
  document.addEventListener('visibilitychange',wake);window.addEventListener('storage',()=>pump());window.addEventListener('online',wake);window.addEventListener('pagehide',()=>{if(current)write('localStorage','card-notice-lease',null);});
- document.addEventListener('DOMContentLoaded',()=>{new MutationObserver(()=>queueMicrotask(pump)).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','aria-busy','hidden','class','style'],childList:true});wake();setInterval(()=>{if(!document.hidden){checkLegalRevision();pump();}},2000);},{once:true});
+ document.addEventListener('DOMContentLoaded',()=>{new MutationObserver(schedulePump).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','aria-busy','hidden','class','style'],childList:true});wake();setInterval(()=>{if(!document.hidden){checkLegalRevision();pump();}},2000);},{once:true});
 })();

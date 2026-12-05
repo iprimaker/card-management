@@ -1,0 +1,142 @@
+name: Stability checks
+on:
+  push:
+    branches: [stability-r75]
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check all JavaScript syntax
+        run: find assets/js -type f -name '*.js' -print0 | xargs -0 -n1 node --check
+      - name: Verify build and asset references
+        run: |
+          node <<'NODE'
+          const fs=require('node:fs'), assert=require('node:assert/strict');
+          const build=JSON.parse(fs.readFileSync('build.json','utf8')).build;
+          assert.match(build,/^v\d+r\d+$/);
+          assert.ok(fs.readFileSync('assets/js/network.js','utf8').includes('window.CARD_BUILD = "'+build+'"'));
+          const pages=['index.html','view/index.html'].map(p=>fs.readFileSync(p,'utf8'));
+          const assets=pages.map(html=>Object.fromEntries([...html.matchAll(/(?:src|href)="\.\/(assets\/[^"?]+)\?v=([^"]+)"/g)].map(m=>[m[1],m[2]])));
+          for(const a of assets)for(const p of Object.keys(a))assert.ok(fs.existsSync(p),p);
+          for(const p of Object.keys(assets[0]))if(p in assets[1])assert.equal(assets[0][p],assets[1][p],p);
+          const app=fs.readFileSync('assets/js/app.js','utf8');
+          const map=app.match(/const moduleFiles = \{([\s\S]*?)\n  \};/)[1];
+          for(const m of map.matchAll(/"([^"]+)": "([^"]+)"/g))assert.ok(fs.existsSync('assets/js/'+m[2]),m[1]);
+          console.log('Build, common asset versions and module paths verified');
+          NODE
+      - name: Browser image preload regression
+        run: |
+          npm install --no-save --no-package-lock playwright
+          npx playwright install --with-deps chromium
+          node <<'NODE'
+          const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('node:assert/strict');
+          (async()=>{
+            const browser=await chromium.launch({headless:true});
+            try {
+              const page=await browser.newPage();
+              await page.setContent('<dialog id="d"></dialog>');
+              const app=fs.readFileSync('assets/js/app.js','utf8');
+              const start=app.indexOf('window.CARD_DETAIL_PRELOAD =');
+              const end=app.indexOf('/* Card face transition:',start);
+              assert.ok(start>=0&&end>start);
+              await page.addScriptTag({content:app.slice(start,end)});
+              const result=await page.evaluate(async()=>{
+                const d=document.querySelector('dialog'),p=window.CARD_DETAIL_PRELOAD;
+                const url='data:image/svg+xml,<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"/>';
+                p.prepare(d,url,'a'); const a=p.current(d);d.showModal();
+                const loaded=await a.promise;
+                p.prepare(d,url,'a');const reused=p.current(d)===a;
+                d.close();p.prepare(d,url,'a');const fresh=p.current(d);d.showModal();
+                const reopened=fresh!==a&&await fresh.promise;
+                p.prepare(d,url,'b');const changed=p.current(d)!==fresh;
+                p.prepare(d,null,'c');const absent=p.current(d).state==='absent';
+                d.close();await new Promise(r=>setTimeout(r,100));
+                return {loaded,reused,reopened,changed,absent,closed:!p.current(d)};
+              });
+              for(const [key,value] of Object.entries(result))assert.equal(value,true,key);
+              console.log(result);
+            } finally {await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          NODE
+      - name: Browser face rotation and ownership mode
+        run: |
+          node <<'NODE'
+          const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('node:assert/strict');
+          (async()=>{
+            const browser=await chromium.launch();
+            try {
+              const page=await browser.newPage();
+              await page.route('http://test.local/**',r=>r.fulfill({contentType:'text/html',body:'<dialog><img id="modal-image" width="100"><button data-modal-side="0" aria-pressed="true">front</button><button data-modal-side="1" aria-pressed="false">back</button></dialog>'}));
+              await page.goto('http://test.local/');
+              const app=fs.readFileSync('assets/js/app.js','utf8');
+              await page.addScriptTag({content:app.slice(app.indexOf('window.CARD_DETAIL_PRELOAD ='),app.indexOf('/* Prioritize only near-viewport'))});
+              await page.evaluate(async()=>{
+                const d=document.querySelector('dialog'),img=d.querySelector('img'),buttons=[...d.querySelectorAll('button')];
+                const svg=c=>'data:image/svg+xml,'+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100" height="100"><rect width="100" height="100" fill="'+c+'"/></svg>');
+                const urls=[svg('red'),svg('blue')];img.src=urls[0];await img.decode();
+                window.CARD_DETAIL_PRELOAD.prepare(d,urls[1],'test');d.showModal();
+                window.switches=0;
+                buttons.forEach((b,i)=>b.onclick=()=>{window.switches++;img.src=urls[i];buttons.forEach((v,j)=>v.setAttribute('aria-pressed',String(i===j)));});
+                buttons[1].click();buttons[1].click();
+              });
+              await page.waitForTimeout(700);
+              assert.equal(await page.evaluate(()=>window.switches),1);
+              assert.equal(await page.locator('[data-modal-side="1"]').getAttribute('aria-pressed'),'true');
+              await page.locator('[data-modal-side="0"]').click();
+              await page.waitForTimeout(700);
+              assert.equal(await page.evaluate(()=>window.switches),2);
+              await page.evaluate(()=>{document.querySelector('[data-modal-side="1"]').click();document.querySelector('dialog').close();});
+              await page.waitForTimeout(600);
+              assert.equal(await page.evaluate(()=>window.switches),2);
+              const play=fs.readFileSync('assets/js/play-mode.js','utf8');
+              await page.evaluate(()=>{localStorage.clear();window.CARD_VERSE_HOST={session:()=>({user:{id:'test'}})};window.CARD_UI_SETTINGS={get:()=>false};});
+              await page.addScriptTag({content:play});
+              const modes=await page.evaluate(()=>{
+                const m=window.CARD_OWNERSHIP_MODE;
+                m.select('edit');const edit=m.current()==='edit'&&m.editing();
+                m.select('view');const view=m.current()==='view'&&!m.editing();
+                m.select('play');const play=m.current()==='play'&&!m.editing();
+                window.CARD_UI_SETTINGS={get:()=>true};return {edit,view,play,allowed:m.editing(),persisted:localStorage.getItem('card-album-ownership-mode')==='play'};
+              });
+              for(const [k,v] of Object.entries(modes))assert.equal(v,true,k);
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          NODE
+      - name: Browser notification regression
+        run: |
+          node <<'NODE'
+          const {chromium}=require('playwright'),fs=require('node:fs'),assert=require('node:assert/strict');
+          (async()=>{
+            const browser=await chromium.launch();
+            try {
+              const page=await browser.newPage();
+              await page.route('http://localhost/**',r=>r.fulfill({contentType:'text/html',body:'<html><body><button id="busy">busy</button></body></html>'}));
+              await page.goto('http://localhost/');
+              await page.evaluate(()=>{window.CARD_BUILD='v181r75';window.CARD_NOTICE_CONTEXT=()=>({ready:true,signedIn:false});window.fetch=async()=>new Response(JSON.stringify({notices:[]}),{headers:{'Content-Type':'application/json'}});});
+              const script=fs.readFileSync('assets/js/system-notices.js','utf8');
+              await page.route('http://localhost/assets/js/system-notices.js',r=>r.fulfill({contentType:'application/javascript',body:script}));
+              await page.addScriptTag({url:'http://localhost/assets/js/system-notices.js'});
+              await page.evaluate(()=>{const n={id:'test-notice',title:'Test notice',message:'Test message',repeat:'once'};window.CARD_SYSTEM_NOTICE.show(n);window.CARD_SYSTEM_NOTICE.show(n);});
+              await page.locator('#card-system-notice[open]').waitFor();
+              assert.equal(await page.locator('#card-system-notice').count(),1);
+              await page.locator('#card-system-notice [data-action]').click();
+              await page.evaluate(()=>window.CARD_SYSTEM_NOTICE.show({id:'test-notice',title:'Test notice',message:'Test message',repeat:'once'}));
+              assert.equal(await page.locator('#card-system-notice[open]').count(),0);
+              await page.evaluate(()=>{document.querySelector('#busy').setAttribute('aria-busy','true');window.CARD_SYSTEM_NOTICE.show({id:'busy-test',title:'Busy test',message:'Busy message'});});
+              assert.equal(await page.locator('#card-system-notice[open]').count(),0);
+              await page.evaluate(()=>{document.querySelector('#busy').removeAttribute('aria-busy');window.CARD_SYSTEM_NOTICE.show({id:'busy-test',title:'Busy test',message:'Busy message'});});
+              await page.locator('#card-system-notice[open]').waitFor();
+              await page.locator('#card-system-notice [data-action]').click();
+              await page.evaluate(()=>window.CARD_SYSTEM_NOTICE.show({id:'build:v181r75',title:'Already current',message:'No update',version:'v181r75',reload:true}));
+              assert.equal(await page.locator('#card-system-notice[open]').count(),0);
+            }finally{await browser.close();}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          NODE

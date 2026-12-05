@@ -870,7 +870,7 @@
           window.CARD_QR?.button("card", c.id, c.name, [], "aikatsu-all") || "";
         renderOwnership();
         showSide();
-        window.CARD_DETAIL_PRELOAD?.prepare(dialog, c.back);
+        window.CARD_DETAIL_PRELOAD?.prepare(dialog, c.back, c.id);
         if (!dialog.open) dialog.showModal();
         dialog.scrollTop = 0;
       }
