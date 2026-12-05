@@ -2,7 +2,7 @@
 (() => {
   "use strict";
   if (window.CARD_NETWORK) return;
-  window.CARD_BUILD = "v181r79";
+  window.CARD_BUILD = "v181r80";
   const nativeFetch = window.fetch.bind(window);
   const cache = new Map();
   const flights = new Map();
@@ -26,12 +26,7 @@
         Date.now() - updateCheckedAt < UPDATE_CHECK_INTERVAL) return;
     updateCheckedAt = Date.now();
     try {
-      const base = assetRoot.pathname.endsWith("/assets/js/") ? new URL("../../", assetRoot) : assetRoot;
-      const response = await nativeFetch(new URL("build.json", base), {
-        cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(8000),
-      });
-      if (!response.ok) return;
-      const data = await response.json();
+      const data = await readBuild();
       const latest = /^v([0-9]+)r([0-9]+)$/.exec(data?.build || "");
       const current = /^v([0-9]+)r([0-9]+)$/.exec(window.CARD_BUILD);
       if (!latest || !current) return;
@@ -43,6 +38,126 @@
       window.CARD_SYSTEM_NOTICE.show({id:"build:"+data.build,title:"新しいバージョンがあります",message:"保存中の処理が完了してからページを再読み込みしてください。",version:data.build,reload:true,isLocalAcknowledged:()=>readAck()===data.build,onLocalAcknowledge:()=>writeAck(data.build)});
     } catch {}
   }
+  let buildFlight = null;
+  async function readBuild() {
+    if (navigator.onLine === false) throw Error("offline");
+    if (buildFlight) return buildFlight;
+    const base = assetRoot.pathname.endsWith("/assets/js/") ? new URL("../../", assetRoot) : assetRoot;
+    const url = new URL("build.json", base);
+    url.searchParams.set("_check", String(Date.now()));
+    buildFlight = nativeFetch(url, {
+      cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(8000),
+    }).then(async response => {
+      if (!response.ok) throw Error("build unavailable");
+      const data = await response.json();
+      if (!/^v[0-9]+r[0-9]+$/.test(data?.build || "")) throw Error("invalid build");
+      return data;
+    }).finally(() => { buildFlight = null; });
+    return buildFlight;
+  }
+  function buildNumber(value) {
+    const match = /^v([0-9]+)r([0-9]+)$/.exec(value || "");
+    return match ? [BigInt(match[1]), BigInt(match[2])] : null;
+  }
+  function compareBuild(latest, current) {
+    const a = buildNumber(latest), b = buildNumber(current);
+    if (!a || !b) return null;
+    return a[0] === b[0] ? (a[1] > b[1] ? 1 : a[1] < b[1] ? -1 : 0) : a[0] > b[0] ? 1 : -1;
+  }
+  let pendingSaves = 0;
+  document.addEventListener("card-album-operation-start", () => { pendingSaves++; });
+  document.addEventListener("card-album-operation-finished", () => { pendingSaves = Math.max(0, pendingSaves - 1); });
+  const panels = new WeakSet();
+  function mountVersionPanels() {
+    for (const box of document.querySelectorAll("[data-card-version]")) {
+      if (panels.has(box)) continue;
+      panels.add(box);
+      box.innerHTML = '<div class="card-version-heading"><h3>バージョン情報</h3><span data-version-state>確認前</span></div><dl><div><dt>現在のバージョン</dt><dd data-current-build></dd></div><div><dt>最新バージョン</dt><dd data-latest-build>—</dd></div></dl><p data-version-message role="status" aria-live="polite">更新状態を確認できます。</p><div class="card-version-actions"><button type="button" data-version-check>更新を確認</button><button type="button" data-version-update disabled>最新状態に更新</button></div>';
+      const current = box.querySelector("[data-current-build]");
+      const latest = box.querySelector("[data-latest-build]");
+      const badge = box.querySelector("[data-version-state]");
+      const message = box.querySelector("[data-version-message]");
+      const check = box.querySelector("[data-version-check]");
+      const update = box.querySelector("[data-version-update]");
+      current.textContent = window.CARD_BUILD || "確認できません";
+      let latestBuild = null;
+      let checking = false;
+      async function inspect() {
+        if (checking) return;
+        checking = true;
+        check.disabled = true;
+        update.disabled = true;
+        box.setAttribute("aria-busy", "true");
+        badge.textContent = "確認中";
+        message.textContent = "最新の公開バージョンを確認しています…";
+        box.dataset.state = "checking";
+        try {
+          const data = await readBuild();
+          if (!box.isConnected) return;
+          latestBuild = data.build;
+          latest.textContent = latestBuild;
+          const order = compareBuild(latestBuild, window.CARD_BUILD);
+          badge.textContent = order === 0 ? "最新です" : order === 1 ? "更新があります" : "配信確認中";
+          message.textContent = order === 0 ? "最新のバージョンを利用しています。" : order === 1
+            ? "更新するとページを再読み込みします。" : "配信の切り替え中です。少し時間をおいて確認してください。";
+          box.dataset.state = order === 0 ? "current" : order === 1 ? "available" : "checking";
+          update.disabled = order !== 1;
+        } catch {
+          if (!box.isConnected) return;
+          badge.textContent = "確認できません";
+          message.textContent = navigator.onLine === false ? "通信に接続されていません。接続後に再度確認してください。" : "更新状態を確認できませんでした。時間をおいて再度お試しください。";
+          box.dataset.state = "error";
+        } finally {
+          checking = false;
+          check.disabled = false;
+          box.removeAttribute("aria-busy");
+        }
+      }
+      check.onclick = inspect;
+      update.onclick = () => {
+        if (update.disabled || compareBuild(latestBuild, window.CARD_BUILD) !== 1) return;
+        const visibleBusy = [...document.querySelectorAll('[aria-busy="true"]')]
+          .some(node => !box.contains(node) && node.getClientRects().length && !node.closest("[hidden]"));
+        if (pendingSaves || window.CARD_NOTICE_CONTEXT?.().busy || visibleBusy) {
+          message.textContent = "保存中の処理があります。完了してから、もう一度お試しください。";
+          return;
+        }
+        update.disabled = true;
+        message.textContent = "最新バージョンを読み込みます…";
+        const target = new URL(location.href);
+        target.searchParams.set("_build", latestBuild);
+        history.replaceState(history.state, "", target.href);
+        location.reload();
+      };
+      void inspect();
+    }
+  }
+  function setupVersionPanels() {
+    const style = document.createElement("style");
+    style.textContent = `
+      [data-card-version]{margin-top:28px;padding:22px;border:1px solid color-mix(in srgb,var(--accent,#ce6594) 23%,transparent);border-radius:20px;background:color-mix(in srgb,var(--accent,#ce6594) 5%,var(--soft,#fff8fc));font-family:inherit}
+      .card-version-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+      [data-card-version] h3{margin:0;font-size:16px}
+      [data-version-state]{font-size:11px;font-weight:600;padding:5px 10px;border-radius:20px;background:color-mix(in srgb,var(--accent,#ce6594) 12%,transparent);color:var(--accent,#a44471)}
+      [data-card-version][data-state=current] [data-version-state]{background:#e9f5ef;color:#347557}
+      [data-card-version] dl{margin:18px 0 12px;display:grid;gap:10px}
+      [data-card-version] dl>div{display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+      [data-card-version] dt{font-size:12px;opacity:.75}
+      [data-card-version] dd{margin:0;font-size:14px;font-variant-numeric:tabular-nums;font-weight:600}
+      [data-card-version] [data-version-message]{font-size:12px;line-height:1.7;margin:12px 0 18px}
+      .card-version-actions{display:flex;gap:10px;flex-wrap:wrap}
+      [data-card-version] button{flex:1 1 140px;min-height:42px;border-radius:12px;border:1px solid color-mix(in srgb,var(--accent,#ce6594) 35%,transparent);padding:10px 14px;font:inherit;font-size:12px;cursor:pointer;background:transparent;color:inherit}
+      [data-card-version] [data-version-update]{background:var(--accent,#ce6594);color:#fff;border-color:transparent}
+      [data-card-version] button:disabled{opacity:.45;cursor:default}
+      [data-card-version] button:focus-visible{outline:2px solid var(--accent,#ce6594);outline-offset:3px}
+    `;
+    document.head.append(style);
+    new MutationObserver(mountVersionPanels).observe(document.body, {childList:true,subtree:true});
+    mountVersionPanels();
+  }
+  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", setupVersionPanels, {once:true});
+  else setupVersionPanels();
+
   setInterval(checkBuild, UPDATE_CHECK_INTERVAL);
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", checkBuild, { once: true });

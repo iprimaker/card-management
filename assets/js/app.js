@@ -145,7 +145,7 @@ window.APP_CONFIG = Object.freeze({
     "account-tools.js": "e7c3a105e4cd",
     "album.js": "v181r79",
     "archive.js": "v181r79",
-    "common.js": "v181r75-stability",
+    "common.js": "v181r80",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
     "image-share.js": "1e101e155b66",

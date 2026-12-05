@@ -3992,6 +3992,7 @@
               },
             };
           }
+          window.SITE_INFO.about.body += '<section data-card-version aria-label="バージョン情報"></section>';
           if (["album", "shared", "browse"].includes(page)) {
             /* catalog-cache.js */
             (() => {
