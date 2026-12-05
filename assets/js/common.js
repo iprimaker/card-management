@@ -294,11 +294,20 @@
           ? "☆" + String.fromCharCode(0xff10 + Number(code.slice(1)))
           : value;
       }
+      function inferredRarity(card, display = false) {
+        if (card.game !== "aipri") return null;
+        const code = String(card.code || "").normalize("NFKC").trim().toUpperCase();
+        if (code === "SP" || card.id === "aipri:SP-AEON2026-INORI" || (display && /^OP-?132$/.test(code))) return "SP";
+        if (/^[A-Z0-9]+-\d+P$/.test(code)) return "パラレル";
+        if (/^(?:AP(?:R)?\d+|OA\d+)M-\d+/.test(code)) return "ミラクル";
+        return null;
+      }
       const api = {
         mask,
         refresh,
         rarity,
         rarityCode,
+        inferredRarity,
         get cards() {
           return snapshot ? mask(snapshot.cards) : [];
         },
