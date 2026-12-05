@@ -4,8 +4,25 @@
     <meta charset="utf-8" />
     <meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
-    <title>カードアルバム</title>
-    <link rel="icon" type="image/png" href="./assets/images/icon.png" />
+    <title>カードアルバム｜アイカツ！・アイプリ・プリマジのカード記録・所持管理</title>
+    <meta name="description" content="アイカツ！アンコール・歴代アイカツ、おねがいアイプリ・ひみつのアイプリ、アイプリバース、ワッチャプリマジ！のカード記録・コーデ記録サイト。カード検索・一覧、所持カードの枚数管理、所持率・取得率の確認、お気に入り・交換希望の登録、QRコード保存、セーブ・フレカ管理、共有画像の作成に対応する非公式カードアルバムです。" />
+    <meta name="robots" content="index,follow" />
+    <link rel="canonical" href="https://iprimaker.github.io/card-management/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="カードアルバム" />
+    <meta property="og:title" content="カードアルバム｜アイカツ！・アイプリ・プリマジのカード記録・所持管理" />
+    <meta property="og:description" content="アイカツ！アンコール・歴代アイカツ、おねがいアイプリ・ひみつのアイプリ、アイプリバース、ワッチャプリマジ！のカード記録・コーデ記録サイト。カード検索・一覧、所持カードの枚数管理、所持率・取得率の確認、お気に入り・交換希望の登録、QRコード保存、セーブ・フレカ管理、共有画像の作成に対応する非公式カードアルバムです。" />
+    <meta property="og:url" content="https://iprimaker.github.io/card-management/" />
+    <meta property="og:image" content="https://iprimaker.github.io/card-management/assets/images/icon-512.png" />
+    <meta property="og:image:width" content="512" />
+    <meta property="og:image:height" content="512" />
+    <meta property="og:locale" content="ja_JP" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="カードアルバム｜アイカツ！・アイプリ・プリマジのカード記録・所持管理" />
+    <meta name="twitter:description" content="アイカツ！アンコール・歴代アイカツ、おねがいアイプリ・ひみつのアイプリ、アイプリバース、ワッチャプリマジ！のカード記録・コーデ記録サイト。カード検索・一覧、所持カードの枚数管理、所持率・取得率の確認、お気に入り・交換希望の登録、QRコード保存、セーブ・フレカ管理、共有画像の作成に対応する非公式カードアルバムです。" />
+    <meta name="twitter:image" content="https://iprimaker.github.io/card-management/assets/images/icon-512.png" />
+    <link rel="sitemap" type="application/xml" href="https://iprimaker.github.io/card-management/sitemap.xml" />
+    <link rel="icon" type="image/png" sizes="192x192" href="https://iprimaker.github.io/card-management/assets/images/icon-192.png" />
     <link rel="apple-touch-icon" href="./assets/images/icon.png" />
     <link rel="manifest" href="./manifest.webmanifest" />
     <meta name="apple-mobile-web-app-title" content="カードアルバム" />
@@ -18,7 +35,7 @@
     <link rel="stylesheet" href="./assets/css/signup-consent.css?v=v181r46-f88b76db0f70">
     <script defer src="./assets/js/system-notices.js?v=v181r75-stability"></script>
     <link rel="stylesheet" href="./assets/css/card-detail-motion.css?v=v181r73-modal">
-    <script defer src="./assets/js/network.js?v=v181r86"></script>
+    <script defer src="./assets/js/network.js?v=v181r87"></script>
     <script defer src="./assets/js/diagnostics.js?v=v181r80"></script>
     <script
       defer
@@ -29,6 +46,7 @@
     <link rel="stylesheet" href="./assets/css/card-list-quantity.css?v=v181r24-8cc9333b1ef5">
   <link rel="stylesheet" href="./assets/css/fade-unowned.css?v=v181r24-20224afdd16f">
     <style>
+    .login-service-description { max-width: 560px; margin: 0 auto 20px; font-size: 13px; line-height: 1.9; color: var(--muted,#77697b); }
     footer.site-footer {
       position: relative; text-align: center; color: var(--muted,#77697b);
       background: #fff; border-top: 1px solid var(--line,#efdce7);
@@ -159,6 +177,7 @@
         <section class="auth" id="auth">
           <div class="intro">
             <h1>あなたのカードを<br />まとめて管理。</h1>
+            <p class="login-service-description">カード記録・コーデ記録をひとつに。所持カードの枚数や所持率を管理し、カード検索、お気に入り・交換希望の登録、QRコード保存、共有画像の作成ができます。</p>
             <div
               aria-label="カードのスライド一覧"
               class="card-marquee"
