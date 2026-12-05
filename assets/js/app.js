@@ -1115,7 +1115,7 @@ window.CARD_DETAIL_PRELOAD = (() => {
   function prepare(dialog, url, cardId) {
     if (!dialog) return;
     const old = entries.get(dialog);
-    if (old && old.url === url && old.cardId === cardId && old.state !== "failed") return;
+    if (dialog.open && old && old.url === url && old.cardId === cardId && old.state !== "failed") return;
     old?.cancel?.();
     const entry = { url, cardId, state: url ? "loading" : "absent", image: null, promise: null, cancel: null };
     document.dispatchEvent(new CustomEvent("card-detail-selection-changed", { detail: dialog }));
