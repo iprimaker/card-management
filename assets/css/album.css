@@ -20520,3 +20520,16 @@ body.ownership-readonly .verse-quantity-value {margin-inline:auto;}
   transform: scale(1.05) !important;
   transform-origin: center bottom;
 }
+
+@media (min-width: 1024px) {
+  #selection .album-options {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    max-width: 1200px;
+  }
+  #selection .album-options .album {
+    padding: 20px 12px;
+  }
+  #selection .album > span {
+    font-size: clamp(12px, 1.4vw, 18px);
+  }
+}
