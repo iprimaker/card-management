@@ -1661,17 +1661,20 @@
           node.hidden = index >= 5 && !expanded;
         });
         const pendingLoaders = loaders();
+        const hasHistoryPage = !!section.querySelector('[data-history-kind="notice"]');
         const retryReplies = pendingLoaders.some(
           (button) => button.closest("#album-contact-replies")?.dataset.newsState === "error",
         );
         const toggle = output.querySelector("[data-notice-toggle]"),
           more = output.querySelector("[data-notice-more]");
-        toggle.hidden = list.children.length <= 5 && !pendingLoaders.some(
+        toggle.hidden = hasHistoryPage || list.children.length <= 5 && !pendingLoaders.some(
           (button) => button.closest("#album-contact-replies")?.dataset.newsState !== "error",
         );
+        toggle.style.display = toggle.hidden ? "none" : "block";
         toggle.setAttribute("aria-expanded", String(expanded));
         toggle.textContent = expanded ? "折りたたむ" : "お知らせをさらに表示";
-        more.hidden = !retryReplies && (!expanded || pendingLoaders.length === 0);
+        more.hidden = !retryReplies && (hasHistoryPage || !expanded || pendingLoaders.length === 0);
+        more.style.display = more.hidden ? "none" : "block";
         more.textContent = retryReplies ? "返信を再読み込み" : "返信をさらに読み込む";
         const status = output.querySelector("[data-notice-status]");
         const errors = currentFeeds.filter((source) => source.dataset.newsState === "error");
