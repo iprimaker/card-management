@@ -1,4 +1,6 @@
 const CARD_ERROR_OPERATIONS_V180 = [
+  "card_emergency_update_status",
+  "card_visibility_courtesy_catalog_v1",
   "admin_gateway",
   "auth_logout",
   "auth_refresh",
@@ -157,6 +159,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
   if (window.CARD_DIAGNOSTICS) return;
   const operations = new Set(CARD_ERROR_OPERATIONS_V180);
   const readRPCs = new Set([
+    "card_emergency_update_status",
+    "card_visibility_courtesy_catalog_v1",
     "card_quantity_operation_status_v24",
     "card_visibility_display_catalog",
     "card_album_maintenance_warning_schedule",
@@ -164,10 +168,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
     "card_album_login_identifier",
     "card_album_registration_status_v3",
     "card_album_shard_status_v1",
-    "card_admin_maintenance_warning_save",
   "card_album_archive_summary_v181",
   "card_ops_admin_runtime_status_v147",
-  "card_visibility_admin_save",
   "card_visibility_admin_state",
   "is_card_admin",
 ]);

@@ -4,7 +4,7 @@
   const base = new URL('../../', document.currentScript.src);
   const endpoint = 'https://dwhlljqfredkiijrimwe.supabase.co/rest/v1/rpc/card_emergency_update_status';
   const headers = {apikey:'sb_publishable_DI0p9r9UnHDZXryphpWCxg_ZhO8Bc8u','Content-Type':'application/json'};
-  let checking=false, preparing=false, policy=null, timer, saves=0, attempted=false;
+  let checking=false, preparing=false, policy=null, timer, saves=0, attempted=false, nextCheckAt=0, failures=0;
   const version = value => /^v([0-9]{1,5})r([0-9]{1,5})$/.exec(value||'');
   function older(a,b){const x=version(a),y=version(b);return !!x&&!!y&&(BigInt(x[1])<BigInt(y[1])||BigInt(x[1])===BigInt(y[1])&&BigInt(x[2])<BigInt(y[2]));}
   const required = p => p?.enabled===true&&version(p.min_build)&&older(window.CARD_BUILD,p.min_build);
@@ -54,14 +54,14 @@
       history.replaceState(history.state,'',target.href);location.reload();
     }catch{}finally{preparing=false;schedule(30000);}
   }
-  async function check(){
-    if(checking||document.hidden||navigator.onLine===false||attempted)return;
-    checking=true;try{policy=await status();schedule();}catch{policy=null;clearTimeout(timer);}finally{checking=false;}
+  async function check(force=false){
+    if(checking||document.hidden||navigator.onLine===false||attempted||!force&&Date.now()<nextCheckAt)return;
+    checking=true;try{policy=await status();failures=0;nextCheckAt=Date.now()+60000;schedule();}catch{policy=null;clearTimeout(timer);failures=Math.min(failures+1,4);nextCheckAt=Date.now()+Math.min(300000,60000*2**failures);}finally{checking=false;}
   }
   document.addEventListener('card-album-operation-start',()=>{saves++;});
   document.addEventListener('card-album-operation-finished',()=>{saves=Math.max(0,saves-1);schedule();});
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)void check();});
-  window.addEventListener('online',()=>void check());
+  window.addEventListener('online',()=>void check(true));
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>void check(),{once:true});else void check();
-  setInterval(check,60000);
+  setInterval(()=>void check(),60000);
 })();

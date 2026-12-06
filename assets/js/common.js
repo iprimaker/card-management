@@ -238,7 +238,10 @@
               document.dispatchEvent(new CustomEvent("card-visibility-updated"));
             return snapshot;
           }
-          const { data, error, status: httpStatus } = await rpc("card_visibility_display_catalog");
+          const { data, error, status: httpStatus } = await window.CARD_READ_RETRY(
+            () => rpc("card_visibility_display_catalog"),
+            () => !document.hidden,
+          );
           if (error) throw { ...error, status: httpStatus };
           if (!Array.isArray(data?.cards))
             throw Error(

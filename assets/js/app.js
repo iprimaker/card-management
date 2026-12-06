@@ -39,9 +39,22 @@ window.CARD_QUANTITY_OPERATION = {
       const result = await client.rpc("card_quantity_operation_status_v24", {
         p_expected_user: user, p_operation_id: id,
       });
-      if (result.error && !["PGRST202", "42883"].includes(result.error.code))
-        throw { ...result.error, status: result.status };
+      if (result.error) throw { ...result.error, status: result.status };
+      if (!["saved", "not_found", "expired"].includes(result.data?.state) ||
+          result.data.state === "saved" && result.data.result == null)
+        throw { message: "保存結果を確認できませんでした", status: 0 };
       return result.data;
+    };
+    const confirm = async () => {
+      let last;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        if (!canCheck()) throw last || { message: "通信の復旧後に保存結果を確認してください", status: 0 };
+        if (attempt) await new Promise(resolve => setTimeout(resolve, 1000 * attempt));
+        if (!canCheck()) throw last || { message: "ログイン状態が変わりました", status: 0 };
+        try { return await lookupStatus(); }
+        catch (error) { last = error; if (!isTransient(error)) throw error; }
+      }
+      throw last;
     };
     const send = async () => {
       const result = await client.rpc(name, parameters);
@@ -56,23 +69,25 @@ window.CARD_QUANTITY_OPERATION = {
         window.CARD_DIAGNOSTICS?.quantityOutcome(id, "not_saved");
       if (!isTransient(error) || !canCheck()) throw error;
       try {
-        let operation;
-        try {
-          operation = await lookupStatus();
-        } catch (lookupError) {
-          if (!isTransient(lookupError) || !canCheck()) throw lookupError;
-          await waitForConnection();
-          if (!canCheck()) throw lookupError;
-          operation = await lookupStatus();
-        }
+        const operation = await confirm();
         if (!current()) throw error;
-        if (operation?.state === "saved") {
+        if (operation.state === "saved") {
           window.CARD_DIAGNOSTICS?.quantityOutcome(id, "saved");
           return { data: operation.result, error: null, status: 200, quantityReplayed: true };
         }
+        if (operation.state !== "not_found")
+          throw { code: "CARD_QUANTITY_OPERATION_EXPIRED", message: "操作の確認期限が過ぎました。現在の所持数を確認してください。", status: 409 };
         await waitForConnection();
         if (!canCheck()) throw error;
-        return { ...await send(), quantityReplayed: true };
+        try {
+          return { ...await send(), quantityReplayed: true };
+        } catch (sendError) {
+          if (!isTransient(sendError) || !canCheck()) throw sendError;
+          const final = await confirm();
+          if (!current() || final.state !== "saved") throw sendError;
+          window.CARD_DIAGNOSTICS?.quantityOutcome(id, "saved");
+          return { data: final.result, error: null, status: 200, quantityReplayed: true };
+        }
       } catch (retryError) {
         throw { ...retryError, message: retryError?.message, quantityUnconfirmed: true };
       }
@@ -145,7 +160,7 @@ window.APP_CONFIG = Object.freeze({
     "account-tools.js": "e7c3a105e4cd",
     "album.js": "v181r85",
     "archive.js": "v181r89",
-    "common.js": "v181r94",
+    "common.js": "v181r95",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
     "image-share.js": "1e101e155b66",
