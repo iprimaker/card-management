@@ -972,6 +972,7 @@
       document.getElementById("auth-checking-status")?.remove();
     }
     function screen(id) {
+      queueMicrotask(() => document.dispatchEvent(new Event("card-album-view-changed")));
       finishAuthCheck();
       for (const dialog of document.querySelectorAll(
         "dialog.album-tool-dialog[open]",
@@ -1768,7 +1769,7 @@
         clearTimeout(timer);
       }
     }
-    setInterval(() => recordAccountPresence(), 60000);
+    window.CARD_PAGE_LIFECYCLE.repeat(() => recordAccountPresence(), 60000);
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) recordAccountPresence();
     });
@@ -1813,6 +1814,7 @@
       if (maintenanceActive) next = null;
       const previous = session?.user.id;
       session = next;
+      document.dispatchEvent(new Event("card-album-session-changed"));
       if (!next || (previous && previous !== next.user.id)) clearSessionFilters();
       if (previous !== session?.user.id) stopAccountRequests();
       if (previous !== session?.user.id)
@@ -4773,7 +4775,7 @@
           );
         }
         marqueeBootstrapped = true;
-        marqueeTimer = setInterval(pumpMarquee, 500);
+        marqueeTimer = window.CARD_PAGE_LIFECYCLE.repeat(pumpMarquee, 500);
       }
       $("auth-art")
         .querySelectorAll(".marquee-card img")

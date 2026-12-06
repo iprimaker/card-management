@@ -1,8 +1,55 @@
+/* Pause optional work while hidden; saves never pass through this scheduler. */
+window.CARD_PAGE_LIFECYCLE ||= (() => {
+  const jobs = new Set(), watchers = new Set();
+  let parked = false, queued = false;
+  const active = () => !parked && !document.hidden;
+  const report = error => window.CARD_DIAGNOSTICS?.report?.(error);
+  function notify() {
+    if (!active() || queued) return;
+    queued = true;
+    queueMicrotask(() => {
+      queued = false;
+      if (!active()) return;
+      for (const callback of watchers) {
+        try { Promise.resolve(callback()).catch(report); } catch (error) { report(error); }
+      }
+    });
+  }
+  function repeat(callback, delay) {
+    const job = { timer: null, running: false, stopped: false };
+    function arm() {
+      clearTimeout(job.timer); job.timer = null;
+      if (active() && !job.stopped && !job.running) job.timer = setTimeout(run, delay);
+    }
+    async function run() {
+      clearTimeout(job.timer); job.timer = null;
+      if (!active() || job.stopped || job.running) return;
+      job.running = true;
+      try { await callback(); } catch (error) { report(error); }
+      finally { job.running = false; arm(); }
+    }
+    job.pause = () => { clearTimeout(job.timer); job.timer = null; };
+    job.resume = run;
+    jobs.add(job); arm();
+    return () => { job.stopped = true; job.pause(); jobs.delete(job); };
+  }
+  function watch(callback) { watchers.add(callback); notify(); return () => watchers.delete(callback); }
+  function changed() {
+    for (const job of jobs) active() ? void job.resume() : job.pause();
+    notify();
+  }
+  document.addEventListener('visibilitychange', changed);
+  window.addEventListener('pagehide', () => { parked = true; changed(); });
+  window.addEventListener('pageshow', () => { if (!parked) return; parked = false; changed(); });
+  for (const event of ['card-album-session-changed', 'card-album-view-changed', 'card-ui-settings-changed'])
+    document.addEventListener(event, notify);
+  return Object.freeze({ active, repeat, watch, notify });
+})();
 /* Shared transport for public status reads. No authenticated response is cached. */
 (() => {
   "use strict";
   if (window.CARD_NETWORK) return;
-  window.CARD_BUILD = "v181r95";
+  window.CARD_BUILD = "v181r96";
   const nativeFetch = window.fetch.bind(window);
   const cache = new Map();
   const flights = new Map();
@@ -163,7 +210,7 @@
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", setupVersionPanels, {once:true});
   else setupVersionPanels();
 
-  setInterval(checkBuild, UPDATE_CHECK_INTERVAL);
+  window.CARD_PAGE_LIFECYCLE.repeat(checkBuild, UPDATE_CHECK_INTERVAL);
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", checkBuild, { once: true });
   } else {

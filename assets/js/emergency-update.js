@@ -63,5 +63,5 @@
   document.addEventListener('visibilitychange',()=>{if(!document.hidden)void check();});
   window.addEventListener('online',()=>void check(true));
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>void check(),{once:true});else void check();
-  setInterval(()=>void check(),60000);
+  window.CARD_PAGE_LIFECYCLE.repeat(()=>void check(),60000);
 })();

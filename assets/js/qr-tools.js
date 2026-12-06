@@ -89,9 +89,11 @@
         captureFooter.replaceChildren();
       });
       document.addEventListener("visibilitychange", () => {
-        if (document.hidden && stream) dialog.close();
+        if (document.hidden) { stop(); if (dialog.open) dialog.close(); }
       });
+      window.addEventListener("pagehide", () => { stop(); if (dialog.open) dialog.close(); });
       function sync() {
+        if (document.hidden) return;
         mountFilters();
         for (const b of document.querySelectorAll("[data-private-qr]")) {
           let t;
@@ -303,10 +305,10 @@
       async function scan(t, onRead) {
         const u = uid(),
           token = ++scanToken;
-        if (!u || !dialog.open) return;
+        if (!u || !dialog.open || document.hidden) return;
         updateCompatibilityNote(onRead ? null : t);
         const status = await db().rpc("card_qr_status");
-        if (uid() !== u || token !== scanToken || !dialog.open) return;
+        if (uid() !== u || token !== scanToken || !dialog.open || document.hidden) return;
         if (status.error) throw status.error;
         if (status.data?.limit != null && status.data.count >= status.data.limit) {
           showLimitReached(status.data);
@@ -326,13 +328,18 @@
             video: { facingMode: { ideal: "environment" } },
             audio: false,
           });
-          if (uid() !== u || token !== scanToken || !dialog.open) {
+          if (uid() !== u || token !== scanToken || !dialog.open || document.hidden) {
             incoming.getTracks().forEach((t) => t.stop());
             return;
           }
           stream = incoming;
           video.srcObject = stream;
           await video.play();
+          if (uid() !== u || token !== scanToken || !dialog.open || document.hidden) {
+            if (stream === incoming) stop();
+            else incoming.getTracks().forEach(track => track.stop());
+            return;
+          }
           const canvas = document.createElement("canvas"),
             ctx = canvas.getContext("2d", { willReadFrequently: true });
           let last = 0;
@@ -416,13 +423,13 @@
         childList: true,
         subtree: true,
       });
-      setInterval(() => {
+      window.CARD_PAGE_LIFECYCLE.watch(() => {
         if (owner !== uid()) {
           stop();
           if (dialog.open) dialog.close();
           load().catch(() => {});
         }
-      }, 1000);
+      });
       function matches(kind, id, parts = []) {
         if (!uid() || filters[kind] === "all") return true;
         const yes =
@@ -1160,6 +1167,7 @@
         if (settings.open) refreshRemaining();
       }
       async function refreshRemaining() {
+        if (document.hidden) return;
         const settings = document.getElementById("display-settings-dialog"),
           p = settings?.querySelector("[data-qr-remaining]");
         if (!p || !settings.open) return;
@@ -1211,7 +1219,7 @@
         if (manager.open) reloadManager();
       });
       let managerUser = uid();
-      setInterval(() => {
+      window.CARD_PAGE_LIFECYCLE.watch(() => {
         if (managerUser === uid()) return;
         managerUser = uid();
         quotaFlight = null;
@@ -1225,7 +1233,7 @@
         if (confirmation.open) confirmation.close();
         if (manager.open) manager.close();
         refreshRemaining();
-      }, 500);
+      });
       mountRemaining();
       function badge(kind, id, parts = []) {
         if (!uid() || owner !== uid() || !(rows.has(kind + ":" + id) ||
@@ -1549,7 +1557,8 @@
           if (request === token) loading = false;
         }
       }
-      setInterval(() => refresh(), 1000);
+      window.CARD_PAGE_LIFECYCLE.repeat(() => refresh(), 60000);
+      window.CARD_PAGE_LIFECYCLE.watch(() => refresh());
       document.addEventListener("visibilitychange", () => {
         if (!document.hidden) refresh(true);
       });
@@ -1580,11 +1589,11 @@
           );
       }
       function schedule() {
-        if (scheduled) return;
+        if (document.hidden || scheduled) return;
         scheduled = true;
         queueMicrotask(() => {
           scheduled = false;
-          render();
+          if (!document.hidden) render();
         });
       }
       function render() {
@@ -1713,9 +1722,7 @@
         attributes: true,
         attributeFilter: ["hidden", "disabled", "aria-expanded", "data-news-state", "data-notice-owner"],
       });
-      setInterval(() => {
-        if (user() !== owner) schedule();
-      }, 500);
+      window.CARD_PAGE_LIFECYCLE.watch(schedule);
       schedule();
     })();
   };
@@ -1814,6 +1821,7 @@
         } else if (anchor.nextElementSibling !== button) anchor.after(button);
       }
       function sync() {
+        if (document.hidden) return;
         place();
         const show =
           !!uid() && !document.getElementById("selection")?.hidden && !host()?.maintenance();
@@ -2190,7 +2198,7 @@
         attributeFilter: ["hidden"],
       });
       window.addEventListener("resize", sync);
-      setInterval(() => {
+      window.CARD_PAGE_LIFECYCLE.watch(() => {
         const u = uid();
         if (owner !== u) {
           owner = u;
@@ -2205,7 +2213,7 @@
           if (birthdayDialog.open) birthdayDialog.close();
         }
         sync();
-      }, 500);
+      });
       db()?.auth?.onAuthStateChange((event, session) => {
         if (session?.user?.id !== rowsOwner) {
           request++;

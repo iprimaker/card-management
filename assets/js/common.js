@@ -477,7 +477,7 @@
             .catch(() => {});
       });
       if (browse)
-        setInterval(() => {
+        window.CARD_PAGE_LIFECYCLE.repeat(() => {
           if (!document.hidden)
             refresh()
               .then((allowed) => {
@@ -666,7 +666,7 @@
       });
       if (window.APP_CONFIG?.supabaseUrl) {
         refresh();
-        setInterval(refresh, 60000);
+        window.CARD_PAGE_LIFECYCLE.repeat(refresh, 60000);
       }
     })();
   };

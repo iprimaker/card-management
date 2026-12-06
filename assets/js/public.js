@@ -1394,7 +1394,7 @@
         }
       });
       if (!browseOnly) {
-        setInterval(() => {
+        window.CARD_PAGE_LIFECYCLE.repeat(() => {
           expireShare();
           if (client && !busy && !document.hidden && snapshot && Date.now() - lastRead >= 60000)
             load(scope, true);

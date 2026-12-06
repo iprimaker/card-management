@@ -130,5 +130,5 @@
  })().finally(()=>{flight=null;});return flight;}
  function wake(){if(document.hidden){clearTimeout(timer);if(current)finish(false);return;}if(current)write('localStorage','card-notice-lease',{tab,until:Date.now()+120000});checkLegalRevision();pump();void check();clearTimeout(timer);timer=setTimeout(wake,60000);}
  document.addEventListener('visibilitychange',wake);window.addEventListener('storage',()=>pump());window.addEventListener('online',wake);window.addEventListener('pagehide',()=>{if(current)write('localStorage','card-notice-lease',null);});
- document.addEventListener('DOMContentLoaded',()=>{new MutationObserver(schedulePump).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','aria-busy','hidden','class','style'],childList:true});wake();setInterval(()=>{if(!document.hidden){checkLegalRevision();pump();}},2000);},{once:true});
+ document.addEventListener('DOMContentLoaded',()=>{new MutationObserver(schedulePump).observe(document.body,{subtree:true,attributes:true,attributeFilter:['open','aria-busy','hidden','class','style'],childList:true});wake();window.CARD_PAGE_LIFECYCLE.repeat(()=>{if(!document.hidden){checkLegalRevision();pump();}},2000);},{once:true});
 })();
