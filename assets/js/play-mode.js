@@ -87,7 +87,7 @@ window.CARD_PLAY_ICONS = {"save": "<svg xmlns=\"http://www.w3.org/2000/svg\" vie
  }
  function hide(el,value){if(el.hidden!==value)el.hidden=value;}
  function sync(){if(!document.body||!window.CARD_PLAY_ICONS)return;mount();const button=document.getElementById('album-ownership-mode'),c=context(),owner=account();if(owner!==lastOwner){lastOwner=owner;priorityRevision++;priorityOwner='';priorityValues={};priorityLoaded=0;updatePriorityButtons();if(uid())void loadPriorities().catch(()=>{});shown=null;if(qrDialog?.open)qrDialog.close();if(picker?.open)picker.close();picker?.replaceChildren();qrDialog?.querySelector('[data-content]')?.replaceChildren();qrCleanup?.();qrCleanup=null;qrDialog?.classList.remove('play-qr-display');}
-  if(mode!=='play'||!uid())playFilterOwner='';
+  if(mode!=='play'||!uid()){const applied=!!playFilterOwner;playFilterOwner='';if(applied)document.dispatchEvent(new Event('card-play-mode-ended'));}
   else if(playFilterOwner!==owner&&window.CARD_QR?.registeredOnly){playFilterOwner=owner;window.CARD_QR.registeredOnly();document.dispatchEvent(new Event('card-play-mode-started'));}
   const editing=window.CARD_OWNERSHIP_MODE.editing();document.body.classList.toggle('ownership-readonly',!editing);document.body.classList.toggle('play-mode',mode==='play'&&!!uid());document.body.classList.toggle('play-readonly',mode==='play'&&!editing&&!!uid());
   const modal=!!document.querySelector('dialog[open]'),active=!!button&&!button.hidden&&!!uid();hide(menu,!menuOpen||!active||modal);hide(shortcuts,mode!=='play'||!active||modal);

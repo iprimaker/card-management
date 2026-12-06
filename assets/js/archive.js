@@ -52,6 +52,7 @@
       let query = "",
         ownedFilter = "all",
         qrFilter = "all",
+        playQrFilter = false,
         filters = {},
         page = 1,
         size = 20,
@@ -348,7 +349,8 @@
       function resetFilters() {
         query = "";
         ownedFilter = "all";
-        qrFilter = window.CARD_OWNERSHIP_MODE?.current() === "play" ? "yes" : "all";
+        playQrFilter = window.CARD_OWNERSHIP_MODE?.current() === "play";
+        qrFilter = playQrFilter ? "yes" : "all";
         favoriteFilter = false;
         filters = {};
         page = 1;
@@ -765,6 +767,7 @@
           favoriteFilter = false;
           byId("all-favorite-filter").value = "all";
         } else if (k === "qr") {
+          playQrFilter = false;
           qrFilter = "all";
           byId("all-qr-filter").value = "all";
         } else {
@@ -975,7 +978,7 @@
         if (e.target.matches("[data-all-filter]"))
           filters[e.target.dataset.allFilter] = e.target.value;
         else if (e.target.id === "all-favorite-filter") favoriteFilter = e.target.value === "only";
-        else if (e.target.id === "all-qr-filter") qrFilter = e.target.value;
+        else if (e.target.id === "all-qr-filter") { playQrFilter = false; qrFilter = e.target.value; }
         else if (e.target.id === "all-duplicates") filters.duplicate = e.target.value;
         else return;
         page = 1;
@@ -1138,7 +1141,16 @@
       document.addEventListener("private-qr-changed", render);
       document.addEventListener('card-play-mode-started',()=>{
         if(!active()||!uid())return;
-        qrFilter='yes';const input=byId('all-qr-filter');if(input)input.value='yes';render();
+        playQrFilter=true;qrFilter='yes';const input=byId('all-qr-filter');if(input)input.value='yes';render();
+      });
+      document.addEventListener('card-play-mode-ended', () => {
+        if (!playQrFilter) return;
+        playQrFilter = false;
+        qrFilter = 'all';
+        const input = byId('all-qr-filter');
+        if (input) input.value = 'all';
+        page = 1;
+        render();
       });
       window.addEventListener("resize", syncNavigation, { passive: true });
       async function refreshOnReturn() {
@@ -1162,6 +1174,7 @@
           query = typeof state.query === "string" ? state.query : "";
           ownedFilter = ["all", "yes", "no"].includes(state.ownedFilter) ? state.ownedFilter : "all";
           qrFilter = ["all", "yes", "no"].includes(state.qrFilter) ? state.qrFilter : "all";
+          playQrFilter = window.CARD_OWNERSHIP_MODE?.current() === "play" && qrFilter === "yes";
           favoriteFilter = state.favoriteFilter === true;
           filters = state.filters && typeof state.filters === "object" ? state.filters : {};
           page = Number.isSafeInteger(state.page) && state.page > 0 ? state.page : 1;

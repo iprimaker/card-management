@@ -45,6 +45,7 @@
         db = () => host()?.client(),
         uid = () => host()?.session()?.user?.id;
       const filters = { card: "all", coordinate: "all" };
+      const playFilters = { card: false, coordinate: false };
       let owner = null,
         rows = new Map(),
         loading = null,
@@ -111,7 +112,8 @@
         if (u !== owner) {
           owner = u;
           rows.clear();
-          filters.card = filters.coordinate = window.CARD_OWNERSHIP_MODE?.current() === "play" ? "yes" : "all";
+          playFilters.card = playFilters.coordinate = window.CARD_OWNERSHIP_MODE?.current() === "play";
+          filters.card = filters.coordinate = playFilters.card ? "yes" : "all";
         }
         sync();
         const client = db();
@@ -459,6 +461,7 @@
             if (select.value !== filters[kind]) select.value = filters[kind];
             select.onchange = () => {
               if (!uid()) return;
+              playFilters[kind] = false;
               filters[kind] = select.value;
               document.dispatchEvent(new Event("private-qr-changed"));
             };
@@ -467,6 +470,7 @@
               const disabled = hidden || filters[kind] === "all";
               if (clear.disabled !== disabled) clear.disabled = disabled;
               clear.onclick = () => {
+                playFilters[kind] = false;
                 filters[kind] = "all";
                 select.value = "all";
                 document.dispatchEvent(new Event("private-qr-changed"));
@@ -479,6 +483,7 @@
         "click",
         (e) => {
           if (e.target.closest("#reset")) {
+            playFilters.card = false;
             filters.card = "all";
             for (const s of document.querySelectorAll("[data-qr-filter=card]")) s.value = "all";
             document.dispatchEvent(new Event("private-qr-changed"));
@@ -1422,11 +1427,23 @@
       }
       function registeredOnly(){
         if(!uid())return false;
+        playFilters.card=playFilters.coordinate=true;
         filters.card=filters.coordinate='yes';
         mountFilters();
         document.dispatchEvent(new Event('private-qr-changed'));
         return true;
       }
+      document.addEventListener('card-play-mode-ended', () => {
+        let changed = false;
+        for (const kind of ['card', 'coordinate']) {
+          if (playFilters[kind]) { filters[kind] = 'all'; changed = true; }
+          playFilters[kind] = false;
+        }
+        if (changed) {
+          mountFilters();
+          document.dispatchEvent(new Event('private-qr-changed'));
+        }
+      });
       window.CARD_QR = {
         registeredOnly,
         openRegistered(row) { if (!uid()) return; managerOwner = uid(); return openManagedQr(row); },
