@@ -122,11 +122,11 @@
             secret: "シークレットカード",
             prerelease: "発売前のカード",
             parallel: "パラレルカード",
-            review: "確認中のカード",
+            review: "情報確認中のカード",
           }[v.reason] || "公開準備中のカード";
         // Match the existing courtesy-catalog eligibility; do not change visibility rules.
         const canReveal = ["parallel", "secret", "prerelease"].includes(v.reason)
-          && Number.isFinite(timestamp) && timestamp > Date.now();
+          && (v.until == null || Number.isFinite(timestamp) && timestamp > Date.now());
         const text = (y, size, weight, fill, content) =>
           '<text x="210" y="' + y + '" font-size="' + size +
           '" font-weight="' + weight + '" fill="' + fill + '">' +
@@ -143,7 +143,7 @@
           (date
             ? text(canReveal ? 339 : 375, 17, 400, "#94869f", "公開予定") +
               text(canReveal ? 373 : 409, 27, 500, "#72617f", date)
-            : text(375, 18, 400, "#82758e", "公開日時は決まり次第ご案内します")) +
+            : text(375, 18, 400, "#82758e", "公開日時未定")) +
           (canReveal
             ? '<path d="M61 406H359" stroke="#e3dcea"/>' +
               text(442, 19, 400, "#82758e", "詳細設定を変更することで") +
