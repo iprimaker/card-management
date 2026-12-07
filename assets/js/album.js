@@ -3330,7 +3330,7 @@
         .find(id => $(id) && !$(id).hidden);
       if (!view) return;
       const state = {
-        user: session.user.id, view, game, family: aipriFamily,
+        user: session.user.id, build: window.CARD_BUILD, view, game, family: aipriFamily,
         page, pageSize, scroll: window.scrollY,
         controls: ["card-sort", "verse-sort"].map(id => [id, $(id)?.value]),
         verse: window.CARD_VERSE?.reloadState(),
@@ -3345,7 +3345,18 @@
         saved = JSON.parse(sessionStorage.getItem(reloadViewKey) || "null");
         sessionStorage.removeItem(reloadViewKey);
       } catch { return; }
-      if (performance.getEntriesByType("navigation")[0]?.type !== "reload" ||
+      // Older update notices used location.replace(), which is a navigation.
+      // Accept that one-time transition only on the same path and target build.
+      let updateNavigation = false;
+      try {
+        const target = new URL(location.href), previous = new URL(document.referrer);
+        updateNavigation = performance.getEntriesByType("navigation")[0]?.type === "navigate" &&
+          target.searchParams.get("_build") === window.CARD_BUILD &&
+          previous.origin === target.origin && previous.pathname === target.pathname &&
+          previous.searchParams.get("_build") !== target.searchParams.get("_build") &&
+          (!saved?.build || saved.build !== window.CARD_BUILD);
+      } catch {}
+      if (performance.getEntriesByType("navigation")[0]?.type !== "reload" && !updateNavigation ||
           !saved || saved.user !== session?.user.id || maintenanceActive ||
           callbackPending || authResultShowing || recovering) return;
       const user = session.user.id;

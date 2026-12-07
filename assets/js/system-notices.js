@@ -81,7 +81,7 @@
     }
     if(!confirming){render(n,true);later.focus();return;}
     if(n.version&&typeof n.onLocalAcknowledge==='function')n.onLocalAcknowledge();
-    const target=new URL(location.href);if(n.version){target.searchParams.set('_build',n.version);location.replace(target.href);}else location.reload();
+    const target=new URL(location.href);if(n.version){target.searchParams.set('_build',n.version);history.replaceState(history.state,'',target.href);location.reload();}else location.reload();
    }else{if(n.url){try{const u=new URL(n.url,location.href);if(u.protocol==='https:')window.open(u.href,'_blank','noopener');}catch{}}finish();}
   };
  }
