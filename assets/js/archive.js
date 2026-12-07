@@ -787,7 +787,7 @@
         if (check.error) throw check.error;
         return check.data ? Number(check.data.quantity) : 0;
       }
-      async function changeQuantity(id, delta, clear = false) {
+      async function changeQuantity(id, delta, clear = false, absolute = null) {
         if (!window.CARD_OWNERSHIP_MODE.editing()) return;
         if (!uid() || host.maintenance() || !inventoryReady || quantityBlocked(id) || !validId(id))
           return;
@@ -804,8 +804,8 @@
         render(true);
         try {
           const result = await window.CARD_QUANTITY_OPERATION.send(
-            host.client(), "card_all_change_quantity_once",
-            { p_card_id: id, p_delta: delta, p_clear: clear },
+            host.client(), absolute !== null ? "card_quantity_set_once" : "card_all_change_quantity_once",
+            absolute !== null ? {p_kind:"all",p_target:id,p_part:null,p_before:quantity(id),p_quantity:absolute} : { p_card_id: id, p_delta: delta, p_clear: clear },
             user, operationID, current,
           );
           if (user !== uid() || g !== generation) return;
@@ -1123,6 +1123,12 @@
       };
       byId("all-modal-owned").onclick = () =>
         selected && changeQuantity(selected.id, 1, quantity(selected.id) > 0);
+      window.CARD_MODAL_QUANTITY.bind(byId("all-quantity-value"), {
+        max:1000000, identity:()=>uid()+':'+generation+':'+selected?.id,
+        read:()=>selected ? quantity(selected.id) : null,
+        valid:()=>!!uid() && !!selected && inventoryReady && !host.maintenance() && !quantityBlocked(selected.id),
+        save:value=>changeQuantity(selected.id,0,false,value),
+      });
       byId("all-minus").onclick = () => selected && changeQuantity(selected.id, -1);
       byId("all-plus").onclick = () => selected && changeQuantity(selected.id, 1);
       byId("all-detail-prev").onclick = () => moveDetail(-1);

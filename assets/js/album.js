@@ -2726,7 +2726,7 @@
       if (check.error) throw check.error;
       return check.data ? Number(check.data.quantity) : 0;
     }
-    async function saveQuantity(id, delta, clear = false) {
+    async function saveQuantity(id, delta, clear = false, absolute = null) {
       if (!window.CARD_OWNERSHIP_MODE.editing()) return;
       if (!requireEditingSession()) return;
       if (!session || !ownershipReady || (saving.has(id) || uncertainOwnership.has(id)) || maintenanceActive)
@@ -2743,7 +2743,7 @@
       const operationID = window.CARD_QUANTITY_OPERATION.createID();
       const current = () => session?.user.id === uid && generation === loadGeneration;
       const before = quantityOf(id);
-      const predicted = clear
+      const predicted = absolute !== null ? absolute : clear
         ? 0
         : Math.min(1000000, Math.max(0, before + delta));
       ownershipMutation++;
@@ -2758,8 +2758,8 @@
       try {
         const result = await window.CARD_QUANTITY_OPERATION.send(
           db,
-          clear ? "card_album_clear_quantity_once" : "card_album_change_quantity_once",
-          clear ? { p_card_id: id } : { p_card_id: id, p_delta: delta },
+          absolute !== null ? "card_quantity_set_once" : clear ? "card_album_clear_quantity_once" : "card_album_change_quantity_once",
+          absolute !== null ? {p_kind:"card",p_target:id,p_part:null,p_before:before,p_quantity:absolute} : clear ? { p_card_id: id } : { p_card_id: id, p_delta: delta },
           uid, operationID, current,
         );
         if (session?.user.id !== uid || generation !== loadGeneration) return;
@@ -2906,6 +2906,7 @@
       syncModalSideControls();
     }
     function moveDetail(delta) {
+      window.CARD_MODAL_QUANTITY.cancel();
       if (!$("detail").open || !selected || !session || !$("auth").hidden)
         return;
       const index = detailCardIds.indexOf(selected.id);
@@ -5142,6 +5143,13 @@
     $("probability-back").onclick = () => probabilityModal.close();
     $("probability-series").onchange = renderProbabilities;
     $("show-cost").onchange = renderProbabilities;
+    window.CARD_MODAL_QUANTITY.bind($("quantity-value"), {
+      max: 1000000,
+      identity: () => session?.user.id + ':' + loadGeneration + ':' + selected?.id,
+      read: () => selected ? quantityOf(selected.id) : null,
+      valid: () => !!session && !!selected && ownershipReady && !maintenanceActive && !saving.has(selected.id) && !uncertainOwnership.has(selected.id),
+      save: value => saveQuantity(selected.id, 0, false, value),
+    });
     $("quantity-plus").onclick = () => selected && saveQuantity(selected.id, 1);
     $("quantity-minus").onclick = () =>
       selected && saveQuantity(selected.id, -1);
@@ -8124,7 +8132,7 @@
         const q = quantity(c, part),
           blocked = !ready || quantityUnconfirmed(c.id, part),
           target = part === null ? "" : `data-verse-part="${part}"`;
-        return `<div class="verse-quantity" role="group" aria-label="${part === null ? "フルコーデ" : esc(parts.get(part)?.slot)}の所持数"><button type="button" data-verse-adjust="-1" data-verse-own="${esc(c.id)}" ${target} aria-label="所持数を1減らす" ${blocked || q === 0 ? "disabled" : ""}>−</button><span class="verse-quantity-value" data-verse-quantity="${esc(c.id)}" ${target} aria-live="polite">${q}枚</span><button type="button" data-verse-adjust="1" data-verse-own="${esc(c.id)}" ${target} aria-label="所持数を1増やす" ${blocked || q >= 9999 ? "disabled" : ""}>＋</button></div>`;
+        return `<div class="verse-quantity" role="group" aria-label="${part === null ? "フルコーデ" : esc(parts.get(part)?.slot)}の所持数"><button type="button" data-verse-adjust="-1" data-verse-own="${esc(c.id)}" ${target} aria-label="所持数を1減らす" ${blocked || q === 0 ? "disabled" : ""}>−</button><span class="verse-quantity-value" role="button" tabindex="0" title="タップして枚数を入力" aria-label="所持枚数を入力" data-verse-quantity="${esc(c.id)}" ${target} aria-live="polite">${q}枚</span><button type="button" data-verse-adjust="1" data-verse-own="${esc(c.id)}" ${target} aria-label="所持数を1増やす" ${blocked || q >= 9999 ? "disabled" : ""}>＋</button></div>`;
       }
       function ownControl(c, part = null) {
         return `<div class="verse-own-control">${ownedButton(c, part, true)}${quantityControls(c, part)}</div>`;
@@ -9033,7 +9041,7 @@
           }
         }
       }
-      function save(coordinateID, partID = null, delta = null) {
+      function save(coordinateID, partID = null, delta = null, absolute = null) {
         if (!window.CARD_OWNERSHIP_MODE.editing()) return;
         if (!ready || !currentUser() || host.maintenance()) return;
         const c = catalog.coordinates.find((c) => c.id === coordinateID);
@@ -9041,19 +9049,20 @@
         if (navigator.onLine === false || quantityUnconfirmed(coordinateID, partID)) return;
         const key = quantityKey(coordinateID, partID);
         // 所持ボタンの再タップで、保存中の登録を解除しない。枚数の±は従来通りキューへ追加。
-        if (delta === null && busy.has(key)) return;
+        if ((delta === null || absolute !== null) && busy.has(key)) return;
         const q = quantity(c, partID),
           operation =
-            delta === null
+            absolute !== null ? {clear:false,delta:absolute-q,absolute,before:q} : delta === null
               ? { clear: q > 0, delta: q > 0 ? null : 1 }
               : { clear: false, delta };
         if (
-          !operation.clear &&
+          absolute === null && !operation.clear &&
           ((operation.delta !== 1 && operation.delta !== -1) ||
             (operation.delta === -1 && q === 0) ||
             (operation.delta === 1 && q >= 9999))
         )
           return;
+        if (absolute !== null && (!Number.isInteger(absolute) || absolute < 0 || absolute > 9999 || absolute === q)) return;
         let queue = quantityQueues.get(key);
         if (!queue) {
           queue = {
@@ -9137,7 +9146,7 @@
             if (!operation || host.maintenance()) return;
             try {
               const result = await window.CARD_QUANTITY_OPERATION.send(
-                host.client(), "card_verse_change_quantity_once", {
+                host.client(), operation.absolute !== undefined ? "card_quantity_set_once" : "card_verse_change_quantity_once", operation.absolute !== undefined ? {p_kind:"verse",p_target:queue.coordinateID,p_part:queue.partID,p_before:operation.before,p_quantity:operation.absolute} : {
                   p_coordinate_id: queue.coordinateID,
                   p_part_id: queue.partID,
                   p_delta: operation.delta,
@@ -9146,7 +9155,7 @@
               );
               if (!current()) return;
               if (result.error) throw result.error;
-              const value = result.quantityReplayed ? await reconcileQuantity(queue) : result.data?.quantity;
+              const value = result.quantityReplayed ? await reconcileQuantity(queue) : operation.absolute !== undefined ? result.data : result.data?.quantity;
               if (!current()) return;
               if (!Number.isInteger(value) || value < 0 || value > 9999)
                 throw Error("Quantity save failed");
@@ -9527,7 +9536,24 @@
           });
         }
       });
+      function editModalQuantity(node) {
+        const id = node.dataset.verseQuantity, part = node.dataset.versePart ? Number(node.dataset.versePart) : null;
+        const c = catalog?.coordinates.find(c => c.id === id);
+        if (!c) return;
+        window.CARD_MODAL_QUANTITY.edit(node, {
+          max:9999, identity:()=>currentUser()+':'+generation+':'+selected,
+          read:()=>quantity(c,part),
+          valid:()=>ready && !!currentUser() && !host.maintenance() && !busy.has(quantityKey(id,part)) && !quantityUnconfirmed(id,part),
+          save:value=>save(id,part,0,value),
+        });
+      }
+      dialog.addEventListener("keydown", e => {
+        const node=e.target.closest('[data-verse-quantity]');
+        if(node && e.target===node && ['Enter',' '].includes(e.key)){e.preventDefault();editModalQuantity(node);}
+      });
       dialog.addEventListener("click", (e) => {
+        const entry=e.target.closest('[data-verse-quantity]');
+        if(entry && e.target===entry){editModalQuantity(entry);return;}
         const adjust = e.target.closest("[data-verse-adjust]");
         if (adjust) {
           if (!adjust.disabled)

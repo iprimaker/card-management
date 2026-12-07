@@ -1,4 +1,5 @@
 const CARD_ERROR_OPERATIONS_V180 = [
+  "card_quantity_set_once",
   "card_emergency_update_status",
   "card_visibility_courtesy_catalog_v1",
   "admin_gateway",

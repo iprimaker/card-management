@@ -94,6 +94,59 @@ window.CARD_QUANTITY_OPERATION = {
     }
   },
 };
+window.CARD_MODAL_QUANTITY = (() => {
+  let active;
+  function cancel() { active?.(); }
+  function edit(node, adapter) {
+    if (!node?.closest('dialog[open]') || !window.CARD_OWNERSHIP_MODE.editing() || !adapter.valid()) return;
+    cancel();
+    const before = adapter.read(), identity = adapter.identity();
+    if (!Number.isInteger(before)) return;
+    const input = document.createElement('input');
+    input.type = 'text'; input.inputMode = 'numeric'; input.pattern = '[0-9]*';
+    input.maxLength = String(adapter.max).length; input.value = String(before);
+    input.setAttribute('aria-label', '所持枚数を入力');
+    input.style.cssText = 'width:7ch;max-width:100%;box-sizing:border-box;font:inherit;font-size:16px;text-align:center;color:inherit;background:transparent;border:1px solid currentColor;border-radius:8px;padding:3px;';
+    let ended = false;
+    function finish(save) {
+      if (ended) return;
+      if (save && (!/^[0-9]+$/.test(input.value) || !Number.isSafeInteger(Number(input.value)) || Number(input.value) > adapter.max)) {
+        input.setCustomValidity('0〜' + adapter.max + 'の整数を入力してください');
+        input.reportValidity(); return;
+      }
+      ended = true; active = null;
+      const value = Number(input.value);
+      const current = !document.hidden && node.contains(input) && node.closest('dialog[open]') &&
+        window.CARD_OWNERSHIP_MODE.editing() && adapter.identity() === identity &&
+        adapter.valid() && adapter.read() === before;
+      if (node.contains(input)) node.textContent = adapter.identity() === identity ? adapter.read() + '枚' : '';
+      if (save && current && value !== before) adapter.save(value);
+    }
+    active = () => finish(false);
+    input.oninput = () => input.setCustomValidity('');
+    input.onkeydown = event => {
+      if (event.key === 'Enter' || event.key === 'Escape') {
+        event.preventDefault(); event.stopPropagation(); finish(event.key === 'Enter');
+      }
+    };
+    input.onblur = () => {
+      if (/^[0-9]+$/.test(input.value) && Number(input.value) <= adapter.max) finish(true);
+      else finish(false);
+    };
+    node.replaceChildren(input); input.focus(); input.select();
+  }
+  function bind(node, adapter) {
+    node.tabIndex = 0; node.setAttribute('role', 'button');
+    node.setAttribute('aria-label', '所持枚数を入力'); node.title = 'タップして枚数を入力';
+    node.style.cursor = 'pointer';
+    node.onclick = event => { if (event.target === node) edit(node, adapter); };
+    node.onkeydown = event => { if (event.target === node && ['Enter', ' '].includes(event.key)) { event.preventDefault(); edit(node, adapter); } };
+  }
+  document.addEventListener('visibilitychange', () => { if (document.hidden) cancel(); });
+  document.addEventListener('card-album-session-changed', cancel);
+  window.addEventListener('pagehide', cancel);
+  return Object.freeze({ edit, bind, cancel });
+})();
 window.CARD_LIST_QUANTITY = (n, busy) => {
   const disabled = busy ? ' disabled' : '';
   if (!n) return `<button type="button" class="ownership-button" data-list-delta="1" aria-pressed="false"${disabled}><span>持ってない</span><span class="ownership-edit-mark"> ＋</span></button>`;
@@ -158,8 +211,8 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "v181r97",
-    "archive.js": "v181r89",
+    "album.js": "v181r98",
+    "archive.js": "v181r98",
     "common.js": "v181r96",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
