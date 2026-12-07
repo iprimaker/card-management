@@ -1,4 +1,8 @@
 const CARD_ERROR_OPERATIONS_V180 = [
+  "card_album_archive_summary_v181",
+  "card_qr_priority_load",
+  "card_qr_priority_save",
+  "card_system_notices_public",
   "card_quantity_set_once",
   "card_emergency_update_status",
   "card_visibility_courtesy_catalog_v1",
@@ -160,6 +164,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
   if (window.CARD_DIAGNOSTICS) return;
   const operations = new Set(CARD_ERROR_OPERATIONS_V180);
   const readRPCs = new Set([
+    "card_qr_priority_load",
+    "card_system_notices_public",
     "card_emergency_update_status",
     "card_visibility_courtesy_catalog_v1",
     "card_quantity_operation_status_v24",
@@ -445,7 +451,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
       // Timing and network state must not split the same failure into separate groups.
       const telemetry = context.telemetry || {};
       const operationID = /^[0-9a-f-]{36}$/i.test(telemetry.operation_id || "") ? telemetry.operation_id : "";
-      const dedup = JSON.stringify([who.database, who.scope, record, operationID]);
+      const dedup = JSON.stringify([who.database, who.scope, record, operationID, telemetry.operation_kind || "unknown"]);
       record.telemetry = {
         duration_ms: Math.max(0, Math.min(3600000, Math.round(Number(telemetry.duration_ms) || 0))),
         timeout_ms: Math.max(0, Math.min(3600000, Number(telemetry.timeout_ms) || 0)),
@@ -590,8 +596,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
     const clientRequestID = crypto.randomUUID();
     const method = (options.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
     const isRead = method === "GET" || method === "HEAD" ||
-      (url.pathname.startsWith("/rest/v1/rpc/") && (readRPCs.has(operation) ||
-        /(?:_list|_status|_load|_count|_counts|_cached|_my_inventory|_my_id|_ownership|_favorites|_trade_requests)$/.test(operation)));
+      (url.pathname.startsWith("/rest/v1/rpc/") && (readRPCs.has(url.pathname.split("/").at(-1)) ||
+        /(?:_list|_status|_load|_count|_counts|_cached|_my_inventory|_my_id|_ownership|_favorites|_trade_requests)$/.test(url.pathname.split("/").at(-1))));
     const signal = options.signal ?? (input instanceof Request ? input.signal : null);
     const telemetry = (response) => ({
       duration_ms: performance.now() - began,
@@ -697,7 +703,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
   );
   const clients = new WeakMap(),
     queries = new WeakMap();
-  function wrapQuery(query, operation, origin, operationID = "") {
+  function wrapQuery(query, operation, origin, operationID = "", rpcName = "") {
     if (!query || typeof query.then !== "function") return query;
     if (queries.has(query)) return queries.get(query);
     let flight;
@@ -728,8 +734,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
             timeout_ms: window.CARD_NETWORK?.timeoutFor(query.signal) || 0,
             client_request_id: clientRequestID,
             operation_id: operationID,
-            operation_kind: ["GET", "HEAD"].includes(query.method) || readRPCs.has(operation) ||
-              /(?:_list|_status|_load|_count|_counts|_cached|_my_inventory|_my_id|_ownership|_favorites|_trade_requests)$/.test(operation) ? "read" : "write",
+            operation_kind: ["GET", "HEAD"].includes(query.method) || rpcName && (readRPCs.has(rpcName) ||
+              /(?:_list|_status|_load|_count|_counts|_cached|_my_inventory|_my_id|_ownership|_favorites|_trade_requests)$/.test(rpcName)) ? "read" : "write",
           },
         });
         if (!receipt) return result;
@@ -752,7 +758,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
         if (key === "finally") return (done) => run().finally(done);
         const value = object[key];
         return typeof value === "function"
-          ? (...args) => wrapQuery(value.apply(object, args), operation, origin, operationID)
+          ? (...args) => wrapQuery(value.apply(object, args), operation, origin, operationID, rpcName)
           : value;
       },
     });
@@ -772,6 +778,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
               name.endsWith("_once") || name === "card_quantity_operation_status_v24"
                 ? args[0]?.p_operation_id
                 : "",
+              name,
             );
         if (key === "from")
           return (name) => {

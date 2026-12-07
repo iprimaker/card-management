@@ -658,9 +658,11 @@
         favoriteStar +
         `<span>${active ? "お気に入り登録済み" : "お気に入りに登録"}</span>`;
     }
+    let favoritesNeedsRetry = false, ownershipNeedsRetry = false;
     function loadFavorites(force = false) {
       const uid = session?.user.id;
       if (!uid || !db) return Promise.resolve();
+      if (document.hidden || navigator.onLine === false) { favoritesNeedsRetry = true; return Promise.resolve(); }
       if (favoritesRequest?.uid === uid) return favoritesRequest.promise;
       if (
         !force &&
@@ -670,6 +672,8 @@
             Date.now() - favoritesCheckedAt < 300000))
       )
         return Promise.resolve();
+      const client = db;
+      favoritesNeedsRetry = true;
       const request = { uid, promise: null };
       const generation = favoritesGeneration;
       const mutation = favoritesMutation;
@@ -678,12 +682,10 @@
           const rows = [];
           let offset = 0;
           while (true) {
-            const result = await db
-              .from("card_favorites")
-              .select("card_id")
-              .eq("user_id", uid)
-              .order("card_id")
-              .range(offset, offset + 999);
+            const result = await window.CARD_READ_RETRY(
+              () => client.from("card_favorites").select("card_id").eq("user_id", uid).order("card_id").range(offset, offset + 999),
+              () => !document.hidden && client === db && uid === session?.user.id && generation === favoritesGeneration && mutation === favoritesMutation,
+            );
             if (result.error) throw result.error;
             rows.push(...result.data);
             if (result.data.length < 1000) break;
@@ -696,14 +698,15 @@
           )
             return;
           favorites = new Set(rows.map((row) => row.card_id));
+          favoritesNeedsRetry = false;
           favoritesReady = true;
           favoritesLoadedUser = uid;
           favoritesCheckedAt = Date.now();
         } catch (error) {
-          if (generation !== favoritesGeneration || uid !== session?.user.id)
+          if (document.hidden || generation !== favoritesGeneration || uid !== session?.user.id)
             return;
           toast(
-            "お気に入りを読み込めません。お気に入り用SQLの導入・通信状態を確認してください。",
+            "お気に入りを取得できませんでした。通信状態を確認してください。画面に戻ると再確認します。",
           );
         } finally {
           if (favoritesRequest === request) favoritesRequest = null;
@@ -1594,6 +1597,7 @@
       ownershipLoadedUser = null;
     function loadOwnership(force = false) {
       const uid = session?.user.id;
+      if (document.hidden || navigator.onLine === false) { ownershipNeedsRetry = true; return Promise.resolve(); }
       if (saving.size) return Promise.resolve();
       if (ownershipRequest?.uid === uid) return ownershipRequest.promise;
       if (
@@ -1604,9 +1608,11 @@
       )
         return Promise.resolve();
       const request = { uid, promise: null };
+      ownershipNeedsRetry = true;
       request.promise = readOwnership()
         .then((loaded) => {
           if (loaded && uid === session?.user.id && ownershipReady) {
+            ownershipNeedsRetry = false;
             ownershipLoadedUser = uid;
             ownershipCheckedAt = Date.now();
           }
@@ -1617,6 +1623,13 @@
       ownershipRequest = request;
       return request.promise;
     }
+    function resumeFailedReads() {
+      if (document.hidden || navigator.onLine === false || !session?.user.id) return;
+      if (ownershipNeedsRetry) void loadOwnership(true);
+      if (favoritesNeedsRetry) void loadFavorites(true);
+    }
+    document.addEventListener("visibilitychange", resumeFailedReads);
+    window.addEventListener("online", resumeFailedReads);
     async function readOwnership() {
       const generation = ++loadGeneration,
         uid = session?.user.id;
@@ -1634,12 +1647,10 @@
         while (true) {
           if (client !== db || uid !== session?.user.id || generation !== loadGeneration)
             return;
-          const { data, error } = await client
-            .from("card_ownership")
-            .select("card_id,quantity")
-            .eq("user_id", uid)
-            .order("card_id")
-            .range(offset, offset + 999);
+          const { data, error } = await window.CARD_READ_RETRY(
+            () => client.from("card_ownership").select("card_id,quantity").eq("user_id", uid).order("card_id").range(offset, offset + 999),
+            () => !document.hidden && client === db && uid === session?.user.id && generation === loadGeneration && mutation === ownershipMutation,
+          );
           if (error) throw error;
           all.push(...data);
           if (data.length < 1000) break;
@@ -1656,9 +1667,9 @@
         if (game) render();
         return true;
       } catch (e) {
-        if (client === db && uid === session?.user.id && generation === loadGeneration)
+        if (!document.hidden && client === db && uid === session?.user.id && generation === loadGeneration)
           toast(
-            "所持データを読み込めません。Supabaseの設定・SQLを確認してください。",
+            "所持データを取得できませんでした。通信状態を確認してください。画面に戻ると再確認します。",
           );
       }
       if (game) render();
