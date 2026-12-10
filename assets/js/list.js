@@ -236,7 +236,7 @@
         return String(value ?? "").replace(
           /【?おねがいアイプリ\s*】?\s*(?:第)?([0-9０-９]+)\s*(?:だん|弾)】?/gu,
           (_, number) => number.normalize("NFKC") + "だん",
-        );
+        ).replace(/【((?:リング)?[0-9０-９]+\s*(?:だん|弾))】/gu, "$1");
       }
       function text(value, label = edition) {
         return values(value).map(label).join(" ／ ");
