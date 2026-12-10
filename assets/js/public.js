@@ -313,7 +313,7 @@
         const system = key.slice(4);
         const task = (async () => {
           const response = await fetch(
-            new URL(system + ".json?v=20261030-all-assets-v2", archiveRoot),
+            new URL(system + ".json?v=20261211-all-assets-v3", archiveRoot),
             { cache: "force-cache", credentials: "omit" },
           );
           if (!response.ok)

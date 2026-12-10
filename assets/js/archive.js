@@ -220,7 +220,7 @@
         if (inflight.has(id)) return inflight.get(id);
         if (!systems.some((s) => s[0] === id)) throw Error("カード情報を表示できません");
         const task = (async () => {
-          const response = await fetch(new URL(id + ".json?v=20261030-all-assets-v2", root), {
+          const response = await fetch(new URL(id + ".json?v=20261211-all-assets-v3", root), {
             cache: "force-cache",
             credentials: "omit",
           });
