@@ -30,6 +30,7 @@ window.CARD_QUANTITY_OPERATION = {
   },
   async send(client, name, args, user, id, current) {
     const parameters = { ...args, p_expected_user: user, p_operation_id: id };
+    window.CARD_QUANTITY_RECOVERY?.start(user, id);
     const canCheck = () => current() && navigator.onLine !== false;
     const isTransient = (error) => !error?.status || error.status === 408 ||
       error.status >= 500 || ["40001", "57014", "55P03"].includes(error?.code);
@@ -59,6 +60,7 @@ window.CARD_QUANTITY_OPERATION = {
     const send = async () => {
       const result = await client.rpc(name, parameters);
       if (result.error) throw { ...result.error, status: result.status };
+      window.CARD_QUANTITY_RECOVERY?.done(user, id);
       window.CARD_DIAGNOSTICS?.quantityOutcome(id, "saved");
       return result;
     };
@@ -67,11 +69,13 @@ window.CARD_QUANTITY_OPERATION = {
     } catch (error) {
       if (error?.code === "CARD_CATALOG_NOT_FOUND")
         window.CARD_DIAGNOSTICS?.quantityOutcome(id, "not_saved");
-      if (!isTransient(error) || !canCheck()) throw error;
+      if (!isTransient(error)) { window.CARD_QUANTITY_RECOVERY?.done(user, id); throw error; }
+      if (!canCheck()) throw error;
       try {
         const operation = await confirm();
         if (!current()) throw error;
         if (operation.state === "saved") {
+          window.CARD_QUANTITY_RECOVERY?.done(user, id);
           window.CARD_DIAGNOSTICS?.quantityOutcome(id, "saved");
           return { data: operation.result, error: null, status: 200, quantityReplayed: true };
         }
@@ -85,15 +89,105 @@ window.CARD_QUANTITY_OPERATION = {
           if (!isTransient(sendError) || !canCheck()) throw sendError;
           const final = await confirm();
           if (!current() || final.state !== "saved") throw sendError;
+          window.CARD_QUANTITY_RECOVERY?.done(user, id);
           window.CARD_DIAGNOSTICS?.quantityOutcome(id, "saved");
           return { data: final.result, error: null, status: 200, quantityReplayed: true };
         }
       } catch (retryError) {
         throw { ...retryError, message: retryError?.message, quantityUnconfirmed: true };
       }
+    } finally {
+      window.CARD_QUANTITY_RECOVERY?.release(user, id);
     }
   },
 };
+// Only operation IDs are retained in this tab. Recovery performs reads, never a replayed write.
+window.CARD_QUANTITY_RECOVERY = (() => {
+  const prefix = 'card-album:pending-quantity:v1:', memory = new Map(), active = new Map();
+  const maxAge = 86400000;
+  let provider, installed = false, flight = null, timer, retriesLeft = 0;
+  const scope = user => prefix + (window.CARD_DB?.key || 'main') + ':' + user;
+  const validID = id => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id || '');
+  function read(key) {
+    let rows = memory.get(key) || [];
+    try { const raw = sessionStorage.getItem(key); if (raw) rows = JSON.parse(raw); } catch {}
+    rows = (Array.isArray(rows) ? rows : []).filter(r => validID(r.id) && Number.isFinite(r.at) && Date.now()-r.at >= 0 && Date.now()-r.at < maxAge).slice(-200);
+    memory.set(key, rows); return rows;
+  }
+  function write(key, rows) {
+    memory.set(key, rows);
+    try { if (rows.length) sessionStorage.setItem(key, JSON.stringify(rows)); else sessionStorage.removeItem(key); } catch {}
+  }
+  function remove(key, id) { write(key, read(key).filter(r => r.id !== id)); }
+  function kick() { retriesLeft = 2; schedule(); }
+  function schedule(delay = 3000) {
+    clearTimeout(timer);
+    if (!provider || document.hidden || navigator.onLine === false) return;
+    const context = provider();
+    if (!context?.allowed() || !read(scope(context.user)).some(r => !active.has(r.id))) return;
+    timer = setTimeout(() => { timer = null; void reconcile(); }, delay);
+  }
+  async function reconcile() {
+    if (flight) { flight.again = true; return flight.promise; }
+    const context = provider?.();
+    if (!context?.allowed() || document.hidden || navigator.onLine === false) return;
+    const {client, user} = context, key = scope(user);
+    const rows = read(key).filter(r => !active.has(r.id));
+    if (!rows.length) return;
+    const job = {again:false, promise:null}; flight = job;
+    job.promise = (async () => {
+      const results = [];
+      for (const row of rows) {
+        if (!context.allowed() || key !== scope(user) || document.hidden || navigator.onLine === false) break;
+        try {
+          const result = await window.CARD_READ_RETRY(
+            () => client.rpc('card_quantity_operation_status_v24', {p_expected_user:user, p_operation_id:row.id}),
+            () => context.allowed() && key === scope(user) && !document.hidden,
+          );
+          if (result?.error || !context.allowed() || key !== scope(user)) continue;
+          const state = result?.data?.state;
+          // not_found can race a request still committing. Keep its ID; never automatically resend it.
+          if (!['saved', 'expired'].includes(state) || state === 'saved' && result.data.result == null) continue;
+          remove(key, row.id);
+          window.CARD_DIAGNOSTICS?.quantityOutcome(row.id, state === 'saved' ? 'saved' : 'unconfirmed');
+          results.push({id:row.id, state});
+        } catch { /* Leave the journal intact until a later reconnect/return. */ }
+      }
+      if (results.length && context.allowed() && key === scope(user))
+        document.dispatchEvent(new CustomEvent('card-album-quantity-reconciled', {detail:{userId:user, database:window.CARD_DB?.key || 'main', results}}));
+    })().finally(() => {
+      if (flight === job) flight = null;
+      if (job.again) schedule();
+      else if (context.allowed() && key === scope(user) && read(key).some(r => !active.has(r.id)) && retriesLeft > 0) {
+        retriesLeft--; schedule(retriesLeft === 1 ? 10000 : 30000);
+      }
+    });
+    return job.promise;
+  }
+  return Object.freeze({
+    start(user, id) {
+      if (!user || !validID(id)) return;
+      const key = scope(user), rows = read(key);
+      if (!rows.some(r => r.id === id)) rows.push({id, at:Date.now()});
+      write(key, rows.slice(-200)); active.set(id, key);
+    },
+    done(user, id) { if (user) remove(active.get(id) || scope(user), id); },
+    release(user, id) { active.delete(id); kick(); },
+    bind(getContext) {
+      provider = getContext;
+      if (!installed) {
+        installed = true;
+        window.addEventListener('online', kick);
+        document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(timer); timer = null; } else kick(); });
+        window.addEventListener('pagehide', () => { clearTimeout(timer); timer = null; });
+        window.addEventListener('pageshow', kick);
+        document.addEventListener('card-album-session-changed', kick);
+      }
+      kick();
+    },
+    reconcile,
+  });
+})();
 window.CARD_MODAL_QUANTITY = (() => {
   let active;
   function cancel() { active?.(); }
@@ -104,7 +198,7 @@ window.CARD_MODAL_QUANTITY = (() => {
     if (!Number.isInteger(before)) return;
     const input = document.createElement('input');
     input.type = 'text'; input.inputMode = 'numeric'; input.pattern = '[0-9]*';
-    input.maxLength = String(adapter.max).length; input.value = String(before);
+    input.value = String(before);
     input.setAttribute('aria-label', '所持枚数を入力');
     input.style.cssText = 'width:7ch;max-width:100%;box-sizing:border-box;font:inherit;font-size:16px;text-align:center;color:inherit;background:transparent;border:1px solid currentColor;border-radius:8px;padding:3px;';
     let ended = false;
@@ -211,9 +305,9 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "v181r99",
-    "archive.js": "v181r98",
-    "common.js": "v181r96",
+    "album.js": "v181r100",
+    "archive.js": "v181r100",
+    "common.js": "v181r100",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
     "image-share.js": "1e101e155b66",
@@ -254,22 +348,45 @@ window.APP_CONFIG = Object.freeze({
   const files = new Map();
   const loaded = new Map();
   function loadAsset(createNode, message) {
+    const timeoutMS = 25000;
+    let receipt;
     function attempt() {
       return new Promise((resolve, reject) => {
-        const node = createNode();
-        node.onload = resolve;
-        node.onerror = () => {
+        const node = createNode(), began = performance.now();
+        let settled = false;
+        // The diagnostics capture listener lets this loader supply timing/retry data.
+        node.dataset.cardAssetManaged = 'true';
+        const timer = setTimeout(() => finish(false, true), timeoutMS);
+        function finish(ok, timedOut = false) {
+          if (settled) return;
+          settled = true; clearTimeout(timer);
+          node.onload = node.onerror = null;
+          if (ok) return resolve();
           node.remove();
-          reject(Error(message));
-        };
+          const error = Object.assign(Error(message), { name: timedOut ? 'TimeoutError' : 'Error', assetTimeout: timedOut });
+          receipt ||= window.CARD_DIAGNOSTICS?.assetFailure?.(node.src || node.href, error, performance.now() - began, timeoutMS);
+          reject(error);
+        }
+        node.onload = () => finish(true);
+        node.onerror = () => finish(false);
         document.head.append(node);
       });
     }
-    return attempt().catch(async (error) => {
+    return attempt().catch(async error => {
+      // A timed-out script can still arrive late. Never inject a second copy in this document.
+      if (error.assetTimeout || navigator.onLine === false) {
+        if (receipt) window.CARD_DIAGNOSTICS?.retryOutcome?.(receipt, 0, 'failed');
+        throw error;
+      }
+      await new Promise(resolve => setTimeout(resolve, 400));
       if (navigator.onLine === false) throw error;
-      await new Promise((resolve) => setTimeout(resolve, 400));
-      if (navigator.onLine === false) throw error;
-      return attempt();
+      try {
+        await attempt();
+        if (receipt) window.CARD_DIAGNOSTICS?.retryOutcome?.(receipt, 1, 'recovered');
+      } catch (next) {
+        if (receipt) window.CARD_DIAGNOSTICS?.retryOutcome?.(receipt, 1, 'failed');
+        throw next;
+      }
     });
   }
   function loadFile(file) {
@@ -280,7 +397,7 @@ window.APP_CONFIG = Object.freeze({
         return node;
       }, "機能を読み込めませんでした。通信状態を確認して、もう一度お試しください。")
         .catch((error) => {
-          files.delete(file);
+          if (!error.assetTimeout) files.delete(file);
           throw error;
         });
       files.set(file, pending);

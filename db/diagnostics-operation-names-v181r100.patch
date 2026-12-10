@@ -1,0 +1,71 @@
+--- main/_shared/error-report.ts
++++ main/_shared/error-report.ts
+@@ -1,4 +1,11 @@
+ const operations = new Set([
++  "card_album_site_status",
++  "card_emergency_update_status",
++  "card_qr_priority_load",
++  "card_qr_priority_save",
++  "card_quantity_set_once",
++  "card_system_notices_public",
++  "card_visibility_courtesy_catalog_v1",
+   "admin_gateway",
+   "auth_logout",
+   "auth_refresh",
+
+--- A/_shared/error-report.ts
++++ A/_shared/error-report.ts
+@@ -1,4 +1,11 @@
+ const operations = new Set([
++  "card_album_site_status",
++  "card_emergency_update_status",
++  "card_qr_priority_load",
++  "card_qr_priority_save",
++  "card_quantity_set_once",
++  "card_system_notices_public",
++  "card_visibility_courtesy_catalog_v1",
+   "admin_gateway",
+   "auth_logout",
+   "auth_refresh",
+
+--- operations/_shared/error-report.ts
++++ operations/_shared/error-report.ts
+@@ -1,4 +1,11 @@
+ const operations = new Set([
++  "card_album_site_status",
++  "card_emergency_update_status",
++  "card_qr_priority_load",
++  "card_qr_priority_save",
++  "card_quantity_set_once",
++  "card_system_notices_public",
++  "card_visibility_courtesy_catalog_v1",
+   "admin_gateway",
+   "auth_logout",
+   "auth_refresh",
+
+--- operations/error-report/index.ts
++++ operations/error-report/index.ts
+@@ -50,7 +50,7 @@
+     return "E-6P8W2D";
+   if (/qr|save_code/.test(op)) return "E-N7Q3C9";
+   if (/favorite/.test(op)) return "E-H3X9P6";
+-  if (/change_quantity|clear_quantity|ownership.*save|ownership.*set/.test(op))
++  if (op === "card_quantity_set_once" || /change_quantity|clear_quantity|ownership.*save|ownership.*set/.test(op))
+     return "E-8M4T7Q";
+   if (/inventory|ownership/.test(op)) return "E-D9K5R3";
+   if (/settings|display_/.test(op)) return "E-5N7C2V";
+
+--- operations-relay/_shared/error-report.ts
++++ operations-relay/_shared/error-report.ts
+@@ -1,4 +1,11 @@
+ const operations = new Set([
++  "card_album_site_status",
++  "card_emergency_update_status",
++  "card_qr_priority_load",
++  "card_qr_priority_save",
++  "card_quantity_set_once",
++  "card_system_notices_public",
++  "card_visibility_courtesy_catalog_v1",
+   "admin_gateway",
+   "auth_logout",
+   "auth_refresh",

@@ -1623,9 +1623,21 @@
       ownershipRequest = request;
       return request.promise;
     }
+    window.CARD_QUANTITY_RECOVERY?.bind(() => {
+      const client = db, user = session?.user.id;
+      return {client, user, allowed: () => !!user && !!session?.access_token && session?.user.id === user && db === client && !maintenanceActive};
+    });
+    document.addEventListener("card-album-quantity-reconciled", event => {
+      if (event.detail?.userId !== session?.user.id || event.detail?.database !== window.CARD_DB.key) return;
+      ownershipCheckedAt = 0; ownershipNeedsRetry = true;
+      void loadOwnership(true);
+    });
+    document.addEventListener("card-album-operation-finished", () => {
+      if (ownershipNeedsRetry && !saving.size) resumeFailedReads();
+    });
     function resumeFailedReads() {
       if (document.hidden || navigator.onLine === false || !session?.user.id) return;
-      if (ownershipNeedsRetry) void loadOwnership(true);
+      if (ownershipNeedsRetry || uncertainOwnership.size) void loadOwnership(true);
       if (favoritesNeedsRetry) void loadFavorites(true);
     }
     document.addEventListener("visibilitychange", resumeFailedReads);
@@ -3335,14 +3347,20 @@
     });
 
     const reloadViewKey = "card-album:reload-view:v1:" + window.CARD_DB.key;
-    let restoringReloadView = false;
+    let restoringReloadView = false, pendingReloadView = null, reloadRestoreAttempts = 0;
+    const reloadViews = ["selection", "collection", "all-collection", "probabilities", "verse", "trade-page", "command-page"];
+    function clearReloadView() {
+      pendingReloadView = null;
+      try { sessionStorage.removeItem(reloadViewKey); } catch {}
+    }
     window.addEventListener("pagehide", () => {
       if (restoringReloadView || !session || maintenanceActive) return;
+      if (pendingReloadView?.user === session.user.id) return;
       const view = ["selection", "collection", "all-collection", "probabilities", "verse", "trade-page", "command-page"]
         .find(id => $(id) && !$(id).hidden);
       if (!view) return;
       const state = {
-        user: session.user.id, build: window.CARD_BUILD, view, game, family: aipriFamily,
+        user: session.user.id, build: window.CARD_BUILD, at:Date.now(), view, game, family: aipriFamily,
         page, pageSize, scroll: window.scrollY,
         controls: ["card-sort", "verse-sort"].map(id => [id, $(id)?.value]),
         verse: window.CARD_VERSE?.reloadState(),
@@ -3352,11 +3370,9 @@
       try { sessionStorage.setItem(reloadViewKey, JSON.stringify(state)); } catch {}
     });
     async function restoreReloadView() {
-      let saved;
-      try {
-        saved = JSON.parse(sessionStorage.getItem(reloadViewKey) || "null");
-        sessionStorage.removeItem(reloadViewKey);
-      } catch { return; }
+      if (restoringReloadView) return;
+      let saved = pendingReloadView;
+      try { saved ||= JSON.parse(sessionStorage.getItem(reloadViewKey) || "null"); } catch { clearReloadView(); return; }
       // Older update notices used location.replace(), which is a navigation.
       // Accept that one-time transition only on the same path and target build.
       let updateNavigation = false;
@@ -3370,23 +3386,31 @@
       } catch {}
       if (performance.getEntriesByType("navigation")[0]?.type !== "reload" && !updateNavigation ||
           !saved || saved.user !== session?.user.id || maintenanceActive ||
-          callbackPending || authResultShowing || recovering) return;
+          callbackPending || authResultShowing || recovering) { clearReloadView(); return; }
+      if (!reloadViews.includes(saved.view) || saved.at !== undefined &&
+          (!Number.isFinite(saved.at) || Date.now()-saved.at < 0 || Date.now()-saved.at > 1800000)) { clearReloadView(); return; }
+      pendingReloadView = saved;
+      reloadRestoreAttempts++;
       const user = session.user.id;
       restoringReloadView = true;
       try {
         if (["おねがい", "ひみつ"].includes(saved.family)) aipriFamily = saved.family;
         if (saved.view === "all-collection") {
           await loadModule("aikatsu-all.js");
+          if (session?.user.id !== user || maintenanceActive || pendingReloadView !== saved) return;
           await window.CARD_ALL.restoreReloadState(saved.archive);
         } else if (saved.view === "verse") {
           await requireShareVerse();
+          if (session?.user.id !== user || maintenanceActive || pendingReloadView !== saved) return;
           await window.CARD_VERSE.restoreReloadState(saved.verse);
         } else if (saved.view === "trade-page" && saved.trade?.kind === "coordinate") {
           await requireShareVerse();
+          if (session?.user.id !== user || maintenanceActive || pendingReloadView !== saved) return;
           await window.CARD_VERSE.restoreReloadState(saved.verse);
           await window.CARD_TRADE.open();
         } else if (saved.view === "command-page") {
           await loadModule("settings-commands.js");
+          if (session?.user.id !== user || maintenanceActive || pendingReloadView !== saved) return;
           document.querySelector(".command-entry")?.click();
         } else if (["collection", "probabilities", "trade-page"].includes(saved.view) &&
                    ["aikatsu", "aipri"].includes(saved.game)) {
@@ -3397,7 +3421,7 @@
           if (saved.view === "probabilities") openProbabilities();
           if (saved.view === "trade-page") await window.CARD_TRADE?.open();
         }
-        if (session?.user.id !== user || maintenanceActive) return;
+        if (session?.user.id !== user || maintenanceActive || pendingReloadView !== saved) return;
         for (const [id, value] of saved.controls || []) {
           const input = $(id);
           if (["card-sort", "verse-sort"].includes(id) &&
@@ -3408,14 +3432,36 @@
         if (saved.view === "collection") render();
         if (saved.view === "verse") window.CARD_VERSE.renderReloadState(saved.verse);
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+        if (session?.user.id !== user || maintenanceActive || pendingReloadView !== saved) return;
         window.scrollTo({top: Number.isFinite(saved.scroll) ? Math.max(0, saved.scroll) : 0, behavior: "instant"});
+        clearReloadView();
       } catch {
-        if (session?.user.id === user && !maintenanceActive) screen("selection");
+        if (pendingReloadView !== saved) return;
+        if (session?.user.id === user && !maintenanceActive) {
+          screen("selection");
+          toast("前の画面を開けませんでした。通信が復旧すると再確認します。再読み込みでもやり直せます。", "error");
+        } else clearReloadView();
       } finally {
         restoringReloadView = false;
       }
     }
 
+    document.addEventListener("click", event => {
+      if (pendingReloadView && event.isTrusted && event.target?.closest?.("button,a,input,select")) clearReloadView();
+    }, true);
+    function retryReloadView() {
+      if (!pendingReloadView || restoringReloadView || reloadRestoreAttempts >= 3 || document.hidden || navigator.onLine === false || !$("selection") || $("selection").hidden) return;
+      if (pendingReloadView.user !== session?.user.id) return clearReloadView();
+      void restoreReloadView();
+    }
+    window.addEventListener("online", retryReloadView);
+    document.addEventListener("visibilitychange", retryReloadView);
+    document.addEventListener("card-album-session-changed", () => {
+      if (pendingReloadView && pendingReloadView.user !== session?.user.id) clearReloadView();
+    });
+    document.addEventListener("card-album-view-changed", () => {
+      if (pendingReloadView && !restoringReloadView && $("selection")?.hidden) clearReloadView();
+    });
     async function init() {
       loadInitialCatalog();
       if (!invitationPage) buildMarquee();
@@ -9130,6 +9176,29 @@
           );
       }
       window.addEventListener("online", () => { void resumeQuantities().catch(() => {}); });
+      let recoveryInventoryPending = false, recoveryInventoryBusy = false;
+      async function refreshRecoveredInventory() {
+        if (recoveryInventoryBusy || !recoveryInventoryPending || document.hidden || navigator.onLine === false || !currentUser() || panel.hidden || host.maintenance() || busy.size || favoriteBusy.size) return;
+        const user = currentUser(), g = generation;
+        recoveryInventoryBusy = true;
+        ownedCheckedAt = 0;
+        try {
+          await resumeQuantities();
+          await ensureInventory();
+          if (user === currentUser() && g === generation) {
+            recoveryInventoryPending = false;
+            if (!panel.hidden) patchOwnership();
+          }
+        } catch {} finally { recoveryInventoryBusy = false; }
+      }
+      document.addEventListener("card-album-quantity-reconciled", e => {
+        if (e.detail?.userId !== currentUser()) return;
+        ownedCheckedAt = 0; recoveryInventoryPending = true;
+        void refreshRecoveredInventory();
+      });
+      document.addEventListener("visibilitychange", refreshRecoveredInventory);
+      document.addEventListener("card-album-operation-finished", refreshRecoveredInventory);
+      window.addEventListener("online", refreshRecoveredInventory);
       async function processQuantity(queue) {
         queue.running = true;
         busy.add(queue.key);
@@ -9187,6 +9256,7 @@
           if (current()) {
             busy.delete(queue.key);
             if (!queue.unconfirmed) quantityQueues.delete(queue.key);
+            void refreshRecoveredInventory();
           }
         }
       }
@@ -9374,12 +9444,15 @@
           fillFilters();
           $("verse-message").textContent = "";
           render();
+          return true;
         } catch (error) {
           if (current())
             $("verse-message").textContent = window.CARD_ERROR.message(error);
+          if (options.restore) throw error;
         }
       }
       function reset() {
+        recoveryInventoryPending = false;
         primagiVerseCompatibility = "";
         $("primagi-verse-compat").value = "";
         collectionKey = cardListKey = "";
@@ -9789,7 +9862,7 @@
         },
         async restoreReloadState(state) {
           if (!["primagi", "onegai", "himitsu"].includes(state?.family)) return;
-          await open(state.family);
+          if (!await open(state.family, {restore:true})) throw Error("コーデ情報を復元できませんでした");
           size = [20, 50, 100, "all"].map(String).includes(String(state.size)) ? state.size : 20;
           $("verse-size").value = String(size);
           page = Number.isSafeInteger(state.page) && state.page > 0 ? state.page : 1;

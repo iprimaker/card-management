@@ -688,6 +688,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
   window.addEventListener(
     "error",
     (e) => {
+      if (e.target?.dataset?.cardAssetManaged === "true") return;
       if (e.target && ["SCRIPT", "LINK"].includes(e.target.tagName))
         report(null, {
           operation: assetOperation(e.target.src || e.target.href),
@@ -816,5 +817,11 @@ const CARD_ERROR_OPERATIONS_V180 = [
       changed(entry);
     }
   }
-  window.CARD_DIAGNOSTICS = Object.freeze({ report, feedback, wrapClient, retryOutcome, quantityOutcome });
+  function assetFailure(url, error, duration, timeout) {
+    return report(error, {operation: assetOperation(url), stage: "resource", telemetry: {
+      duration_ms: duration, timeout_ms: timeout, operation_kind: "static",
+      abort_reason: error?.name === "TimeoutError" ? "timeout" : "none",
+    }});
+  }
+  window.CARD_DIAGNOSTICS = Object.freeze({ report, feedback, wrapClient, retryOutcome, quantityOutcome, assetFailure });
 })();

@@ -71,6 +71,7 @@
         favoritesRevision = 0,
         favoriteFilter = false;
       const favoriteSaving = new Set();
+      let inventoryNeedsRetry = false, favoritesNeedsRetry = false;
       const favoriteStar =
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.5 2.94 5.96 6.58.96-4.76 4.64 1.12 6.55L12 17.52l-5.88 3.09 1.12-6.55L2.48 9.42l6.58-.96Z"/></svg>';
       function favoriteButton(c, modal = false) {
@@ -81,6 +82,7 @@
       async function loadFavorites() {
         const user = uid();
         if (!user) return;
+        if (document.hidden || navigator.onLine === false) { favoritesNeedsRetry = true; return; }
         if (favoritesOwner !== user) {
           favoritesOwner = user;
           favorites = new Set();
@@ -89,26 +91,26 @@
           favoritesChecked = 0;
         }
         if (favoritesRequest) return favoritesRequest;
-        if (favoriteSaving.size || (favoritesReady && Date.now() - favoritesChecked < 300000))
+        if (favoriteSaving.size || (!favoritesNeedsRetry && favoritesReady && Date.now() - favoritesChecked < 300000))
           return;
+        const client = host.client();
+        favoritesNeedsRetry = true;
         const g = generation,
           revision = favoritesRevision;
         const task = (async () => {
           const rows = [];
           for (let offset = 0; ; offset += 1000) {
-            const result = await host
-              .client()
-              .from("card_all_favorites")
-              .select("card_id")
-              .eq("user_id", user)
-              .order("card_id")
-              .range(offset, offset + 999);
+            const result = await window.CARD_READ_RETRY(
+              () => client.from("card_all_favorites").select("card_id").eq("user_id", user).order("card_id").range(offset, offset + 999),
+              () => !document.hidden && client === host.client() && user === uid() && g === generation && revision === favoritesRevision,
+            );
             if (result.error) throw result.error;
-            if (user !== uid() || g !== generation) return;
+            if (client !== host.client() || user !== uid() || g !== generation || revision !== favoritesRevision) return;
             rows.push(...result.data);
             if (result.data.length < 1000) break;
           }
           if (revision !== favoritesRevision || favoriteSaving.size) return;
+          favoritesNeedsRetry = false;
           favorites = new Set(rows.map((r) => r.card_id));
           favoritesReady = true;
           favoritesChecked = Date.now();
@@ -281,6 +283,7 @@
         inventoryReady = false;
         inventoryRequest = null;
         inventoryChecked = 0;
+        inventoryNeedsRetry = favoritesNeedsRetry = false;
         saving.clear();
         uncertain.clear();
         favorites = new Set();
@@ -302,6 +305,7 @@
       async function loadInventory(force = false) {
         const user = uid();
         if (!user) return;
+        if (document.hidden || navigator.onLine === false) { inventoryNeedsRetry = true; return; }
         if (owner !== user) {
           generation++;
           owner = user;
@@ -312,24 +316,24 @@
         }
         if (inventoryRequest) return inventoryRequest;
         if (!force && !uncertain.size && inventoryReady && Date.now() - inventoryChecked < 60000) return;
+        const client = host.client();
+        inventoryNeedsRetry = true;
         const g = generation,
           revision = inventoryRevision;
         const task = (async () => {
           const all = [];
           for (let offset = 0; ; offset += 1000) {
-            const result = await host
-              .client()
-              .from("card_all_ownership")
-              .select("card_id,quantity")
-              .eq("user_id", user)
-              .order("card_id")
-              .range(offset, offset + 999);
+            const result = await window.CARD_READ_RETRY(
+              () => client.from("card_all_ownership").select("card_id,quantity").eq("user_id", user).order("card_id").range(offset, offset + 999),
+              () => !document.hidden && client === host.client() && user === uid() && g === generation && revision === inventoryRevision,
+            );
             if (result.error) throw result.error;
-            if (user !== uid() || g !== generation) return;
+            if (client !== host.client() || user !== uid() || g !== generation || revision !== inventoryRevision) return;
             all.push(...result.data);
             if (result.data.length < 1000) break;
           }
           if (saving.size || revision !== inventoryRevision) return;
+          inventoryNeedsRetry = false;
           inventory = new Map(all.map((r) => [r.card_id, Number(r.quantity)]));
           uncertain.clear();
           inventoryReady = true;
@@ -419,6 +423,7 @@
               true,
             );
           else status("");
+          return true;
         } catch (e) {
           if (request === viewGeneration && user === uid()) {
             status(window.CARD_ERROR.message(e), true);
@@ -1160,23 +1165,37 @@
       });
       window.addEventListener("resize", syncNavigation, { passive: true });
       async function refreshOnReturn() {
-        if (!panel.hidden && uid() && !saving.size) {
-          try {
-            await Promise.all([loadInventory(), loadFavorites()]);
-            render();
-          } catch {}
-        }
+        if (document.hidden || navigator.onLine === false || panel.hidden || !uid() || host.maintenance() || saving.size) return;
+        const user = uid(), g = generation;
+        try {
+          const results = await Promise.allSettled([loadInventory(inventoryNeedsRetry), loadFavorites()]);
+          if (user !== uid() || g !== generation || panel.hidden) return;
+          render();
+          if (results.some(r => r.status === 'rejected') || !inventoryReady || !favoritesReady)
+            status('所持状況の一部を取得できませんでした。通信が復旧したら、画面を開き直してください。', true);
+          else status('');
+        } catch {}
       }
       window.addEventListener("focus", refreshOnReturn);
       window.addEventListener("online", refreshOnReturn);
+      document.addEventListener("visibilitychange", refreshOnReturn);
+      document.addEventListener("card-album-quantity-reconciled", e => {
+        if (e.detail?.userId !== uid()) return;
+        inventoryChecked = 0; inventoryNeedsRetry = true;
+        void refreshOnReturn();
+      });
+      document.addEventListener("card-album-operation-finished", () => {
+        if (inventoryNeedsRetry || favoritesNeedsRetry) void refreshOnReturn();
+      });
       window.CARD_ALL = {
         reloadState() {
           return {system: current, query, ownedFilter, qrFilter, favoriteFilter, filters: {...filters}, page, size, sort};
         },
         async restoreReloadState(state) {
           if (!systems.some(system => system[0] === state?.system)) return;
-          await openSystem(state.system);
-          if (!catalog) return;
+          const user = uid();
+          if (!await openSystem(state.system) || user !== uid() || current !== state.system || panel.hidden) throw Error("画面の復元を中止しました");
+          if (!catalog) throw Error("カード情報を復元できませんでした");
           query = typeof state.query === "string" ? state.query : "";
           ownedFilter = ["all", "yes", "no"].includes(state.ownedFilter) ? state.ownedFilter : "all";
           qrFilter = ["all", "yes", "no"].includes(state.qrFilter) ? state.qrFilter : "all";
