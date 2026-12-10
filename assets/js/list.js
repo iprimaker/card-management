@@ -640,6 +640,10 @@
       const value = control.value.trim();
       const defaultValue = control.dataset.imageDefault ?? '';
       const selected = clear && !publicKey ? !clear.disabled : value !== defaultValue && value !== 'all';
+      const count = control.tagName === 'SELECT' && control.multiple
+        ? [...control.selectedOptions].filter(option => option.value && option.value !== 'all').length : 1;
+      const caption = count > 1 ? `${count}件` : '選択中';
+      if (badge.textContent !== caption) badge.textContent = caption;
       if (badge.hidden === selected) badge.hidden = !selected;
       if (clear && clear.hidden === selected) clear.hidden = !selected;
       field.classList.toggle('filter-state-active', selected);

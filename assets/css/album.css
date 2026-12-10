@@ -20535,12 +20535,7 @@ body.ownership-readonly .verse-quantity-value {margin-inline:auto;}
 }
 
 /* Keep filter captions, applied state and reset on one quiet line. */
-.filter-state-field.filter-state-field { min-width: 0; border-radius: 8px; }
-.filter-state-field.filter-state-active {
-  background: color-mix(in srgb, var(--accent, #718ba5) 5%, transparent);
-  outline: 1px solid color-mix(in srgb, var(--accent, #718ba5) 15%, transparent);
-  outline-offset: 4px;
-}
+.filter-state-field.filter-state-field { min-width: 0; }
 .filter-state-field .filter-state-heading.filter-state-heading {
   display: flex;
   flex-wrap: nowrap;
@@ -20561,8 +20556,11 @@ body.ownership-readonly .verse-quantity-value {margin-inline:auto;}
 .filter-state-heading > .filter-state-badge {
   flex: 0 0 auto;
   margin-left: auto;
+  padding: 2px 5px;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--accent, #617d89) 10%, transparent);
   color: var(--accent, #617d89);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 500;
   white-space: nowrap;
 }
