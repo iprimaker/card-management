@@ -542,11 +542,11 @@
               ]
             : [
                 ["series", "弾数"],
-                ["type", "タイプ"],
-                ...(scope === "himitsu" ? [["brand", "ブランド"]] : []),
                 ["character", "キャラクター"],
                 ["rarity", "レアリティ"],
                 ["songs", "遊べる曲"],
+                ["type", "タイプ"],
+                ...(scope === "himitsu" ? [["brand", "ブランド"]] : []),
               ];
       }
       function songFilterValue(value) {
@@ -856,10 +856,16 @@
                 ["キャラクター", c.character],
                 ["レアリティ", rarity(c)],
                 ["弾数", series(c).join(" ／ ")],
-                ["タイプ", values(c.type).join(" ／ ")],
-                ["カテゴリ", values(c.category).join(" ／ ")],
-                ["ブランド", values(c.brand).join(" ／ ")],
+                ...(scope === "aikatsu" ? [
+                  ["タイプ", values(c.type).join(" ／ ")],
+                  ["カテゴリ", values(c.category).join(" ／ ")],
+                  ["ブランド", values(c.brand).join(" ／ ")],
+                ] : []),
                 ["遊べる曲", values(c.songs).join(" ／ ")],
+                ...(scope !== "aikatsu" ? [
+                  ["タイプ", values(c.type).join(" ／ ")],
+                  ...(scope === "himitsu" ? [["ブランド", values(c.brand).join(" ／ ")]] : []),
+                ] : []),
               ];
         $("public-detail-content").innerHTML =
           `<div class="public-modal-layout"><div><div class="public-modal-image">${image(c, true)}</div>${!verse() ? `<div class="public-side-switch" role="group" aria-label="表面・裏面"><button type="button" data-public-side="0" aria-pressed="${!side}">表面</button><button type="button" data-public-side="1" aria-pressed="${!!side}" ${!c.back ? "disabled" : ""}>裏面</button></div>` : ""}</div><div><span class="public-code">${esc(c.code || "コード記載なし")}</span><h2>${esc(c.name || "カード名未取得")}</h2>${browseOnly ? "" : `<p class="public-possession is-${verse() ? (ownsFull(c) ? "yes" : "no") : state(c)}">${verse() ? (ownsFull(c) ? "フルコーデ持ってる" : "フルコーデ未所持") : held ? "持っている" : "持っていない"}</p>`}<dl>${rows

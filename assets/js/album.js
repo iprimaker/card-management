@@ -934,16 +934,16 @@
       aipri: [
         ["family", "ひみつ・おねがい"],
         ["series", "弾数"],
-        ["type", "タイプ"],
-        ["brand", "ブランド"],
         ["character", "キャラクター"],
         ["rarity", "レアリティ"],
         ["songs", "遊べる曲"],
+        ["type", "タイプ"],
+        ["brand", "ブランド"],
       ],
     };
-    function cardFilterFields() {
-      return (fields[game] || []).filter(([key]) =>
-        key !== "brand" || game !== "aipri" || aipriFamily === "ひみつ",
+    function cardFields(cardGame = game, family = aipriFamily) {
+      return (fields[cardGame] || []).filter(([key]) =>
+        key !== "brand" || cardGame !== "aipri" || ["ひみつ", "himitsu"].includes(family),
       );
     }
     const values = (v) => (Array.isArray(v) ? v : v ? [v] : []);
@@ -2161,7 +2161,7 @@
         (game === "aipri" ? ":" + aipriFamily : "");
       const saved = readSessionFilter(cardFilterKey);
       if (!saved) { setLatestSeries(); return; }
-      filters = Object.fromEntries(cardFilterFields().map(([key]) => [key, saved.filters?.[key] || ""]));
+      filters = Object.fromEntries(cardFields().map(([key]) => [key, saved.filters?.[key] || ""]));
       ownershipFilter = ["all", "yes", "no"].includes(saved.ownership) ? saved.ownership : "all";
       favoriteFilter = saved.favorite === true;
       duplicateFilter = saved.duplicate === true;
@@ -2326,7 +2326,7 @@
       });
       renderFamilyTabs();
       $("filters").innerHTML =
-        cardFilterFields()
+        cardFields()
           .filter(([key]) => key !== "family")
           .map(([key, label]) => {
             const opts = cardFilterOptions(cards, key, filters.series);
@@ -2409,7 +2409,7 @@
       const selectedOwnership = local?.ownership ?? ownershipFilter;
       const compactQuery = normalizeCardCode(q);
       const selectedFields = local
-        ? cardFilterFields().map(([key]) => [key, local[key]])
+        ? cardFields().map(([key]) => [key, local[key]])
         : Object.entries(filters);
       const rows = albumCards().filter(
         (c) =>
@@ -2507,7 +2507,7 @@
       });
       const controls = ownershipImageControls([
         ["query", "#query", "検索"],
-        ...cardFilterFields().map(([key, label]) => [
+        ...cardFields().map(([key, label]) => [
           key,
           `#filters select[data-filter="${key}"]`,
           label,
@@ -2571,7 +2571,7 @@
         .filter(([, value]) => value)
         .map(([key, value]) => ({
           key,
-          label: cardFilterFields().find(([field]) => field === key)?.[1] || key,
+          label: cardFields().find(([field]) => field === key)?.[1] || key,
           value: window.CARD_MULTI_FILTER.text(value),
         }));
       if (favoriteFilter)
@@ -2923,7 +2923,7 @@
           )
           .join("");
       } else {
-        $("modal-fields").innerHTML = fields[c.game]
+        $("modal-fields").innerHTML = cardFields(c.game, c.family)
           .map(([k, label]) => {
             const entries = values(c[k]);
             const text = (k === "series"
@@ -6172,7 +6172,7 @@
       cardInformation(card) {
         const info = card.id.startsWith("aikatsu-all:")
           ? Object.entries({ だん数: card.series, ...card.details })
-          : (fields[card.game] || []).map(([key, label]) => [
+          : cardFields(card.game, card.family).map(([key, label]) => [
               key === "family" ? "シリーズ" : label,
               key === "rarity" ? displayRarity(card) : card[key],
             ]);
