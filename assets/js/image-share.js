@@ -1610,6 +1610,14 @@
         grid.replaceChildren();
         panel.hidden = !controls.length;
         panel.open = false;
+        const seriesControls = [];
+        function refreshSeriesControls() {
+          const series = grid.querySelector('[data-image-filter="series"]')?.value;
+          for (const { input, clear, optionsForSeries } of seriesControls) {
+            const selected = window.CARD_MULTI_FILTER.setOptions(input, optionsForSeries(series), input.value);
+            clear.disabled = input.disabled || selected === input.dataset.imageDefault;
+          }
+        }
         for (const control of controls) {
           const field = document.createElement("div");
           field.className = "ownership-image-filter-field";
@@ -1666,6 +1674,7 @@
           };
           input.addEventListener(control.options ? "change" : "input", () => {
             clear.disabled = input.value === defaultValue;
+            if (requiredEdition) refreshSeriesControls();
             update({ delay: control.options ? 0 : 180 });
           });
           heading.append(title);
@@ -1679,7 +1688,11 @@
               : control.value || ""
             : control.value;
           clear.disabled = input.disabled || input.value === defaultValue;
+          if (control.optionsForSeries) seriesControls.push({
+            input, clear, optionsForSeries: control.optionsForSeries,
+          });
         }
+        refreshSeriesControls();
       }
 
       function open(data, isAuthorized, publicPage) {

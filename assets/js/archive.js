@@ -487,6 +487,33 @@
       function values(c, k) {
         return k === "だん数" ? c.series : textValues(c.details?.[k]);
       }
+      function archiveFilterOptions(key, series) {
+        const scoped = window.CARD_MULTI_FILTER.dependsOnSeries(key) && Boolean(series);
+        const rows = scoped
+          ? catalog.cards.filter((card) => window.CARD_MULTI_FILTER.matches(
+              values(card, "だん数").map((v) => v.normalize("NFKC")), series,
+            ))
+          : catalog.cards;
+        const options = [...new Set(rows.flatMap((card) =>
+          values(card, key).map((value) => value.normalize("NFKC")),
+        ))].filter((value) => value && value !== "-")
+          .sort((a, b) => a.localeCompare(b, "ja", { numeric: true }));
+        return [
+          { value: "", text: "すべて" },
+          ...options.map((value) => ({ value, text: window.CARD_UI.value(key, value) })),
+          ...(!scoped || rows.some((card) => values(card, key).every((v) => !v || v === "-"))
+            ? [{ value: "__unknown__", text: "未取得・未設定" }] : []),
+        ];
+      }
+      function refreshArchiveSeriesOptions() {
+        for (const select of panel.querySelectorAll("select[data-all-filter]")) {
+          const key = select.dataset.allFilter;
+          if (!window.CARD_MULTI_FILTER.dependsOnSeries(key)) continue;
+          filters[key] = window.CARD_MULTI_FILTER.setOptions(
+            select, archiveFilterOptions(key, filters["だん数"]), filters[key],
+          );
+        }
+      }
       function fillFilters() {
         const available = [...new Set(catalog.cards.flatMap((c) => Object.keys(c.details)))].filter(
           (k) => !exclude.has(k),
@@ -499,16 +526,12 @@
         byId("all-filter-fields").innerHTML =
           filterKeys
             .map((k, i) => {
-              const options = [
-                ...new Set(
-                  catalog.cards.flatMap((c) => values(c, k).map((v) => v.normalize("NFKC"))),
-                ),
-              ]
-                .filter((v) => v && v !== "-")
-                .sort((a, b) => a.localeCompare(b, "ja", { numeric: true }));
+              const options = archiveFilterOptions(k, filters["だん数"]);
+              filters[k] = window.CARD_MULTI_FILTER.retain(filters[k], options.map(({ value }) => value));
+              const selected = window.CARD_MULTI_FILTER.values(filters[k]);
               const label =
                 k === "だん数" && current === "academy" ? "収録区分" : window.CARD_UI.label(k);
-              return `<label><span class="filter-label">${esc(label)}<button type="button" class="filter-clear" data-all-clear="${esc(k)}" disabled>解除</button></span><select multiple data-all-filter="${esc(k)}" id="all-filter-${i}"><option value="">すべて</option>${options.map((v) => `<option value="${esc(v)}">${esc(window.CARD_UI.value(k, v))}</option>`).join("")}<option value="__unknown__">未取得・未設定</option></select></label>`;
+              return `<label><span class="filter-label">${esc(label)}<button type="button" class="filter-clear" data-all-clear="${esc(k)}" disabled>解除</button></span><select multiple data-all-filter="${esc(k)}" id="all-filter-${i}">${options.map(({ value, text }) => `<option value="${esc(value)}" ${selected.includes(value) ? "selected" : ""}>${esc(text)}</option>`).join("")}</select></label>`;
             })
             .join("") +
           `<label><span class="filter-label">お気に入り<button type="button" class="filter-clear" data-all-clear="favorite" disabled>解除</button></span><select id="all-favorite-filter" ${favoritesReady ? "" : "disabled"}><option value="all">すべて</option><option value="only">☆ お気に入りのみ</option></select></label><label><span class="filter-label">QRコード<button type="button" class="filter-clear" data-all-clear="qr" disabled>解除</button></span><select id="all-qr-filter"><option value="all">すべて</option><option value="yes">QR登録済み</option><option value="no">QR未登録</option></select></label><label><span class="filter-label">重複<button type="button" class="filter-clear" data-all-clear="duplicate" disabled>解除</button></span><select id="all-duplicates"><option value="">すべて</option><option value="only">重複あり</option></select></label>`;
@@ -781,6 +804,7 @@
             (s) => s.dataset.allFilter === k,
           );
           if (el) el.value = "";
+          if (k === "だん数") refreshArchiveSeriesOptions();
           if (k === "duplicate") byId("all-duplicates").value = "";
         }
         page = 1;
@@ -980,9 +1004,11 @@
         }
       });
       panel.addEventListener("change", (e) => {
-        if (e.target.matches("[data-all-filter]"))
-          filters[e.target.dataset.allFilter] = e.target.value;
-        else if (e.target.id === "all-favorite-filter") favoriteFilter = e.target.value === "only";
+        if (e.target.matches("[data-all-filter]")) {
+          const key = e.target.dataset.allFilter;
+          filters[key] = e.target.value;
+          if (key === "だん数") refreshArchiveSeriesOptions();
+        } else if (e.target.id === "all-favorite-filter") favoriteFilter = e.target.value === "only";
         else if (e.target.id === "all-qr-filter") { playQrFilter = false; qrFilter = e.target.value; }
         else if (e.target.id === "all-duplicates") filters.duplicate = e.target.value;
         else return;
@@ -1027,11 +1053,12 @@
               value: input.value,
               disabled: input.disabled,
               multiple: Boolean(input.dataset.allFilter),
-              options: [...input.options].map(({ value, text, disabled }) => ({
-                value,
-                text,
-                disabled,
-              })),
+              optionsForSeries: window.CARD_MULTI_FILTER.dependsOnSeries(key)
+                ? (series) => archiveFilterOptions(key, series)
+                : undefined,
+              options: window.CARD_MULTI_FILTER.dependsOnSeries(key)
+                ? archiveFilterOptions(key, "")
+                : [...input.options].map(({ value, text, disabled }) => ({ value, text, disabled })),
             };
           }),
         ];

@@ -2261,6 +2261,44 @@
         })
         .join("");
     }
+    function cardFilterOptions(cards, key, series) {
+      if (window.CARD_MULTI_FILTER.dependsOnSeries(key) && series)
+        cards = cards.filter((card) => window.CARD_MULTI_FILTER.matches(values(card.series), series));
+      return [
+        ...new Set(
+          cards.flatMap((c) =>
+            key === "songs"
+              ? values(c.songs).map(songFilterValue)
+              : values(c[key]),
+          ),
+        ),
+      ].sort((a, b) => {
+        if (game === "aikatsu" && key === "rarity") {
+          const order = ["ER", "PR", "R", "N"];
+          return (
+            (order.includes(a) ? order.indexOf(a) : 99) -
+              (order.includes(b) ? order.indexOf(b) : 99) ||
+            a.localeCompare(b, "ja")
+          );
+        }
+        return key === "series"
+          ? seriesRank(b) - seriesRank(a) ||
+              a.localeCompare(b, "ja", { numeric: true })
+          : a.localeCompare(b, "ja", { numeric: true });
+      });
+    }
+    function refreshCardSeriesOptions() {
+      const cards = albumCards();
+      for (const select of $("filters").querySelectorAll("select[data-filter]")) {
+        const key = select.dataset.filter;
+        if (!window.CARD_MULTI_FILTER.dependsOnSeries(key)) continue;
+        const options = cardFilterOptions(cards, key, filters.series);
+        filters[key] = window.CARD_MULTI_FILTER.setOptions(select, [
+          { value: "", text: "すべて" },
+          ...options.map((value) => ({ value, text: value })),
+        ], filters[key]);
+      }
+    }
     function fillFilters() {
       if (game === "primagi") return;
       for (const card of catalog.cards)
@@ -2284,28 +2322,7 @@
         fields[game]
           .filter(([key]) => key !== "family")
           .map(([key, label]) => {
-            const opts = [
-              ...new Set(
-                cards.flatMap((c) =>
-                  key === "songs"
-                    ? values(c.songs).map(songFilterValue)
-                    : values(c[key]),
-                ),
-              ),
-            ].sort((a, b) => {
-              if (game === "aikatsu" && key === "rarity") {
-                const order = ["ER", "PR", "R", "N"];
-                return (
-                  (order.includes(a) ? order.indexOf(a) : 99) -
-                    (order.includes(b) ? order.indexOf(b) : 99) ||
-                  a.localeCompare(b, "ja")
-                );
-              }
-              return key === "series"
-                ? seriesRank(b) - seriesRank(a) ||
-                    a.localeCompare(b, "ja", { numeric: true })
-                : a.localeCompare(b, "ja", { numeric: true });
-            });
+            const opts = cardFilterOptions(cards, key, filters.series);
             filters[key] = window.CARD_MULTI_FILTER.retain(filters[key], opts);
             return `<label><span class="filter-label">${label}<button type="button" class="filter-clear" data-clear-filter="${key}" aria-label="${label}の絞り込みを解除">解除</button></span><select multiple data-filter="${key}"><option value="">すべて</option>${opts.map((v) => `<option value="${esc(v)}" ${window.CARD_MULTI_FILTER.values(filters[key]).includes(v) ? "selected" : ""}>${esc(v)}</option>`).join("")}</select></label>`;
           })
@@ -2493,6 +2510,15 @@
         ["trade", '#filters [data-trade-filter="card"]', "譲渡関係"],
         ["qr", '#filters [data-qr-filter="card"]', "QRコード"],
       ]);
+      const cards = albumCards();
+      for (const control of controls) {
+        if (!window.CARD_MULTI_FILTER.dependsOnSeries(control.key)) continue;
+        control.optionsForSeries = (series) => [
+          { value: "", text: "すべて" },
+          ...cardFilterOptions(cards, control.key, series).map((value) => ({ value, text: value })),
+        ];
+        control.options = control.optionsForSeries("");
+      }
       return {
         title:
           game === "aikatsu"
@@ -4164,7 +4190,9 @@
         return;
       }
       if (e.target.dataset.filter) {
-        filters[e.target.dataset.filter] = e.target.value;
+        const key = e.target.dataset.filter;
+        filters[key] = e.target.value;
+        if (key === "series") refreshCardSeriesOptions();
         page = 1;
         render();
       }
@@ -8132,7 +8160,8 @@
     <div id="verse-active-filters" class="verse-active-filters"></div>
     <div class="verse-owned-tabs owned-tabs" role="group" aria-label="コーデの所持状態"><span class="verse-owned-slider owned-tabs-slider" aria-hidden="true"></span><button type="button" data-verse-view="all">すべて</button><button type="button" data-verse-view="full">持っている</button><button type="button" data-verse-view="partial">一部持っている</button><button type="button" data-verse-view="none">持っていない</button></div>
     <p id="verse-message" role="status"></p><div class="verse-list-toolbar"><h2 id="verse-found"></h2><div class="verse-display-controls"><label class="verse-display-count display-count"><span>並び順</span><select id="verse-sort" aria-label="コーデ一覧の並び順"><option value="official">標準順</option><option value="code">番号順</option><option value="name">コーデ名順</option><option value="character">キャラ順</option><option value="quantity">所持数順</option></select></label><label class="verse-display-count display-count"><span>表示件数</span><select id="verse-size"><option value="20">20件</option><option value="50">50件</option><option value="100">100件</option><option value="all">すべて</option></select></label><div class="verse-column-control"><span>コーデの並び</span><div class="verse-column-segment" role="group" aria-label="スマホのコーデ列数"><button type="button" data-verse-columns="2">2列</button><button type="button" data-verse-columns="3">3列</button></div></div></div></div>
-    <div id="verse-cards" class="verse-cards"></div><p id="verse-empty" hidden><strong>見つかりませんでした</strong><span>条件を変えて探してみてください</span></p><section id="verse-related-search" class="verse-related-search" aria-label="別シリーズの検索結果" hidden><p data-related-message role="status"></p><button type="button" data-verse-related-family></button><small>フリーワードを引き継ぎ、ほかの絞り込みを解除して表示します。</small></section><nav id="verse-pages" class="verse-pages" aria-label="コーデ一覧のページ"></nav>
+    <section id="verse-related-search" class="verse-related-search" aria-label="別シリーズの検索結果" hidden><p data-related-message role="status"></p><button type="button" data-verse-related-family></button><small>フリーワードを引き継ぎ、ほかの絞り込みを解除して表示します。</small></section>
+    <div id="verse-cards" class="verse-cards"></div><p id="verse-empty" hidden><strong>見つかりませんでした</strong><span>条件を変えて探してみてください</span></p><nav id="verse-pages" class="verse-pages" aria-label="コーデ一覧のページ"></nav>
     <div class="verse-sync"><button id="verse-sync" type="button" class="catalog-update-text" aria-label="コーデ情報を更新する">コーデ情報の更新</button></div>`;
       $("collection").after(panel);
       window.CARD_QR?.mountFilters?.();
@@ -8239,11 +8268,11 @@
       const relatedCounts = new Map();
       const relatedRetryAt = new Map();
       let relatedKey = "";
-      function renderRelatedSearch(hasResults) {
+      function renderRelatedSearch() {
         const needle = compact(query), source = family;
         const target = family === "onegai" ? "himitsu" : "onegai";
         const key = [catalog?.version, target, needle].join(":");
-        const eligible = family !== "primagi" && !panel.hidden && !hasResults &&
+        const eligible = family !== "primagi" && !panel.hidden &&
           !!needle && query.length <= 500 && !!window.CARD_VERSE_CATALOG.peek(family);
         if (eligible && relatedKey === key && (relatedTimer || relatedController)) return;
         const ticket = ++relatedSequence;
@@ -8852,7 +8881,7 @@
             .join("");
         }
         $("verse-empty").hidden = rows.length > 0;
-        renderRelatedSearch(rows.length > 0);
+        renderRelatedSearch();
         renderPages(pageCount);
         renderCollection();
         renderDetail();

@@ -251,6 +251,17 @@
       function retain(selection, options) {
         return pack(values(selection).filter((v) => options.includes(v)));
       }
+      function dependsOnSeries(key) {
+        return ["character", "songs", "キャラ名", "曲名", "楽曲"].includes(String(key || "").replace(/^archive:/, ""));
+      }
+      function setOptions(select, options, selected) {
+        enhance(select);
+        select.replaceChildren(...options.map(({ value, text, disabled }) =>
+          Object.assign(new Option(text, value), { disabled: Boolean(disabled) }),
+        ));
+        select.value = retain(selected, options.map(({ value }) => value));
+        return select.value;
+      }
       function optionsText(options, selection) {
         return text(selection, (v) =>
           edition(options.find((option) => option.value === v)?.text || v),
@@ -263,6 +274,8 @@
         matches,
         retain,
         optionsText,
+        dependsOnSeries,
+        setOptions,
         enhance,
         edition,
       });

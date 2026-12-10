@@ -593,7 +593,15 @@
         );
       }
       function fillFields() {
-        $("public-fields").innerHTML = fields()
+        const definitions = fields();
+        if (filters.series) {
+          const inSeries = items.filter((card) => window.CARD_MULTI_FILTER.matches(series(card), filters.series));
+          for (const [key] of definitions) {
+            if (!filters[key] || !window.CARD_MULTI_FILTER.dependsOnSeries(key)) continue;
+            filters[key] = window.CARD_MULTI_FILTER.retain(filters[key], inSeries.flatMap((card) => fieldValues(card, key)));
+          }
+        }
+        $("public-fields").innerHTML = definitions
           .map(([key, label]) => {
             const rows = items.filter((c) =>
               Object.entries(filters).every(
