@@ -934,11 +934,18 @@
       aipri: [
         ["family", "ひみつ・おねがい"],
         ["series", "弾数"],
+        ["type", "タイプ"],
+        ["brand", "ブランド"],
         ["character", "キャラクター"],
         ["rarity", "レアリティ"],
         ["songs", "遊べる曲"],
       ],
     };
+    function cardFilterFields() {
+      return (fields[game] || []).filter(([key]) =>
+        key !== "brand" || game !== "aipri" || aipriFamily === "ひみつ",
+      );
+    }
     const values = (v) => (Array.isArray(v) ? v : v ? [v] : []);
     function songFilterValue(value) {
       return window.CARD_VISIBILITY.songFilterValue(value);
@@ -2154,7 +2161,7 @@
         (game === "aipri" ? ":" + aipriFamily : "");
       const saved = readSessionFilter(cardFilterKey);
       if (!saved) { setLatestSeries(); return; }
-      filters = Object.fromEntries((fields[game] || []).map(([key]) => [key, saved.filters?.[key] || ""]));
+      filters = Object.fromEntries(cardFilterFields().map(([key]) => [key, saved.filters?.[key] || ""]));
       ownershipFilter = ["all", "yes", "no"].includes(saved.ownership) ? saved.ownership : "all";
       favoriteFilter = saved.favorite === true;
       duplicateFilter = saved.duplicate === true;
@@ -2319,7 +2326,7 @@
       });
       renderFamilyTabs();
       $("filters").innerHTML =
-        fields[game]
+        cardFilterFields()
           .filter(([key]) => key !== "family")
           .map(([key, label]) => {
             const opts = cardFilterOptions(cards, key, filters.series);
@@ -2402,7 +2409,7 @@
       const selectedOwnership = local?.ownership ?? ownershipFilter;
       const compactQuery = normalizeCardCode(q);
       const selectedFields = local
-        ? fields[game].map(([key]) => [key, local[key]])
+        ? cardFilterFields().map(([key]) => [key, local[key]])
         : Object.entries(filters);
       const rows = albumCards().filter(
         (c) =>
@@ -2500,7 +2507,7 @@
       });
       const controls = ownershipImageControls([
         ["query", "#query", "検索"],
-        ...fields[game].map(([key, label]) => [
+        ...cardFilterFields().map(([key, label]) => [
           key,
           `#filters select[data-filter="${key}"]`,
           label,
@@ -2564,7 +2571,7 @@
         .filter(([, value]) => value)
         .map(([key, value]) => ({
           key,
-          label: fields[game].find(([field]) => field === key)?.[1] || key,
+          label: cardFilterFields().find(([field]) => field === key)?.[1] || key,
           value: window.CARD_MULTI_FILTER.text(value),
         }));
       if (favoriteFilter)

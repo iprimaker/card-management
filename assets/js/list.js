@@ -254,7 +254,7 @@
       function dependsOnSeries(key, scope = "") {
         const field = String(key || "").replace(/^archive:/, "");
         return ["character", "songs", "キャラ名", "曲名", "楽曲"].includes(field) ||
-          (scope === "aikatsu" || scope.startsWith("all-")) &&
+          (["aikatsu", "aipri", "himitsu", "onegai"].includes(scope) || scope.startsWith("all-")) &&
           ["type", "category", "brand", "タイプ", "カテゴリ", "カテゴリー", "ブランド"].includes(field);
       }
       function setOptions(select, options, selected) {
