@@ -2262,7 +2262,7 @@
         .join("");
     }
     function cardFilterOptions(cards, key, series) {
-      if (window.CARD_MULTI_FILTER.dependsOnSeries(key) && series)
+      if (window.CARD_MULTI_FILTER.dependsOnSeries(key, game) && series)
         cards = cards.filter((card) => window.CARD_MULTI_FILTER.matches(values(card.series), series));
       return [
         ...new Set(
@@ -2291,7 +2291,7 @@
       const cards = albumCards();
       for (const select of $("filters").querySelectorAll("select[data-filter]")) {
         const key = select.dataset.filter;
-        if (!window.CARD_MULTI_FILTER.dependsOnSeries(key)) continue;
+        if (!window.CARD_MULTI_FILTER.dependsOnSeries(key, game)) continue;
         const options = cardFilterOptions(cards, key, filters.series);
         filters[key] = window.CARD_MULTI_FILTER.setOptions(select, [
           { value: "", text: "すべて" },
@@ -2512,7 +2512,7 @@
       ]);
       const cards = albumCards();
       for (const control of controls) {
-        if (!window.CARD_MULTI_FILTER.dependsOnSeries(control.key)) continue;
+        if (!window.CARD_MULTI_FILTER.dependsOnSeries(control.key, game)) continue;
         control.optionsForSeries = (series) => [
           { value: "", text: "すべて" },
           ...cardFilterOptions(cards, control.key, series).map((value) => ({ value, text: value })),

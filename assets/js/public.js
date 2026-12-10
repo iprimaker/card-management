@@ -602,7 +602,7 @@
         if (filters.series) {
           const inSeries = items.filter((card) => window.CARD_MULTI_FILTER.matches(series(card), filters.series));
           for (const [key] of definitions) {
-            if (!filters[key] || !window.CARD_MULTI_FILTER.dependsOnSeries(key)) continue;
+            if (!filters[key] || !window.CARD_MULTI_FILTER.dependsOnSeries(key, scope)) continue;
             filters[key] = window.CARD_MULTI_FILTER.retain(filters[key], inSeries.flatMap((card) => fieldValues(card, key)));
           }
         }

@@ -251,8 +251,11 @@
       function retain(selection, options) {
         return pack(values(selection).filter((v) => options.includes(v)));
       }
-      function dependsOnSeries(key) {
-        return ["character", "songs", "キャラ名", "曲名", "楽曲"].includes(String(key || "").replace(/^archive:/, ""));
+      function dependsOnSeries(key, scope = "") {
+        const field = String(key || "").replace(/^archive:/, "");
+        return ["character", "songs", "キャラ名", "曲名", "楽曲"].includes(field) ||
+          (scope === "aikatsu" || scope.startsWith("all-")) &&
+          ["type", "category", "brand", "タイプ", "カテゴリ", "カテゴリー", "ブランド"].includes(field);
       }
       function setOptions(select, options, selected) {
         enhance(select);

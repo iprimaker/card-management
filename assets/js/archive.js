@@ -488,7 +488,7 @@
         return k === "だん数" ? c.series : textValues(c.details?.[k]);
       }
       function archiveFilterOptions(key, series) {
-        const scoped = window.CARD_MULTI_FILTER.dependsOnSeries(key) && Boolean(series);
+        const scoped = window.CARD_MULTI_FILTER.dependsOnSeries(key, "aikatsu") && Boolean(series);
         const rows = scoped
           ? catalog.cards.filter((card) => window.CARD_MULTI_FILTER.matches(
               values(card, "だん数").map((v) => v.normalize("NFKC")), series,
@@ -508,7 +508,7 @@
       function refreshArchiveSeriesOptions() {
         for (const select of panel.querySelectorAll("select[data-all-filter]")) {
           const key = select.dataset.allFilter;
-          if (!window.CARD_MULTI_FILTER.dependsOnSeries(key)) continue;
+          if (!window.CARD_MULTI_FILTER.dependsOnSeries(key, "aikatsu")) continue;
           filters[key] = window.CARD_MULTI_FILTER.setOptions(
             select, archiveFilterOptions(key, filters["だん数"]), filters[key],
           );
@@ -1053,10 +1053,10 @@
               value: input.value,
               disabled: input.disabled,
               multiple: Boolean(input.dataset.allFilter),
-              optionsForSeries: window.CARD_MULTI_FILTER.dependsOnSeries(key)
+              optionsForSeries: window.CARD_MULTI_FILTER.dependsOnSeries(key, "aikatsu")
                 ? (series) => archiveFilterOptions(key, series)
                 : undefined,
-              options: window.CARD_MULTI_FILTER.dependsOnSeries(key)
+              options: window.CARD_MULTI_FILTER.dependsOnSeries(key, "aikatsu")
                 ? archiveFilterOptions(key, "")
                 : [...input.options].map(({ value, text, disabled }) => ({ value, text, disabled })),
             };
