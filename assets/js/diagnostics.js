@@ -364,13 +364,19 @@ const CARD_ERROR_OPERATIONS_V180 = [
   function flush(entry) {
     clearTimeout(entry.timer);
     entry.timer = null;
+    entry.flushAt = 0;
     if (!entry.dirty) return;
     entry.dirty = false;
     sendReport(entry.record, entry.who);
   }
-  function changed(entry) {
+  function changed(entry, delay = 60000) {
     entry.dirty = true;
-    if (!entry.timer) entry.timer = setTimeout(() => flush(entry), 60000);
+    const flushAt = Date.now() + delay;
+    if (!entry.timer || flushAt < entry.flushAt) {
+      clearTimeout(entry.timer);
+      entry.flushAt = flushAt;
+      entry.timer = setTimeout(() => flush(entry), delay);
+    }
   }
   function retryOutcome(receipt, count, outcome) {
     if (!["recovered", "failed"].includes(outcome)) return;
@@ -378,7 +384,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
     if (!entry) return;
     entry.record.telemetry.retry_count = Math.max(0, Math.min(3, count | 0));
     entry.record.telemetry.retry_outcome = outcome;
-    changed(entry);
+    changed(entry, 1500);
   }
   window.addEventListener("pagehide", () => { for (const entry of seen.values()) flush(entry); });
   function report(error, context = {}) {
@@ -814,7 +820,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
       if (entry.record.telemetry.operation_id !== id ||
           entry.record.telemetry.operation_kind !== "write") continue;
       entry.record.telemetry.save_outcome = outcome;
-      changed(entry);
+      changed(entry, 1500);
     }
   }
   function assetFailure(url, error, duration, timeout) {
@@ -823,5 +829,12 @@ const CARD_ERROR_OPERATIONS_V180 = [
       abort_reason: error?.name === "TimeoutError" ? "timeout" : "none",
     }});
   }
-  window.CARD_DIAGNOSTICS = Object.freeze({ report, feedback, wrapClient, retryOutcome, quantityOutcome, assetFailure });
+  async function responseError(response) {
+    const data = await smallError(response);
+    const receipt = receiptPattern.exec(data?.card_receipt || data?.message || "")?.[0];
+    return {status: response.status,
+      ...(upstreams.has(data?.code) ? {code: data.code} : {}),
+      ...(receipt ? {card_receipt: receipt} : {})};
+  }
+  window.CARD_DIAGNOSTICS = Object.freeze({ report, feedback, wrapClient, retryOutcome, quantityOutcome, assetFailure, responseError });
 })();

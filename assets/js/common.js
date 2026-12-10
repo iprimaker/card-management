@@ -4,34 +4,38 @@
     window.CARD_RUNTIME;
   // Only call this for reads that are safe to repeat.
   window.CARD_READ_RETRY = async (read, active = () => true) => {
-    let receipt;
+    const receipts = new Map();
     let result;
+    const finish = (attempt, outcome) => {
+      for (const [receipt, firstAttempt] of receipts)
+        window.CARD_DIAGNOSTICS?.retryOutcome?.(receipt, Math.max(0, attempt - firstAttempt), outcome);
+      return result;
+    };
     for (let attempt = 0; attempt <= 2; attempt++) {
-      if (!active() || navigator.onLine === false) return result || {
-        data: null, error: { name: "AbortError", message: "Read superseded" }, status: 0,
-      };
+      if (!active() || navigator.onLine === false) {
+        finish(Math.max(0, attempt - 1), "failed");
+        return result || {data: null, error: {name: "AbortError", message: "Read superseded"}, status: 0};
+      }
       if (attempt) {
         await new Promise(resolve => setTimeout(resolve, 700 * 2 ** (attempt - 1) + Math.random() * 400));
-        if (!active() || navigator.onLine === false) return result;
+        if (!active() || navigator.onLine === false) return finish(attempt - 1, "failed");
       }
       try { result = await read(); }
       catch (error) {
-        if (error?.name !== "TypeError" && error?.name !== "TimeoutError") throw error;
-        result = { data: null, error, status: 0 };
+        if (error?.name !== "TypeError" && error?.name !== "TimeoutError") {
+          finish(attempt, "failed");
+          throw error;
+        }
+        result = {data: null, error, status: 0};
       }
-      receipt ||= result?.error?.card_receipt;
-      if (!result?.error) {
-        if (receipt) window.CARD_DIAGNOSTICS?.retryOutcome?.(receipt, attempt, "recovered");
-        return result;
-      }
+      const receipt = result?.error?.card_receipt;
+      if (receipt && !receipts.has(receipt)) receipts.set(receipt, attempt);
+      if (!result?.error) return finish(attempt, "recovered");
       const retryable = result.error.name !== "AbortError" && (
         [0, 408, 429, 500, 502, 503, 504, 520].includes(result.status) ||
         /^(57014|PGRST00[012]|08[0-9A-Z]{3}|57P0[123])$/.test(result.error.code || "")
       );
-      if (!retryable || attempt === 2) {
-        if (receipt) window.CARD_DIAGNOSTICS?.retryOutcome?.(receipt, attempt, "failed");
-        return result;
-      }
+      if (!retryable || attempt === 2) return finish(attempt, "failed");
     }
   };
   modules["card-visibility.js"] = function (sourceURL) {
@@ -643,7 +647,8 @@
                     signal: controller.signal,
                   },
                 );
-                return { response, status: response.status, error: !response.ok };
+                return { response, status: response.status, error: response.ok ? null :
+                  await window.CARD_DIAGNOSTICS.responseError(response) };
               } catch (error) {
                 if (error?.name !== "TypeError") throw error;
                 return { error, status: 0 };
@@ -4022,7 +4027,7 @@
               let notify = () => {};
               async function check({ force = false } = {}) {
                 if (pending) return pending;
-                if (Date.now() < retryAt) throw lastError;
+                if (!force && Date.now() < retryAt) throw lastError;
                 if (!force && Date.now() < freshUntil) return state;
                 pending = (async () => {
                   const controller = new AbortController();
@@ -4030,24 +4035,27 @@
           window.CARD_NETWORK?.trackDeadline(controller.signal, 10000);
                   try {
                     const config = window.APP_CONFIG;
-                    const response = await nativeFetch(
-                      config.supabaseUrl +
-                        "/rest/v1/rpc/card_album_site_status",
-                      {
-                        method: "POST",
-                        headers: {
-                          apikey: config.supabaseKey,
-                          "Content-Type": "application/json",
+                    const result = await window.CARD_READ_RETRY(async () => {
+                      const response = await nativeFetch(
+                        config.supabaseUrl + "/rest/v1/rpc/card_album_site_status",
+                        {
+                          method: "POST",
+                          headers: {apikey: config.supabaseKey, "Content-Type": "application/json"},
+                          body: "{}", cache: "no-store", signal: controller.signal,
                         },
-                        body: "{}",
-                        cache: "no-store",
-                        signal: controller.signal,
-                      },
-                    );
-                    if (!response.ok)
-                      throw Error(
-                        "接続が混み合っています。時間をおいて再度お試しください。",
                       );
+                      return {response, status: response.status, error: response.ok ? null :
+                        await window.CARD_DIAGNOSTICS.responseError(response)};
+                    }, () => !controller.signal.aborted);
+                    if (result.error) {
+                      const error = result.error;
+                      // Carry the original receipt through SDK error conversion, so dependent
+                      // reads do not report the same status-check failure as separate API failures.
+                      const message = "状態を確認できませんでした。時間をおいて再度お試しください。" +
+                        (error.card_receipt ? " エラーコード：" + error.card_receipt : "");
+                      throw Object.assign(new Error(message), error, {message});
+                    }
+                    const response = result.response;
                     const data = await response.json();
                     if (!data || typeof data.maintenance !== "boolean")
                       throw Error("メンテナンス設定を確認できません。");
@@ -4075,14 +4083,17 @@
                   });
                 return pending;
               }
-              async function guardedFetch(input, options) {
+              async function guardedFetch(input, options = {}) {
                 const url =
                   typeof input === "string"
                     ? input
                     : input.url || String(input);
                 if (!url.startsWith(window.APP_CONFIG.supabaseUrl + "/"))
                   return nativeFetch(input, options);
+                const signal = options.signal || (input instanceof Request ? input.signal : null);
+                if (signal?.aborted) throw signal.reason;
                 const status = await check();
+                if (signal?.aborted) throw signal.reason;
 
                 const publicRead =
                   /\/rest\/v1\/(?:card_catalog(?:\?|$)|card_catalog_revision(?:\?|$)|rpc\/card_album_catalog_cached(?:\?|$)|rpc\/card_album_registration_status(?:\?|$))/.test(
@@ -4111,6 +4122,12 @@
                 }
                 return response;
               }
+              const recover = (force = false) => {
+                if (!failures || document.hidden || navigator.onLine === false) return;
+                return check({force}).catch(() => {});
+              };
+              window.addEventListener("online", () => recover(true));
+              window.CARD_PAGE_LIFECYCLE.repeat(() => recover(), 15000);
               window.CARD_MAINTENANCE = {
                 check,
                 fetch: guardedFetch,

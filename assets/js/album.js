@@ -5349,7 +5349,7 @@
     $("maintenance-refresh").onclick = async () => {
       $("maintenance-refresh").disabled = true;
       try {
-        const status = await window.CARD_MAINTENANCE.check();
+        const status = await window.CARD_MAINTENANCE.check({force: true});
         $("maintenance-check-message").textContent = status.maintenance
           ? "現在もメンテナンス中です。"
           : "メンテナンスが終了しました。";
@@ -5785,6 +5785,7 @@
       const flight = { user, controller, promise: null };
       const current = () => user === session?.user?.id && epoch === ownerSummaryEpoch && db === client;
       const timer = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), {timeoutMs:12000})), 12000);
+      window.CARD_NETWORK?.trackDeadline(controller.signal, 12000);
       flight.promise = (async () => {
         try {
           const startedAt = Date.now();
@@ -5794,9 +5795,11 @@
           }), loadAlbumIdentity()];
           if (force || ownerSummaryUser !== user || !ownerSummary || Date.now() - ownerSummaryAt >= 300000) {
             reads.push((async () => {
-              let request = client.rpc("card_album_archive_summary_v181");
-              if (typeof request.abortSignal === "function") request = request.abortSignal(controller.signal);
-              const result = await request;
+              const result = await window.CARD_READ_RETRY(() => {
+                let request = client.rpc("card_album_archive_summary_v181");
+                if (typeof request.abortSignal === "function") request = request.abortSignal(controller.signal);
+                return request;
+              }, () => current() && !document.hidden && !controller.signal.aborted);
               if (!current()) return;
               if (result.error) throw result.error;
               const systems = result.data?.systems;
