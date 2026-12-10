@@ -311,7 +311,7 @@ window.APP_CONFIG = Object.freeze({
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
     "image-share.js": "v181r101",
-    "list.js": "v181r106",
+    "list.js": "v181r107",
     "login.js": "111394696688",
     "public.js": "v181r106",
     "qr-encoder.js": "081f298a0ce2",
