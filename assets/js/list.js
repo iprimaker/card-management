@@ -575,3 +575,96 @@
     })();
   };
 })();
+
+/* Compact state headers for browse and shared-image filters. */
+(() => {
+  const fields = '#filters > label, #all-filter-fields > label, #public-fields > label, #verse .verse-filter-grid > label, #filter-panel .search-label, #all-filter-panel .search-label, #verse .verse-search, .public-filters > div > label, .ownership-image-dialog [data-filter-panel] .ownership-image-filter-field';
+  const states = new WeakMap();
+  let frame = 0;
+  const schedule = () => { if (!frame) frame = requestAnimationFrame(refresh); };
+  const resize = new ResizeObserver(schedule);
+  function prepare(field) {
+    if (field.closest('#trade-page')) return;
+    const control = field.querySelector('select, input:not([type="checkbox"])');
+    if (!control) return;
+    const previous = states.get(field);
+    if (previous?.control === control && previous.heading.isConnected) return previous;
+    let heading = field.querySelector('.filter-label, .ownership-image-filter-heading') ||
+      [...field.children].find(node => node.tagName === 'SPAN' && !node.classList.contains('album-select'));
+    let clear = field.querySelector('.filter-clear');
+    if (!heading) {
+      heading = document.createElement('span');
+      const text = [...field.childNodes].filter(node => node.nodeType === Node.TEXT_NODE);
+      for (const node of text) heading.append(node);
+      field.prepend(heading);
+    }
+    if (clear && !heading.contains(clear)) heading.append(clear);
+    let title = heading.querySelector('.filter-state-title');
+    if (!title) {
+      title = document.createElement('span');
+      title.className = 'filter-state-title';
+      for (const node of [...heading.childNodes]) if (node !== clear) title.append(node);
+      heading.prepend(title);
+    }
+    const publicKey = control.dataset.publicFilter || (control.id === 'public-query' ? 'query' : '');
+    if (!clear && publicKey) {
+      clear = document.createElement('button');
+      clear.type = 'button';
+      clear.className = 'filter-clear';
+      clear.dataset.publicClear = publicKey;
+      clear.textContent = '解除';
+      heading.append(clear);
+    }
+    if (clear) {
+      clear.classList.add('filter-state-clear');
+      clear.setAttribute('aria-label', title.textContent.trim() + 'の絞り込みを解除');
+    }
+    const badge = document.createElement('span');
+    badge.className = 'filter-state-badge';
+    badge.textContent = '選択中';
+    badge.hidden = true;
+    heading.insertBefore(badge, clear);
+    heading.classList.add('filter-state-heading');
+    field.classList.add('filter-state-field');
+    const state = {control, heading, title, badge, clear, publicKey};
+    states.set(field, state);
+    resize.observe(field);
+    return state;
+  }
+  function refresh() {
+    frame = 0;
+    for (const field of document.querySelectorAll(fields)) {
+      const state = prepare(field);
+      if (!state) continue;
+      const {control, heading, title, badge, clear, publicKey} = state;
+      const value = control.value.trim();
+      const defaultValue = control.dataset.imageDefault ?? '';
+      const selected = clear && !publicKey ? !clear.disabled : value !== defaultValue && value !== 'all';
+      if (badge.hidden === selected) badge.hidden = !selected;
+      if (clear && clear.hidden === selected) clear.hidden = !selected;
+      field.classList.toggle('filter-state-active', selected);
+      // Measure against a single grid column even when this field currently spans both.
+      const grid = field.parentElement;
+      const style = getComputedStyle(grid);
+      const columns = style.gridTemplateColumns.split(' ').map(parseFloat).filter(Number.isFinite);
+      const fieldStyle = getComputedStyle(field);
+      const inset = parseFloat(fieldStyle.paddingLeft) + parseFloat(fieldStyle.paddingRight);
+      const available = columns.length > 1 ? Math.min(...columns) - inset : field.clientWidth - inset;
+      const required = title.scrollWidth + (selected ? badge.scrollWidth + (clear?.getBoundingClientRect().width || 0) + 10 : 0);
+      const wide = innerWidth <= 700 && columns.length > 1 && required > available + 1;
+      field.classList.toggle('filter-state-wide', wide);
+    }
+  }
+  document.addEventListener('input', schedule);
+  document.addEventListener('change', schedule);
+  document.addEventListener('click', event => {
+    if (event.target.closest('.filter-state-clear')) event.preventDefault();
+    schedule();
+  });
+  window.addEventListener('resize', schedule);
+  document.addEventListener('toggle', schedule, true);
+  new MutationObserver(schedule).observe(document.documentElement, {
+    subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'selected', 'hidden'],
+  });
+  schedule();
+})();
