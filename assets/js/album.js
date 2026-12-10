@@ -2272,7 +2272,7 @@
               : values(c[key]),
           ),
         ),
-      ].sort((a, b) => {
+      ].filter((value) => window.CARD_MULTI_FILTER.optionAllowed(key, value, game)).sort((a, b) => {
         if (game === "aikatsu" && key === "rarity") {
           const order = ["ER", "PR", "R", "N"];
           return (

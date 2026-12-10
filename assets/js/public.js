@@ -594,6 +594,11 @@
       }
       function fillFields() {
         const definitions = fields();
+        if (scope === "aikatsu" && filters.variant)
+          filters.variant = window.CARD_MULTI_FILTER.pack(
+            window.CARD_MULTI_FILTER.values(filters.variant).filter(value =>
+              window.CARD_MULTI_FILTER.optionAllowed("variant", value, scope)),
+          );
         if (filters.series) {
           const inSeries = items.filter((card) => window.CARD_MULTI_FILTER.matches(series(card), filters.series));
           for (const [key] of definitions) {
@@ -609,7 +614,8 @@
               ),
             );
             const options = [
-              ...new Set(rows.flatMap((c) => fieldValues(c, key)).filter(Boolean)),
+              ...new Set(rows.flatMap((c) => fieldValues(c, key)).filter(value =>
+                value && window.CARD_MULTI_FILTER.optionAllowed(key, value, scope))),
             ].sort((a, b) =>
               key === "series"
                 ? scope === "verse-primagi"

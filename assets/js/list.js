@@ -262,6 +262,10 @@
         select.value = retain(selected, options.map(({ value }) => value));
         return select.value;
       }
+      function optionAllowed(key, value, scope) {
+        return !(scope === "aikatsu" && key === "variant" &&
+          /ロケーションテスト|ロケテ/.test(String(value).normalize("NFKC").replace(/\s/g, "")));
+      }
       function optionsText(options, selection) {
         return text(selection, (v) =>
           edition(options.find((option) => option.value === v)?.text || v),
@@ -274,6 +278,7 @@
         matches,
         retain,
         optionsText,
+        optionAllowed,
         dependsOnSeries,
         setOptions,
         enhance,
