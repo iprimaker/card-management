@@ -320,7 +320,7 @@ window.APP_CONFIG = Object.freeze({
     "supabase.js": "546c8475d523",
     "album.css": "v181r116",
     "contact.css": "58f076a7e34c",
-    "shared.css": "v181r116",
+    "shared.css": "v181r117",
     "db-shards.js": "b89885aab170",
   };
   const moduleFiles = {
