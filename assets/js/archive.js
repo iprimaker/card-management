@@ -385,7 +385,7 @@
         byId("all-total").textContent = "";
         byId("all-series-progress").hidden = true;
         byId("all-progress-details").setAttribute("aria-expanded", "false");
-        byId("all-progress-count").textContent = "";
+        byId("all-progress-count").textContent = "読み込み中…";
         byId("all-filtered-count").textContent = "";
         byId("all-progress-bar").style.width = "0%";
         document
@@ -426,6 +426,7 @@
           return true;
         } catch (e) {
           if (request === viewGeneration && user === uid()) {
+            byId("all-progress-count").textContent = "取得率を確認できませんでした";
             status(window.CARD_ERROR.message(e), true);
             byId("all-status").append(retryButton(id));
           }

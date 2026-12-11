@@ -2264,7 +2264,7 @@
           const cards = all.filter((c) => values(c.series).includes(label));
           const got = cards.filter((c) => owned.has(c.id)).length;
           const rate = cards.length ? (got / cards.length) * 100 : 0;
-          return `<div class="progress-card progress-card-small"><div><span>${esc(window.CARD_MULTI_FILTER.edition(label))}</span><strong>${ownershipReady ? rate.toFixed(1) + "%" : "—"}</strong></div><div class="progress-track"><span style="width:${ownershipReady ? rate : 0}%"></span></div><p>${ownershipReady ? `取得済 ${window.CARD_UI.number(got)}枚 ／ 未取得 ${window.CARD_UI.number(cards.length - got)}枚` : "所持データを読み込み中"}</p></div>`;
+          return `<div class="progress-card progress-card-small"><div><span>${esc(window.CARD_MULTI_FILTER.edition(label))}</span><strong>${ownershipReady ? rate.toFixed(1) + "%" : "—"}</strong></div><div class="progress-track"><span style="width:${ownershipReady ? rate : 0}%"></span></div><p>${ownershipReady ? `取得済 ${window.CARD_UI.number(got)}枚 ／ 未取得 ${window.CARD_UI.number(cards.length - got)}枚` : "読み込み中…"}</p></div>`;
         })
         .join("");
     }
@@ -2676,7 +2676,7 @@
       $("progress-bar").style.width = (ownershipReady ? rate : 0) + "%";
       $("progress-count").textContent = ownershipReady
         ? `取得済 ${window.CARD_UI.number(got)}枚 ／ 未取得 ${window.CARD_UI.number(all.length - got)}枚`
-        : "所持データを読み込み中（設定が必要な場合は同梱の手順をご確認ください）";
+        : "読み込み中…";
       $("result-count").textContent =
         `見つかったカード ${window.CARD_UI.number(list.length)}枚`;
       $("filtered-rate").innerHTML = ownershipReady
@@ -8716,7 +8716,7 @@
           ready && all.length ? (complete / all.length) * 100 + "%" : "0%";
         $("verse-count").textContent = ready
           ? `収集済 ${window.CARD_UI.number(complete)}コーデ ／ 未収集 ${window.CARD_UI.number(all.length - complete)}コーデ`
-          : "所持データを確認中";
+          : "読み込み中…";
         const base = filtered(false),
           n = base.filter(collected).length;
         $("verse-filtered-rate").innerHTML = ready

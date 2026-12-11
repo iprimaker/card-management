@@ -39,15 +39,6 @@
     if (/アイカツ/u.test(summary)) return ['all'];
     return [];
   }
-  function label(entry) {
-    return String(entry.summary || '').normalize('NFKC')
-      .replace(/[（(][^）)]*[）)]/gu, '')
-      .replace(/(?:を)?(?:仮)?(?:追加|登録).*$/u, '')
-      .replace(/の(?:パラレル|シークレット|ミラクル)?(?:カード(?:と|・|及び|および)コーデ|コーデ(?:と|・|及び|および)カード|カード|コーデ)$/u, '')
-      .replace(/^おねがいアイプリ\s*/u, 'おねがい')
-      .replace(/^ひみつのアイプリ\s*/u, 'ひみつ')
-      .trim();
-  }
   function enqueue(series) {
     const now = Date.now();
     const items = entries.filter(entry => {
@@ -61,13 +52,12 @@
     const ids = items.map(entry => String(entry.id)).sort();
     if (JSON.stringify(queued.get(id)) === JSON.stringify(ids)) return;
     const kind = series.startsWith('verse-') || series === 'primagi' ? 'コーデ' : 'カード';
-    const labels = [...new Set(items.map(label).filter(Boolean))];
-    if (!labels.length) return;
+    const titles = [...new Set(items.map(entry => String(entry.summary).trim()))];
     queued.set(id, ids);
     window.CARD_SYSTEM_NOTICE.show({
       id, series, type: 'notice', repeat: 'once', acknowledgeOnDisplay: true,
       title: kind + '追加のお知らせ',
-      message: '以下の' + kind + 'を追加しました。\n\n' + labels.map(text => '・' + text).join('\n'),
+      message: '以下の' + kind + 'を追加しました。\n\n' + titles.map(text => '・' + text).join('\n'),
       supplement: '詳しくはカード登録情報をご確認ください。',
       // Stop displaying the group as soon as its earliest member expires.
       ends: new Date(Math.min(...items.map(entry => Date.parse(entry.updated_on) + duration))).toISOString(),

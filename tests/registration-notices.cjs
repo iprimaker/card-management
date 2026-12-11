@@ -47,7 +47,7 @@ const initial = [
         window.feed = data;
         window.reads = 0;
         window.jobs = [];
-        window.CARD_BUILD = 'v181r113';
+        window.CARD_BUILD = 'v181r114';
         window.CARD_NOTICE_CONTEXT = () => ({ ready: true, signedIn: true, series: window.scope, busy: window.saving });
         window.CARD_PAGE_LIFECYCLE = { watch: fn => { window.jobs.push(fn); fn(); }, repeat: fn => window.jobs.push(fn) };
         window.tick = () => window.jobs.forEach(fn => fn());
@@ -74,7 +74,7 @@ const initial = [
     console.log('PASS initial card notice');
     assert.equal(await open().locator('h2').innerText(), 'カード追加のお知らせ');
     const cardText = await open().locator('[data-message]').innerText();
-    assert.equal(cardText, '以下のカードを追加しました。\n\n・おねがいミルフィーカード Vol.3');
+    assert.equal(cardText, '以下のカードを追加しました。\n\n・おねがいアイプリ ミルフィーカード Vol.3のカードとコーデを追加');
     assert.equal(await open().locator('[data-supplement]').innerText(), '詳しくはカード登録情報をご確認ください。');
     assert.equal(await open().locator('[data-later]').isVisible(), false);
     assert.equal(await open().locator('[data-action]').innerText(), '確認しました');
@@ -90,7 +90,7 @@ const initial = [
     const coordinateText = await open().locator('[data-message]').innerText();
     assert.ok(coordinateText.includes('チャンスコーデ'));
     assert.ok(coordinateText.includes('Vol.2') && coordinateText.includes('Vol.3'));
-    assert.ok(!coordinateText.includes('15種') && !coordinateText.includes('個別'));
+    assert.ok(coordinateText.includes('（15種）') && !coordinateText.includes('個別'));
     await switchTo(null);
     await page.waitForTimeout(50);
     await switchTo('verse-onegai');
@@ -98,11 +98,11 @@ const initial = [
     console.log('PASS mixed additions and screen switch');
     await switchTo('encore');
     await open().waitFor();
-    assert.equal((await open().locator('[data-message]').innerText()).split('・').length, 2, 'same group appears once in combined modal');
+    assert.equal(await open().locator('[data-message]').innerText(), '以下のカードを追加しました。\n\n・アイカツ！アンコール 2弾のカードを追加（6枚）\n・アイカツ！アンコール 2弾のカードを追加（5枚）');
     await open().locator('[data-close]').click();
     await switchTo('aipri');
     await open().waitFor();
-    assert.ok((await open().locator('[data-message]').innerText()).includes('ひみつ6だん'));
+    assert.ok((await open().locator('[data-message]').innerText()).includes('ひみつのアイプリ 6だんのカードを追加（2枚）'));
     await open().locator('[data-action]').click();
     await switchTo('verse-himitsu');
     await open().waitFor();
@@ -115,7 +115,7 @@ const initial = [
     assert.equal(await open().count(), 0, 'saving defers notification');
     await page.evaluate(() => { window.saving = false; window.tick(); });
     await open().waitFor();
-    assert.ok((await open().locator('[data-message]').innerText()).includes('おねがい6だん'));
+    assert.ok((await open().locator('[data-message]').innerText()).includes('おねがいアイプリ 6だんのカードを追加（3枚）'));
     await open().locator('[data-action]').click();
     await page.evaluate(({ item, now }) => { window.saving = true; window.now = now; window.feed = [item]; window.tick(); }, { item: entry(203, 'おねがいアイプリ 7だんのカードを追加（1枚）', 71), now: now + hour / 2 });
     await page.waitForTimeout(1400);
@@ -130,6 +130,6 @@ const initial = [
     await page.evaluate(() => window.CARD_SYSTEM_NOTICE.show({ id: 'existing-notice', title: '既存通知', message: '既存', repeat: 'once' }));
     assert.equal(await open().count(), 0);
     assert.deepEqual(errors, []);
-    console.log('PASS: scopes, mixed additions, summary-only design, grouping, mobile width, reload/switch once-only, new updates, saving, 72-hour boundary, existing notices');
+    console.log('PASS: scopes, mixed additions, registration titles with quantities, grouping, mobile width, reload/switch once-only, new updates, saving, 72-hour boundary, existing notices');
   } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode = 1; });
