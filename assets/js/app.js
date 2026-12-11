@@ -305,7 +305,7 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "v181r109",
+    "album.js": "v181r111",
     "archive.js": "v181r110",
     "common.js": "v181r104",
     "contact.js": "9136d5256fda",
@@ -313,7 +313,7 @@ window.APP_CONFIG = Object.freeze({
     "image-share.js": "v181r101",
     "list.js": "v181r109",
     "login.js": "111394696688",
-    "public.js": "v181r110",
+    "public.js": "v181r111",
     "qr-encoder.js": "081f298a0ce2",
     "qr-tools.js": "v181r96",
     "qr.js": "6c663015921d",

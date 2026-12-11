@@ -881,7 +881,7 @@
                     const p = parts.get(id);
                     return `<article>${window.CARD_PRIMAGI.verseImage(p?.image) ? `<img src="${esc(window.CARD_PRIMAGI.verseImage(p?.image))}" alt="${esc(p?.slot)}">` : window.CARD_UI.coordinatePlaceholder(p?.slot || "part")}<span>${esc(p?.slot)}${scope === "verse-primagi" ? " · " + esc(p?.metadata?.name || "未取得") : ""} ／ ${p?.buzz == null ? (scope === "verse-primagi" ? "ワッチャ未取得" : "BP未取得") : `${p.buzz} ${scope === "verse-primagi" ? "ワッチャ" : "バズパワー"}`}</span>${browseOnly ? "" : `<small class="public-part-state ${(quantities.get(id) || 0) > 0 ? "is-yes" : "is-no"}">${(quantities.get(id) || 0) > 0 ? "持っている " + quantities.get(id) + "枚" : "持っていない"}</small>`}</article>`;
                   })
-                  .join("")}</div>`
+                  .join("")}</div>${c.metadata?.part_structure_status === "provisional_four" ? '<p class="public-provisional-parts">パーツ構成の資料が未確認のため、暫定で4種（トップス・ボトムス・シューズ・アクセ）として登録しています。実際の構成と異なる場合があります。</p>' : ""}`
               : ""
           }`;
       }
