@@ -305,22 +305,22 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
-    "album.js": "v181r114",
+    "album.js": "v181r116",
     "archive.js": "v181r114",
     "common.js": "v181r104",
     "contact.js": "9136d5256fda",
     "image-export.js": "34ee6f668ccf",
     "image-share.js": "v181r101",
-    "list.js": "v181r109",
+    "list.js": "v181r116",
     "login.js": "111394696688",
-    "public.js": "v181r111",
+    "public.js": "v181r116",
     "qr-encoder.js": "081f298a0ce2",
     "qr-tools.js": "v181r96",
     "qr.js": "6c663015921d",
     "supabase.js": "546c8475d523",
-    "album.css": "v181r103",
+    "album.css": "v181r116",
     "contact.css": "58f076a7e34c",
-    "shared.css": "v181r103",
+    "shared.css": "v181r116",
     "db-shards.js": "b89885aab170",
   };
   const moduleFiles = {

@@ -291,7 +291,7 @@
       const selector = [
         "select[data-filter]",
         "select[data-all-filter]",
-        "select[data-public-filter]",
+        'select[data-public-filter][multiple]',
         "#verse-series",
         "#verse-group",
         "#primagi-rarity",

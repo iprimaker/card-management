@@ -32,14 +32,14 @@
       href="./assets/css/developer-info.css?v=v181r24-65255a75c5c2"
     />
     <link rel="stylesheet" href="./assets/css/system-notices.css?v=v181r50-close">
-    <script defer src="./assets/js/system-notices.js?v=v181r114"></script>
+    <script defer src="./assets/js/system-notices.js?v=v181r116"></script>
     <link rel="stylesheet" href="./assets/css/card-detail-motion.css?v=v181r73-modal">
-    <script defer src="./assets/js/network.js?v=v181r114"></script>
-    <script defer src="./assets/js/registration-notices.js?v=v181r114"></script>
+    <script defer src="./assets/js/network.js?v=v181r116"></script>
+    <script defer src="./assets/js/registration-notices.js?v=v181r116"></script>
     <script defer src="./assets/js/diagnostics.js?v=v181r107"></script>
     <script
       defer
-      src="./assets/js/app.js?v=v181r114"
+      src="./assets/js/app.js?v=v181r116"
     ></script>
     <link rel="stylesheet" href="./assets/css/play-mode.css?v=v181r46-fb3fdda62465">
     <script defer src="./assets/js/play-mode.js?v=v181r96"></script>
@@ -109,23 +109,23 @@
             </div>
             <div id="public-filtered-rate"></div>
           </div>
-          <details class="public-filters">
+          <details class="public-filters filter-panel">
             <summary>
               <span id="public-filter-label">カードを絞り込む</span
               ><span id="public-filter-count"></span>
             </summary>
-            <div>
-              <label
+            <div class="filter-content">
+              <label class="search-label"
                 >フリーワード検索<input
                   id="public-query"
                   type="search"
                   placeholder="名前・コードなど"
                   autocomplete="off"
               /></label>
-              <div id="public-fields"></div>
-              <button id="public-reset" type="button">
+              <div id="public-fields" class="filter-grid"></div>
+              <div class="filter-footer"><button class="text-button" id="public-reset" type="button">
                 すべての絞り込みを解除
-              </button>
+              </button></div>
             </div>
           </details>
           <div

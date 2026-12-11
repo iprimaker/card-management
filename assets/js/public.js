@@ -514,21 +514,62 @@
       }
       function fields() {
         if (archive()) {
-          const excluded = new Set(["だん数", "カード名", "カードナンバー", "カードNo."]);
+          const preferred = [
+            "だん数",
+            "タイプ",
+            "ブランド",
+            "レアリティ",
+            "カテゴリー",
+            "キャラ名",
+            "ラッキースター",
+            "星座",
+            "ロマンス",
+            "レベル",
+            "ユニットタイプ",
+            "イラストレーター",
+            "学園",
+            "コスメ",
+            "ラインナップ",
+            "収録セット",
+            "フレーム",
+            "カード種別",
+          ];
+          const excluded = new Set([
+            "カード画像",
+            "カード番号",
+            "カード名",
+            "備考",
+            "説明",
+            "スキル",
+            "ユニットスキル",
+            "アピールポイント",
+            "AP",
+            "ドレスアピール",
+            "コーデ",
+            "ドレスグリッター",
+            "グレードアップ",
+            "単体効果",
+            "アクセ効果",
+            "コスメの効果",
+            "お知らせ",
+            "配布",
+          ]);
+
+          const available = [...new Set(items.flatMap(card => Object.keys(card.details || {})))]
+            .filter(key => !excluded.has(key) && key !== "だん数");
+          const keys = [...preferred.filter(key => available.includes(key)), ...available.filter(key => !preferred.includes(key))];
           return [
             ["series", scope === "all-academy" ? "収録区分" : "弾数"],
-            ...[...new Set(items.flatMap((c) => Object.keys(c.details || {})))]
-              .filter((k) => !excluded.has(k))
-              .map((k) => ["archive:" + k, window.CARD_UI.label(k)]),
+            ...keys.map(key => ["archive:" + key, window.CARD_UI.label(key)]),
           ];
         }
         return verse()
           ? [
-              ["series", scope === "verse-primagi" ? "章" : "弾数"],
-              ["group", scope === "verse-primagi" ? "入手方法" : "ガチャ・キャンペーン"],
               ...(scope === "verse-primagi"
-                ? [["primagi-verse-compat", "アイプリバース対応"]]
+                ? [["primagi-verse-compat", "アイプリバース対応"], ["rarity", "レアリティ"]]
                 : []),
+              ["series", scope === "verse-primagi" ? "章" : "弾数"],
+              ["group", "ガチャ・キャンペーン"],
             ]
           : scope === "aikatsu"
             ? [
@@ -554,10 +595,25 @@
       }
 
       function fieldValues(c, key) {
-        if (key.startsWith("archive:"))
-          return values(c.details?.[key.slice(8)]).length
-            ? values(c.details[key.slice(8)])
-            : ["未取得"];
+        if (key === "favorite")
+          return snapshot?.share_favorites === true && snapshot.favorites?.includes(c.id) ? ["only"] : [];
+        if (key === "trade") {
+          if (snapshot?.share_trade !== true) return [];
+          return (snapshot.trades || []).filter(row =>
+            row.kind === (verse() ? "coordinate" : "card") && row.target_id === c.id ||
+            verse() && row.kind === "part" && (c.part_ids || []).some(id => String(id) === row.target_id)
+          ).map(row => row.side);
+        }
+        if (key === "duplicate") {
+          const count = verse() ? fullQuantities.get(c.id) : quantities.get(c.id);
+          const duplicated = (count || 0) >= 2 ||
+            verse() && (c.part_ids || []).some(id => (quantities.get(id) || 0) >= 2);
+          return duplicated ? ["only"] : [];
+        }
+        if (key.startsWith("archive:")) {
+          const data = values(c.details?.[key.slice(8)]).filter(value => value && value !== "-");
+          return data.length ? data.map(value => value.normalize("NFKC")) : ["__unknown__"];
+        }
         if (key === "primagi-verse-compat") {
           const api = window.CARD_PRIMAGI_VERSE_COMPAT;
           return [api.labels[api.coordinateStatus(c, parts)]];
@@ -567,27 +623,22 @@
           : key === "group"
             ? groups(c)
             : key === "rarity"
-              ? [rarity(c)]
+              ? verse() ? String(c.rarity || "").split(" ／ ").filter(Boolean) : [rarity(c)]
               : key === "songs"
                 ? values(c.songs).map(songFilterValue)
                 : values(c[key]);
       }
       function filtered(includeOwned = true) {
-        const q = normal($("public-query").value);
+        const terms = $("public-query").value.normalize("NFKC").toLowerCase().trim().split(/\s+/).filter(Boolean).map(normal);
+        const codeText = text => normal(text).replace(/[-‐‑‒–—―−\s]/g, "");
         return items.filter(
           (c) =>
-            (!q ||
-              normal(
-                [
-                  c.code,
-                  c.name,
-                  c.character,
-                  ...(c.part_ids || []).map((id) => parts.get(id)?.metadata?.name || ""),
-                  ...(archive() ? [c.series, ...Object.values(c.details || {}).flat()].flat() : []),
-                  ...values(c.songs),
-                  ...groups(c),
-                ].join(" "),
-              ).includes(q)) &&
+            terms.every(term => normal([
+              c.code, c.name, c.character, c.brand, c.type, c.category,
+              ...(c.part_ids || []).map(id => parts.get(id)?.metadata?.name || ""),
+              ...(archive() ? [c.series, ...Object.values(c.details || {}).flat()].flat() : []),
+              ...values(c.songs), ...groups(c), ...series(c),
+            ].join(" ")).includes(term) || codeText(c.code || "").includes(codeText(term))) &&
             Object.entries(filters).every(([key, value]) =>
               window.CARD_MULTI_FILTER.matches(fieldValues(c, key), value),
             ) &&
@@ -595,6 +646,8 @@
         );
       }
       function fillFields() {
+        if (snapshot?.share_favorites !== true) delete filters.favorite;
+        if (snapshot?.share_trade !== true) delete filters.trade;
         const definitions = fields();
         if (scope === "aikatsu" && filters.variant)
           filters.variant = window.CARD_MULTI_FILTER.pack(
@@ -610,30 +663,53 @@
         }
         $("public-fields").innerHTML = definitions
           .map(([key, label]) => {
-            const rows = items.filter((c) =>
-              Object.entries(filters).every(
-                ([k, v]) => k === key || window.CARD_MULTI_FILTER.matches(fieldValues(c, k), v),
-              ),
-            );
-            const options = [
-              ...new Set(rows.flatMap((c) => fieldValues(c, key)).filter(value =>
-                value && window.CARD_MULTI_FILTER.optionAllowed(key, value, scope))),
-            ].sort((a, b) =>
-              key === "series"
-                ? scope === "verse-primagi"
-                  ? window.CARD_PRIMAGI.chapterRank(b) - window.CARD_PRIMAGI.chapterRank(a) ||
-                    String(b).localeCompare(String(a), "ja", { numeric: true })
-                  : String(b).localeCompare(String(a), "ja", { numeric: true })
-                : String(a).localeCompare(String(b), "ja", { numeric: true }),
-            );
-            options.unshift(
-              ...window.CARD_MULTI_FILTER.values(filters[key]).filter(
-                (value) => !options.includes(value),
-              ),
-            );
-            return `<label>${esc(label)}<select multiple data-public-filter="${esc(key)}"><option value="">すべて</option>${options.map((v) => `<option value="${esc(v)}" ${window.CARD_MULTI_FILTER.values(filters[key]).includes(v) ? "selected" : ""}>${esc(window.CARD_UI.value(key, key === "series" ? chapterLabel(v) : v))}</option>`).join("")}</select></label>`;
+            const depends = window.CARD_MULTI_FILTER.dependsOnSeries(key, scope) || key === "group";
+            const rows = depends && filters.series
+              ? items.filter(card => window.CARD_MULTI_FILTER.matches(series(card), filters.series))
+              : items;
+            const rank = label => {
+              const text = String(label).normalize("NFKC");
+              if (scope === "verse-primagi") return window.CARD_PRIMAGI.chapterRank(text);
+              const number = text.match(/(\d+)\s*(?:だん|弾)/);
+              return number ? (text.includes("リング") ? 1000000 : 0) + Number(number[1]) : -1;
+            };
+            const options = [...new Set(rows.flatMap(card => key === "group"
+              ? (card.appearances || []).filter(appearance =>
+                  (!Array.isArray(snapshot?.series_filter) || snapshot.series_filter.includes(appearance.series)) &&
+                  window.CARD_MULTI_FILTER.matches(appearance.series, filters.series)
+                ).map(appearance => appearance.group)
+              : fieldValues(card, key)).filter(value =>
+                value && window.CARD_MULTI_FILTER.optionAllowed(key, value, scope)))].sort((a, b) => {
+                if (key === "rarity" && scope === "aikatsu") {
+                  const order = ["ER", "PR", "R", "N"];
+                  return (order.includes(a) ? order.indexOf(a) : 99) -
+                    (order.includes(b) ? order.indexOf(b) : 99) || a.localeCompare(b, "ja");
+                }
+                if (key === "series" && !archive()) return rank(b) - rank(a) || a.localeCompare(b, "ja", { numeric: true });
+                if (key === "group") {
+                  const stars = text => Math.max(0, ...(text.match(/[★☆]+/g) || []).map(part => part.length));
+                  return stars(b) - stars(a) || a.localeCompare(b, "ja");
+                }
+                return a.localeCompare(b, "ja", { numeric: true });
+              });
+            if (key.startsWith("archive:")) {
+              const missing = options.indexOf("__unknown__");
+              if (missing >= 0) options.splice(missing, 1);
+              if (!depends || !filters.series || rows.some(card => fieldValues(card, key).includes("__unknown__")))
+                options.push("__unknown__");
+            }
+            filters[key] = window.CARD_MULTI_FILTER.retain(filters[key], options);
+            return `<label>${esc(label)}<select multiple data-public-filter="${esc(key)}"><option value="">すべて</option>${options.map((v) => `<option value="${esc(v)}" ${window.CARD_MULTI_FILTER.values(filters[key]).includes(v) ? "selected" : ""}>${esc(v === "__unknown__" ? "未取得・未設定" : window.CARD_UI.value(key, key === "series" ? chapterLabel(v) : v))}</option>`).join("")}</select></label>`;
           })
-          .join("");
+          .join("") + (!browseOnly ? [
+            ...(snapshot.share_favorites === true
+              ? [["favorite", "お気に入り", [["only", "☆ お気に入りのみ"]]]] : []),
+            ["duplicate", "重複", [["only", "重複あり"]]],
+            ...(snapshot.share_trade === true
+              ? [["trade", "譲渡関係", [["offer", "譲れるもの"], ["want", "求めるもの"]]]] : []),
+          ].map(([key, label, options]) =>
+            `<label class="${key}-filter"><span class="filter-label">${label}<button type="button" class="filter-clear" data-public-clear="${key}" ${filters[key] ? "" : "disabled"}>解除</button></span><select data-public-filter="${key}"><option value="">すべて</option>${options.map(([value, text]) => `<option value="${value}" ${filters[key] === value ? "selected" : ""}>${text}</option>`).join("")}</select></label>`
+          ).join("") : "");
       }
       function image(c, large = false) {
         const url = verse()
@@ -781,7 +857,9 @@
             .filter(([, v]) => v)
             .map(
               ([key, value]) =>
-                `<button class="filter-chip" type="button" data-public-clear="${esc(key)}">${esc(fields().find(([k]) => k === key)?.[1] || key)}：${esc(window.CARD_MULTI_FILTER.text(value, (choice) => window.CARD_UI.value(key, key === "series" ? chapterLabel(choice) : choice)))}<span aria-hidden="true">×</span></button>`,
+                `<button class="filter-chip" type="button" data-public-clear="${esc(key)}">${esc(fields().find(([k]) => k === key)?.[1] || ({ duplicate: "重複", favorite: "お気に入り", trade: "譲渡関係" }[key] || key))}：${esc(window.CARD_MULTI_FILTER.text(value, (choice) => ["duplicate", "favorite", "trade"].includes(key)
+                  ? ({ duplicate: "重複あり", favorite: "☆ お気に入りのみ", trade: choice === "offer" ? "譲れるもの" : "求めるもの" }[key])
+                  : window.CARD_UI.value(key, key === "series" ? chapterLabel(choice) : choice)))}<span aria-hidden="true">×</span></button>`,
             )
             .join("") +
           ($("public-query").value.trim()
@@ -1087,7 +1165,7 @@
                 return n ? (x.includes("リング") ? 1000000 : 0) + Number(n[1]) : -1;
               };
               const latest = [...new Set(items.flatMap(series))]
-                .filter((t) => rank(t) >= 0 && (!(scope === "onegai" || scope === "verse-onegai") || Date.now() >= Date.parse("2026-12-03T00:00:00+09:00") || rank(t) <= 4))
+                .filter((t) => rank(t) >= 0 && (scope !== "aikatsu" || Date.now() >= Date.parse("2026-12-17T00:00:00+09:00") || rank(t) <= 1) && (!(scope === "onegai" || scope === "verse-onegai") || Date.now() >= Date.parse("2026-12-03T00:00:00+09:00") || rank(t) <= 4))
                 .sort((a, b) => rank(b) - rank(a))[0];
               if (latest && !archive() && !(browseOnly && initialBrowsePreset?.explicit && !browsePresetApplied)) filters.series = latest;
               scopeFilters.set(scope, filters);
@@ -1225,7 +1303,7 @@
         const refreshed = [...$("public-fields").querySelectorAll("select")].find(
           (input) => input.dataset.publicFilter === key,
         );
-        if (refreshed) {
+        if (refreshed?.multiple) {
           window.CARD_MULTI_FILTER.enhance(refreshed);
           refreshed.closest(".multi-filter").open = true;
         }

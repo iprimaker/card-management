@@ -6843,6 +6843,8 @@
         seriesFilters = {},
         confirmedScopes = [],
         confirmedFilters = {},
+        confirmedOptions = { favorites: false, trade: false },
+        shareOptions = { favorites: false, trade: false },
         mutations = [],
         savingSettings = false,
         settingsLoaded = false,
@@ -6863,7 +6865,7 @@
     <section class="share-method share-method-url" aria-labelledby="share-url-heading">
       <h3 id="share-url-heading">URLで共有</h3>
       <p class="share-method-description">公開するアルバムを選んで、閲覧用URLを発行できます。</p>
-      <details class="share-help"><summary>公開する情報・URLの取り扱い</summary><div><dl><dt>表示される情報</dt><dd>ニックネーム、「〇〇のカードアルバム」、公開をONにしたアルバムの、選択した弾数の所持状況・所持数。</dd><dt>表示されない情報</dt><dd>アルバムID・メールアドレス・お気に入り・譲求。URLにもアルバムIDは含まれません。</dd><dt>公開範囲と有効期間</dt><dd>URLを知っている方は登録・ログインなしで閲覧できます。URLは削除するまで有効で、ログアウト後も継続します。</dd><dt>変更の反映</dt><dd>公開設定と所持状況は同じURLへ反映されます。閲覧中も通信がつながっている間は自動更新されます。共有文の所持率は公開範囲に対して計算した値で、送信後は自動更新されません。</dd><dt>公開をやめるとき</dt><dd>種類ごとにOFFにするか、共有URLを削除してください。既に閲覧・保存・送信された情報は取り消せません。</dd></dl></div></details><div class="share-scope-settings">${Object.entries(
+      <details class="share-help"><summary>公開する情報・URLの取り扱い</summary><div><dl><dt>表示される情報</dt><dd>ニックネーム、「〇〇のカードアルバム」、公開をONにしたアルバムの、選択した弾数の所持状況・所持数。お気に入り・譲渡・交換希望は、それぞれ共有をONにした場合に公開されます。</dd><dt>表示されない情報</dt><dd>アルバムID・メールアドレス・登録QRコード。URLにもアルバムIDは含まれません。</dd><dt>公開範囲と有効期間</dt><dd>URLを知っている方は登録・ログインなしで閲覧できます。URLは削除するまで有効で、ログアウト後も継続します。</dd><dt>変更の反映</dt><dd>公開設定と所持状況は同じURLへ反映されます。閲覧中も通信がつながっている間は自動更新されます。共有文の所持率は公開範囲に対して計算した値で、送信後は自動更新されません。</dd><dt>公開をやめるとき</dt><dd>種類ごとにOFFにするか、共有URLを削除してください。既に閲覧・保存・送信された情報は取り消せません。</dd></dl></div></details><div class="share-scope-settings">${Object.entries(
         labels,
       )
         .map(
@@ -6872,7 +6874,17 @@
         )
         .join(
           "",
-        )}</div><p class="share-live-note">公開設定・所持状況は、発行済みのURLへ自動で反映されます。</p><p id="share-settings-status" role="status"></p><button type="button" id="share-issue" class="share-issue">所持状況を公開する</button><div id="share-link-area" hidden><label>閲覧用URL<input id="share-link-value" readonly type="text"></label><button type="button" id="share-send" class="share-send">所持率とURLを共有</button><div class="share-link-actions"><button type="button" id="share-link-copy">URLをコピー</button><a id="share-link-open" target="_blank" rel="noopener noreferrer">閲覧画面を開く</a></div></div><div id="share-restore-area" hidden><label>以前の共有URL<input id="share-restore-input" type="url" placeholder="発行済みのURLを貼り付け" autocomplete="off"></label><button type="button" id="share-restore">このURLを引き継ぐ</button></div><button type="button" id="share-delete" hidden>このURLの公開を終了</button>
+        )}</div><div class="share-optional-settings share-scope-settings">
+      <p>共有先で表示・絞り込みできる情報</p>
+      <div class="share-scope-row">
+        <span>お気に入りを共有</span>
+        <button type="button" role="switch" aria-checked="false" data-share-option="favorites" aria-label="お気に入りを共有"><span aria-hidden="true"></span></button>
+      </div>
+      <div class="share-scope-row">
+        <span>譲渡・交換希望を共有</span>
+        <button type="button" role="switch" aria-checked="false" data-share-option="trade" aria-label="譲渡・交換希望を共有"><span aria-hidden="true"></span></button>
+      </div>
+    </div><p class="share-live-note">公開設定・所持状況は、発行済みのURLへ自動で反映されます。</p><p id="share-settings-status" role="status"></p><button type="button" id="share-issue" class="share-issue">所持状況を公開する</button><div id="share-link-area" hidden><label>閲覧用URL<input id="share-link-value" readonly type="text"></label><button type="button" id="share-send" class="share-send">所持率とURLを共有</button><div class="share-link-actions"><button type="button" id="share-link-copy">URLをコピー</button><a id="share-link-open" target="_blank" rel="noopener noreferrer">閲覧画面を開く</a></div></div><div id="share-restore-area" hidden><label>以前の共有URL<input id="share-restore-input" type="url" placeholder="発行済みのURLを貼り付け" autocomplete="off"></label><button type="button" id="share-restore">このURLを引き継ぐ</button></div><button type="button" id="share-delete" hidden>このURLの公開を終了</button>
     </section>
     <div id="share-delete-confirm" hidden role="group" aria-labelledby="share-delete-title"><strong id="share-delete-title">共有URLを削除しますか？</strong><p>今のURLは無効になり、閲覧できなくなります。カードや所持記録は残ります。再び公開する場合は、新しいURLを発行できます。</p><div><button type="button" id="share-delete-cancel">キャンセル</button><button type="button" id="share-delete-yes">URLを削除</button></div></div>`;
       document.body.append(dialog);
@@ -6925,6 +6937,10 @@
           : null;
       }
       function update() {
+        dialog.querySelectorAll("[data-share-option]").forEach(button => {
+          button.setAttribute("aria-checked", String(shareOptions[button.dataset.shareOption]));
+          button.disabled = !settingsLoaded || busy;
+        });
         dialog.querySelectorAll("[data-share-scope]").forEach((b) => {
           b.setAttribute(
             "aria-checked",
@@ -7078,6 +7094,10 @@
           data.series_filters && typeof data.series_filters === "object"
             ? data.series_filters
             : {};
+        confirmedOptions = {
+          favorites: data.share_favorites === true,
+          trade: data.share_trade === true,
+        };
         optimisticState();
         hasLink = data.has_link === true;
         token = data.token || null;
@@ -7095,6 +7115,8 @@
         settingsCheck = null;
         confirmedScopes = [];
         confirmedFilters = {};
+        confirmedOptions = { favorites: false, trade: false };
+        shareOptions = { ...confirmedOptions };
         seriesFilters = {};
         dialog.querySelectorAll("[data-series-panel]").forEach((panel) => {
           panel.hidden = true;
@@ -7174,8 +7196,11 @@
       function optimisticState() {
         const active = new Set(confirmedScopes);
         seriesFilters = { ...confirmedFilters };
+        shareOptions = { ...confirmedOptions };
         for (const change of mutations) {
-          if (change.kind === "scope") {
+          if (change.kind === "option") {
+            shareOptions[change.option] = change.value;
+          } else if (change.kind === "scope") {
             if (change.value) active.add(change.scope);
             else active.delete(change.scope);
           } else if (change.value === null) delete seriesFilters[change.scope];
@@ -7221,12 +7246,11 @@
             const result = await host
               .client()
               .rpc(
-                change.kind === "scope"
-                  ? "card_album_share_set_scope"
-                  : "card_album_share_set_series",
-                change.kind === "scope"
-                  ? { p_scope: change.scope, p_enabled: change.value }
-                  : { p_scope: change.scope, p_series: change.value },
+                change.kind === "option" ? "card_album_share_set_options"
+                  : change.kind === "scope" ? "card_album_share_set_scope" : "card_album_share_set_series",
+                change.kind === "option" ? { p_option: change.option, p_enabled: change.value }
+                  : change.kind === "scope" ? { p_scope: change.scope, p_enabled: change.value }
+                    : { p_scope: change.scope, p_series: change.value },
               );
             if (g !== generation || uid !== current()) return;
             if (result.error) throw result.error;
@@ -7237,6 +7261,13 @@
             )
               throw Error("公開状態を確認できませんでした。");
             let data = result.data;
+            if (change.kind === "option" &&
+                data[change.option === "favorites" ? "share_favorites" : "share_trade"] !== change.value)
+              throw Error("公開設定を確認できませんでした。");
+            confirmedOptions = {
+              favorites: data.share_favorites === true,
+              trade: data.share_trade === true,
+            };
             if (
               change.kind === "series" &&
               !Object.prototype.hasOwnProperty.call(data, "series_filters")
@@ -7501,6 +7532,13 @@
           publicPageURL,
         );
       };
+      dialog.querySelectorAll("[data-share-option]").forEach(button => {
+        button.onclick = () => queueChange({
+          kind: "option",
+          option: button.dataset.shareOption,
+          value: !shareOptions[button.dataset.shareOption],
+        });
+      });
       $("share-settings-close").onclick = () => dialog.close();
       $("ownership-export-open").onclick = open;
       window.CARD_SHARE = { sync, reset, open, publicPageURL };

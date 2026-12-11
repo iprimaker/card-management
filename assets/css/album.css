@@ -11891,7 +11891,7 @@ body.game-aipri #collection #total:where(.style-album, .style-album *),
   touch-action: manipulation;
 }
 #ownership-share-dialog
-  [data-share-scope]:where(.style-album, .style-album *, .style-shared, .style-shared *) {
+  :is([data-share-scope], [data-share-option]):where(.style-album, .style-album *, .style-shared, .style-shared *) {
   box-sizing: border-box;
   align-self: center;
   justify-self: end;
@@ -11902,7 +11902,7 @@ body.game-aipri #collection #total:where(.style-album, .style-album *),
   touch-action: manipulation;
 }
 #ownership-share-dialog
-  [data-share-scope]
+  :is([data-share-scope], [data-share-option])
   > span:where(.style-album, .style-album *, .style-shared, .style-shared *) {
   width: 19px;
   height: 19px;
