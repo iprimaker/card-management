@@ -56,6 +56,10 @@
     release(state);
     state.animation?.cancel();
     state.animation = null;
+    for (const animation of state.returnAnimations || []) animation.cancel();
+    state.returnAnimations = [];
+    state.returnLabel?.remove();
+    state.returnLabel = null;
     dialog.style.visibility = state.visibility;
     delete dialog.dataset.menuPhase;
     const source = state.source;
@@ -138,17 +142,65 @@
     const state = states.get(dialog);
     if (!state || !dialog.open || dialog.dataset.menuPhase === 'closing') return;
     const start = dialog.getBoundingClientRect();
-    const radius = getComputedStyle(dialog).borderRadius;
+    const surface = getComputedStyle(dialog);
+    const radius = surface.borderRadius;
+    const padding = surface.padding;
+    const shadow = surface.boxShadow;
+    const header = dialog.querySelector('.album-menu-modal-header');
+    const headerIcon = header.querySelector('.album-menu-symbol').getBoundingClientRect();
+    const headerOpacity = getComputedStyle(header).opacity;
+    const bodies = [...dialog.querySelectorAll('.album-menu-modal-body')].map(node => [node, getComputedStyle(node).opacity]);
     const ticket = ++state.sequence;
     dialog.dataset.menuPhase = 'closing';
     dialog.style.visibility = state.visibility;
     document.body.classList.remove('album-modal-active');
     state.animation?.cancel(); state.animation = null;
+    state.returnAnimations = [];
     const source = state.source;
     const visible = source?.isConnected && !source.hidden && source.closest('#nav') && (innerWidth > 760 || document.getElementById('nav')?.classList.contains('open'));
     const target = visible ? source.getBoundingClientRect() : null;
     if (!reduced.matches) {
-      state.animation = target?.width ? dialog.animate([rectFrame(start,radius),rectFrame(target,getComputedStyle(source).borderRadius)],{duration:290,easing:'cubic-bezier(.4,0,.35,1)',fill:'forwards'}) : dialog.animate([{opacity:1},{opacity:0}],{duration:290,fill:'forwards'});
+      const duration = 240;
+      const easing = 'cubic-bezier(.3,0,.2,1)';
+      // Fade the existing content before its narrow closing layout can reflow.
+      for (const [node, opacity] of bodies) {
+        state.returnAnimations.push(node.animate([{opacity},{opacity:0}], {duration:80,fill:'forwards'}));
+      }
+      if (target?.width) {
+        const buttonStyle = getComputedStyle(source);
+        const sourceIcon = source.querySelector('.album-menu-symbol').getBoundingClientRect();
+        const label = document.createElement('div');
+        label.className = 'album-menu-return-label';
+        label.setAttribute('aria-hidden', 'true');
+        label.inert = true;
+        label.append(...[...source.children].map(child => child.cloneNode(true)));
+        Object.assign(label.style, {
+          position:'fixed',boxSizing:'border-box',display:'flex',alignItems:'center',
+          gap:buttonStyle.gap,padding:buttonStyle.padding,borderStyle:'solid',
+          borderWidth:buttonStyle.borderWidth,borderColor:'transparent',
+          width:target.width+'px',height:target.height+'px',margin:'0',
+          font:buttonStyle.font,color:buttonStyle.color,background:'transparent',
+          whiteSpace:'nowrap',pointerEvents:'none',zIndex:'10'
+        });
+        // The label travels independently of the dialog's padding and clipped
+        // contents, and finishes at exactly the source button's icon/text position.
+        const headerVisible = headerIcon.top >= start.top && headerIcon.bottom <= start.bottom;
+        const left = (headerVisible ? headerIcon.left : start.left + 18) - (sourceIcon.left - target.left);
+        const top = (headerVisible ? headerIcon.top : start.top + 16) - (sourceIcon.top - target.top);
+        label.style.left = left+'px'; label.style.top = top+'px';
+        dialog.append(label); state.returnLabel = label;
+        state.returnAnimations.push(header.animate([{opacity:0},{opacity:0}], {duration,fill:'forwards'}));
+        state.returnAnimations.push(label.animate([
+          {left:left+'px',top:top+'px',opacity:headerVisible ? headerOpacity : 0},
+          {left:target.left+'px',top:target.top+'px',opacity:1}
+        ], {duration,easing,fill:'forwards'}));
+        state.animation = dialog.animate([
+          {...rectFrame(start,radius),padding,boxShadow:shadow},
+          {...rectFrame(target,buttonStyle.borderRadius),padding:'0px',boxShadow:buttonStyle.boxShadow}
+        ], {duration,easing,fill:'forwards'});
+      } else {
+        state.animation = dialog.animate([{opacity:1},{opacity:0}], {duration,fill:'forwards'});
+      }
       await state.animation.finished.catch(() => {});
     }
     if (ticket !== state.sequence || !dialog.open) return;
