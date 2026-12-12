@@ -20645,6 +20645,7 @@ html body dialog:is([data-menu-phase="opening"],[data-menu-phase="closing"]) .al
     background:#fff !important; box-shadow:-1px 2px 6px #86526b14 !important; color:inherit;
     opacity:0; visibility:hidden; transform:translateX(calc(100% + 20px)); pointer-events:none;
     transition:transform 300ms cubic-bezier(.22,.75,.23,1),opacity 200ms,visibility 300ms;
+    transition-delay:var(--menu-delay,0ms);
   }
   html body #nav#nav > .album-menu-action { padding:7px 14px 7px 12px !important; justify-content:flex-start !important; text-align:left !important; font-size:14px !important; font-weight:600 !important; line-height:1.5; }
   html body #nav#nav > :is(.album-menu-action,#game-switch):not([hidden]) { display:flex !important; }
