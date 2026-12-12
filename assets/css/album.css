@@ -20640,7 +20640,7 @@ html body dialog:is([data-menu-phase="opening"],[data-menu-phase="closing"]) .al
     background:transparent; border:0; border-radius:0; box-shadow:none; pointer-events:none;
   }
   html body #nav#nav > :is(.album-menu-action,#game-switch) {
-    --menu-delay:0ms; box-sizing:border-box; width:100% !important; min-width:0; max-width:none; min-height:48px; margin:0 !important;
+    box-sizing:border-box; width:100% !important; min-width:0; max-width:none; min-height:48px; margin:0 !important;
     border:1px solid var(--line) !important; border-right:0 !important; border-radius:14px 0 0 14px !important;
     background:#fff !important; box-shadow:-1px 2px 6px #86526b14 !important; color:inherit;
     opacity:0; visibility:hidden; transform:translateX(calc(100% + 20px)); pointer-events:none;
@@ -20648,7 +20648,7 @@ html body dialog:is([data-menu-phase="opening"],[data-menu-phase="closing"]) .al
   }
   html body #nav#nav > .album-menu-action { padding:7px 14px 7px 12px !important; justify-content:flex-start !important; text-align:left !important; font-size:14px !important; font-weight:600 !important; line-height:1.5; }
   html body #nav#nav > :is(.album-menu-action,#game-switch):not([hidden]) { display:flex !important; }
-  html body #nav#nav.open > :is(.album-menu-action,#game-switch) { opacity:1; visibility:visible; transform:translateX(0); pointer-events:auto; transition-delay:var(--menu-delay); }
+  html body #nav#nav.open > :is(.album-menu-action,#game-switch) { opacity:1; visibility:visible; transform:translateX(0); pointer-events:auto; transition-delay:var(--menu-delay,0ms); }
   #nav #ownership-export-open { --menu-delay:35ms; }
   #nav #probability-open { --menu-delay:70ms; }
   #nav #trade-open { --menu-delay:105ms; }
