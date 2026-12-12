@@ -1,0 +1,45 @@
+.about-features {
+  margin-block: 20px;
+}
+.about-features table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-size: 12px;
+  line-height: 1.65;
+}
+.about-features th,
+.about-features td {
+  padding: 10px 8px;
+  border: 1px solid var(--line, #e4dae4);
+  overflow-wrap: anywhere;
+  vertical-align: middle;
+}
+.about-features thead th {
+  background: var(--soft, #faf5f9);
+  font-weight: 700;
+}
+.about-features th:first-child {
+  width: 54%;
+  text-align: left;
+}
+.about-features tbody th {
+  font-weight: 500;
+}
+.about-features td,
+.about-features thead th:not(:first-child) {
+  text-align: center;
+}
+.about-features .about-features-note {
+  margin-top: 8px;
+  font-size: 11px;
+}
+@media (max-width: 380px) {
+  .about-features th,
+  .about-features td {
+    padding: 8px 5px;
+  }
+  .about-features table {
+    font-size: 11px;
+  }
+}
