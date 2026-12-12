@@ -4423,6 +4423,7 @@
       $("nav").classList.remove("open");
       $("menu-toggle").setAttribute("aria-expanded", "false");
       $("menu-toggle").setAttribute("aria-label", "メニューを開く");
+      window.CARD_MENU_MOTION?.menuChanged();
     }
     function updateHeader() {
       window.CARD_TRADE?.sync();
@@ -4475,12 +4476,13 @@
         "aria-label",
         open ? "メニューを閉じる" : "メニューを開く",
       );
+      window.CARD_MENU_MOTION?.menuChanged();
     };
     document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") closeMenu();
+      if (e.key === "Escape" && !document.querySelector("dialog[open]")) closeMenu();
     });
     document.addEventListener("click", (e) => {
-      if (!e.target.closest("header")) closeMenu();
+      if (!e.target.closest("header, dialog")) closeMenu();
     });
     $("header-card").onerror = () => {
       $("header-card").hidden = true;
@@ -5204,7 +5206,6 @@
     }
     function openProbabilities() {
       if (!session || !game) return;
-      closeMenu();
       if (!$("probabilities").hidden) return;
       $("show-cost").checked = false;
       $("probability-series").value = "";
@@ -5917,6 +5918,7 @@
       }
       headerOther.hidden = mobile;
       if (mobile) headerOther.open = false;
+      window.CARD_MENU_MOTION?.decorate();
     }
     window.CARD_HEADER_LAYOUT = () => placeHeaderOther(true);
     window.addEventListener("resize", () => placeHeaderOther(), {
@@ -6466,6 +6468,7 @@
       dialog.setAttribute("aria-labelledby", "display-settings-title");
       dialog.innerHTML = `<div class="modal-top"><h2 id="display-settings-title">詳細設定</h2><button type="button" id="display-settings-close" aria-label="閉じる">×</button></div><h3 class="display-settings-section-title">表示</h3><div class="display-settings-options">${options.map(([id, label, help]) => `<div><span class="display-setting-label"><span>${label}</span><small>${help}</small></span><button type="button" role="switch" data-display-setting="${id}" aria-label="${label}" aria-checked="false"><span aria-hidden="true"></span></button></div>`).join("")}</div><p class="display-settings-note">表示設定はアカウントに保存され、別の端末でも引き継がれます。</p><h3 class="display-settings-section-title">アカウント</h3><div class="display-account-actions"></div><p role="status" id="display-settings-status"></p>`;
       document.body.append(dialog);
+      window.CARD_MENU_MOTION?.bind(dialog, "display-settings-open", dialog.querySelector(".modal-top"), $("display-settings-title"), $("display-settings-close"));
       const textSettings = document.createElement("fieldset");
       textSettings.className = "display-text-settings";
       textSettings.hidden = true;
@@ -6734,7 +6737,6 @@
           return;
         if (!ready) loadSettings();
         else if (Object.keys(pending).length) flushSettings();
-        window.CARD_SHARE_HOST.closeMenu();
         dialog.showModal();
         $("display-settings-close").focus({ preventScroll: true });
       };
@@ -6910,7 +6912,7 @@
       deleteDialog.querySelector("div").before(deleteStatus);
       document.body.append(deleteDialog);
       $("ownership-export-dialog")?.remove();
-      $("ownership-export-open").textContent = "所持状況を共有";
+      window.CARD_MENU_MOTION?.decorate();
       const current = () => host.session()?.user.id || null;
       function shareURL() {
         if (!hasLink || !/^[0-9a-f]{64}$/.test(token || "")) return null;
@@ -7167,7 +7169,6 @@
       }
       async function open() {
         if (!current() || host.maintenance()) return;
-        host.closeMenu();
         if (
           owner === current() &&
           (busy || savingSettings || mutations.length)
@@ -7539,6 +7540,7 @@
           value: !shareOptions[button.dataset.shareOption],
         });
       });
+      window.CARD_MENU_MOTION?.bind(dialog, "ownership-export-open", null, $("share-settings-title"), $("share-settings-close"));
       $("share-settings-close").onclick = () => dialog.close();
       $("ownership-export-open").onclick = open;
       window.CARD_SHARE = { sync, reset, open, publicPageURL };
@@ -11259,7 +11261,6 @@
                 : "おねがい"
             : host.family(),
         };
-        closeMenu();
         tradeModal.open();
         tradeDisplay = { ...window.CARD_TRADE_TOOLS.defaults };
         try {
@@ -11789,9 +11790,14 @@
         dialog.setAttribute("aria-label", label);
         content.before(dialog);
         dialog.append(content);
+        const toolId = content.id === "probabilities" ? "probability-open" : "trade-open";
+        window.CARD_MENU_MOTION?.bind(dialog, toolId, content.querySelector(".collection-title, .trade-heading"), content.querySelector("h1"), content.querySelector(".album-tool-close"));
         let previous;
         const close = () => {
-          if (dialog.open) dialog.close();
+          if (dialog.open) {
+            if (window.CARD_MENU_MOTION) void window.CARD_MENU_MOTION.close(dialog);
+            else dialog.close();
+          }
         };
         dialog.addEventListener("close", () => {
           content.hidden = true;
