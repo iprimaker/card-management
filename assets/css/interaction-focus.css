@@ -7,3 +7,9 @@ html body :is(input:not([type="checkbox"]):not([type="radio"]),textarea,select):
 
 /* Close controls are icons, not underlined text links. Keep other focus styles. */
 html body :is(button,[role="button"]):is([aria-label="閉じる"],[aria-label$="を閉じる"],[aria-label="Close"],[data-close],.album-tool-close,.qr-close,.share-close,.verse-close,.maintenance-warning-close):is(:focus,:focus-visible,:hover,:active),html body :is(button,[role="button"]):is([aria-label="閉じる"],[aria-label$="を閉じる"],[aria-label="Close"],[data-close],.album-tool-close,.qr-close,.share-close,.verse-close,.maintenance-warning-close){text-decoration:none!important}
+
+/* Suppress the browser's dark tap overlay without changing selected states. */
+html, html * { -webkit-tap-highlight-color: transparent !important; }
+@media (hover: none) {
+  html body :is(button,a,summary,[role="button"]):not(:disabled):is(:hover,:active,.tap-feedback) { filter: none !important; }
+}
