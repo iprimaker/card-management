@@ -4,9 +4,9 @@
   modules['menu-motion.js'] = function () {
   'use strict';
   const items = {
-    'ownership-export-open': ['所持状況を共有', '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.5 6.6-4M8.7 13.5l6.6 4"/>'],
-    'probability-open': ['確率確認', '<path d="m6 18 12-12"/><circle cx="7" cy="7" r="3"/><circle cx="17" cy="17" r="3"/>'],
-    'trade-open': ['交換希望', '<path d="M4 7h16m-5-4 5 4-5 4M20 17H4m5-4-5 4 5 4"/>'],
+    'ownership-export-open': ['所持状況を共有する', '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.5 6.6-4M8.7 13.5l6.6 4"/>'],
+    'probability-open': ['排出確率を確認する', '<path d="m6 18 12-12"/><circle cx="7" cy="7" r="3"/><circle cx="17" cy="17" r="3"/>'],
+    'trade-open': ['交換希望を作成する', '<path d="M4 7h16m-5-4 5 4-5 4M20 17H4m5-4-5 4 5 4"/>'],
     'display-settings-open': ['詳細設定', '<path d="M4 6h5m4 0h7M4 12h9m4 0h3M4 18h2m4 0h10"/><circle cx="11" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/>']
   };
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');

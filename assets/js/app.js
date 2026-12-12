@@ -306,7 +306,7 @@ window.APP_CONFIG = Object.freeze({
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
     "album.js": "v181r119",
-    "menu-motion.js": "v181r121",
+    "menu-motion.js": "v181r122",
     "archive.js": "v181r114",
     "common.js": "v181r118",
     "contact.js": "9136d5256fda",
