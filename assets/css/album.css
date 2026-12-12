@@ -20601,7 +20601,14 @@ body.album-menu-open .album-menu-scrim { opacity:1; visibility:visible; }
 .album-modal-shade { position:fixed; inset:0; z-index:2000; pointer-events:none; background:#49323f32; opacity:0; transition:opacity 290ms cubic-bezier(.4,0,.35,1); }
 body.album-modal-active .album-modal-shade { opacity:1; transition-duration:380ms; transition-timing-function:cubic-bezier(.22,.75,.23,1); }
 html body dialog.menu-motion-dialog::backdrop { background:transparent; backdrop-filter:none; }
-html body dialog.menu-motion-dialog { box-sizing:border-box; }
+html body dialog.menu-motion-dialog {
+  box-sizing:border-box;
+  overflow-x:hidden;
+  overflow-y:auto;
+  overscroll-behavior-x:none !important;
+  overscroll-behavior-y:contain;
+  touch-action:pan-y pinch-zoom;
+}
 html body dialog.menu-motion-dialog .album-menu-modal-header {
   display:flex; align-items:center; gap:10px; min-height:48px; position:relative !important; top:auto !important;
   padding:16px 18px !important; border:0; background:#fff; box-sizing:border-box;
