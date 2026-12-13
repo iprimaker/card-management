@@ -336,7 +336,7 @@
         const topEdge = viewport?.offsetTop || 0;
         const width = viewport?.width || window.innerWidth;
         const height = viewport?.height || window.innerHeight;
-        const menuWidth = Math.min(Math.max(rect.width, 180), width - 24);
+        const menuWidth = Math.min(Math.max(rect.width, 480), width - 24);
         const below = topEdge + height - rect.bottom - 18;
         const above = rect.top - topEdge - 18;
         const upwards = below < 180 && above > below;

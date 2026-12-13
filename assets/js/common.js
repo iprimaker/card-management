@@ -4290,8 +4290,9 @@
                 const topEdge = viewport?.offsetTop || 0;
                 const width = viewport?.width || innerWidth;
                 const height = viewport?.height || innerHeight;
+                const filterMenu = select.closest("#filter-panel, #all-filter-panel, #verse-filters, .public-filters, #trade-filter-panel, .ownership-image-dialog [data-filter-panel]");
                 const menuWidth = Math.min(
-                  Math.max(rect.width, 180),
+                  Math.max(rect.width, filterMenu ? 480 : 180),
                   width - 24,
                 );
                 menu.style.width = `${menuWidth}px`;
