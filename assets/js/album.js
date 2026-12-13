@@ -3,6 +3,7 @@
   const { modules, loadModule, ensureQRBundle, ensureQREncoder } =
     window.CARD_RUNTIME;
   modules["album.js"] = function (sourceURL) {
+    let seriesMenuCloseTimer = null;
     /* Site information is supplied by CARD_SITE_COMMON.init before this module. */
 
     /* catalog-cache.js */
@@ -981,7 +982,7 @@
       document.body.classList.remove("auth-checking");
       document.getElementById("auth-checking-status")?.remove();
     }
-    function screen(id) {
+    function screen(id, options = {}) {
       queueMicrotask(() => document.dispatchEvent(new Event("card-album-view-changed")));
       finishAuthCheck();
       for (const dialog of document.querySelectorAll(
@@ -1009,7 +1010,7 @@
       if (!id.startsWith("all-")) window.CARD_ALL?.leave();
       $("nav").hidden = !session;
       $("menu-toggle").hidden = !session;
-      closeMenu();
+      if (!options.keepMenuOpen || !session || maintenanceActive) closeMenu();
       updateHeader();
       syncBackToTop();
       if (id !== "selection") revealedOwnerAlbumId = "";
@@ -2174,9 +2175,9 @@
         duplicate: duplicateFilter, query: $("query").value
       });
     }
-    function chooseGame(g) {
+    function chooseGame(g, options = {}) {
       if (!session) return;
-      closeMenu();
+      if (!options.keepMenuOpen) closeMenu();
       game = g;
       document.body.classList.toggle("game-primagi", g === "primagi");
       filters = {};
@@ -2190,10 +2191,10 @@
       updateHeader();
       if (g === "primagi") {
         history.replaceState(null, "", "#primagi");
-        window.CARD_VERSE.open("primagi");
+        window.CARD_VERSE.open("primagi", options);
         return;
       }
-      screen("collection");
+      screen("collection", options);
       restoreCardFilters();
       resetReveal($("filter-panel").querySelector(".filter-content"), false);
       $("filter-panel").open = false;
@@ -4163,7 +4164,7 @@
     };
     document
       .querySelectorAll("[data-game]")
-      .forEach((b) => (b.onclick = () => chooseGame(b.dataset.game)));
+      .forEach((b) => (b.onclick = () => chooseGameFromButton(b)));
     document.querySelectorAll("[data-top-verse]").forEach(button => {
       button.onclick = async () => {
         if (!session || maintenanceActive || button.disabled) return;
@@ -4418,7 +4419,23 @@
         ? n.trim().slice(0, 20)
         : "あなた";
     }
+    function cancelSeriesMenuClose() {
+      clearTimeout(seriesMenuCloseTimer);
+      seriesMenuCloseTimer = null;
+    }
+    function chooseGameFromButton(button) {
+      cancelSeriesMenuClose();
+      const keepMenuOpen = !!session && window.innerWidth <= 760 &&
+        !!button.closest("#game-switch") && $("nav").classList.contains("open");
+      if (keepMenuOpen) seriesMenuCloseTimer = setTimeout(() => {
+        seriesMenuCloseTimer = null;
+        if (window.innerWidth <= 760 && !document.querySelector("dialog[open]")) closeMenu();
+      }, 500);
+      // Route immediately; only dismissal of the mobile menu is delayed.
+      chooseGame(button.dataset.game, { keepMenuOpen });
+    }
     function closeMenu() {
+      cancelSeriesMenuClose();
       if ($("header-other")) $("header-other").open = false;
       $("nav").classList.remove("open");
       $("menu-toggle").setAttribute("aria-expanded", "false");
@@ -4470,6 +4487,7 @@
       if (catalogLoading) $("sync-status").textContent = "カード情報を確認中";
     }
     $("menu-toggle").onclick = () => {
+      cancelSeriesMenuClose();
       const open = $("nav").classList.toggle("open");
       $("menu-toggle").setAttribute("aria-expanded", String(open));
       $("menu-toggle").setAttribute(
@@ -9480,7 +9498,7 @@
           $("verse-favorite-filter").value = favoriteOnly ? "only" : "all";
           $("verse-duplicate-filter").value = duplicateOnly ? "only" : "all";
         }
-        host.screen("verse");
+        host.screen("verse", options);
         document.body.classList.toggle("game-aipri", family !== "primagi");
         document.body.classList.toggle("game-primagi", family === "primagi");
         const uid = currentUser(),
