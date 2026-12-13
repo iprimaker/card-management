@@ -10957,6 +10957,10 @@
               sheet,
               sheet.heading,
               (value, maximum) => {
+                if (current() && maximum > 0 && value === maximum && sheets[index + 1]) {
+                  const next = sheets[index + 1].cards.flatMap(card => card.image ? [card.image] : card.collage || []);
+                  void exporter.preloadPublicImages?.(next, current)?.catch(() => {});
+                }
                 if (current())
                   window.CARD_TRADE_TOOLS.progress(
                     panel,
@@ -11726,7 +11730,8 @@
         }
         wrapper.append(details, sheets);
       }
-      async function makePreview(blob, current = () => true) {
+      const previewCache = new WeakMap();
+      async function buildPreview(blob) {
         let bitmap, source, canvas;
         try {
           if (typeof createImageBitmap === "function")
@@ -11752,7 +11757,6 @@
               img.src = source;
             });
           }
-          if (!current()) return null;
           const w = bitmap.width || bitmap.naturalWidth,
             h = bitmap.height || bitmap.naturalHeight;
           const scale = Math.min(1, 720 / w, 1600 / h);
@@ -11765,14 +11769,24 @@
           const preview = await new Promise((resolve) =>
             canvas.toBlob(resolve, "image/png"),
           );
-          return current() ? URL.createObjectURL(preview || blob) : null;
+          return preview || blob;
         } catch {
-          return current() ? URL.createObjectURL(blob) : null;
+          return blob;
         } finally {
           bitmap?.close?.();
           if (source) URL.revokeObjectURL(source);
           if (canvas) canvas.width = canvas.height = 1;
         }
+      }
+      async function makePreview(blob, current = () => true) {
+        if (!blob || !current()) return null;
+        let task = previewCache.get(blob);
+        if (!task) {
+          task = buildPreview(blob);
+          previewCache.set(blob, task);
+        }
+        const preview = await task;
+        return current() ? URL.createObjectURL(preview) : null;
       }
       const previewLoads = new WeakMap();
       function paintImage(image, url, state = () => {}) {

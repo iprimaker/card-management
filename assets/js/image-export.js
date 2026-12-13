@@ -8,7 +8,7 @@
       const rendered = new Map();
       // Keep a full 100-card page cached for redraws after a display setting changes.
       const IMAGE_CACHE_LIMIT = 128;
-      const RENDER_CACHE_LIMIT = 6;
+      const RENDER_CACHE_LIMIT = 24;
       const RENDER_CACHE_BYTES = 8 * 1024 * 1024;
       const IMAGE_CONCURRENCY = 8;
       let renderedBytes = 0;
@@ -135,6 +135,26 @@
         return task;
       }
 
+      async function preloadPublicImages(sources, current = () => true) {
+        const urls = [...new Set(sources.filter(Boolean))].slice(0, 12);
+        let next = 0;
+        await Promise.all(Array.from({length:Math.min(4,urls.length)}, async () => {
+          while (next < urls.length && current()) {
+            const source = urls[next++];
+            try { await exportImage(source); } catch { /* Foreground requests retain their existing retry/error behavior. */ }
+          }
+        }));
+      }
+      async function waitForExportFonts() {
+        if (!document.fonts) return;
+        // Only this named web font appears in the export font stack. System fonts need no network wait.
+        try {
+          const faces = [...document.fonts].filter(face =>
+            face.family.replace(/["']/g, "").trim().toLowerCase() === "noto sans jp" && face.status === "loading");
+          await Promise.all(faces.map(face => face.loaded.catch(() => {})));
+        } catch { if (document.fonts.ready) await document.fonts.ready; }
+      }
+
       function rounded(context, x, y, width, height, radius, color) {
         context.beginPath();
         context.roundRect(x, y, width, height, radius);
@@ -233,7 +253,7 @@
             }
           }),
         );
-        if (document.fonts?.ready) await document.fonts.ready;
+        await waitForExportFonts();
         assertCurrent();
         const rows = Math.ceil(cards.length / COLS);
         const canvas = document.createElement("canvas");
@@ -419,6 +439,7 @@
         show,
         close,
         loadPublicImage: exportImage,
+        preloadPublicImages,
       };
     })();
   };

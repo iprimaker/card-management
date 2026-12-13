@@ -1473,6 +1473,13 @@
           let pageQR;
           if (!current()) return;
           const issueDate = issueDateFormat.format(new Date());
+          const prefetching = new Set();
+          const prefetch = (index) => {
+            if (!current() || !pageSections[index] || prefetching.has(index)) return;
+            prefetching.add(index);
+            const urls = pageSections[index].flatMap(section => section.rows.flatMap(imageSources));
+            void loadExporter().then(loader => loader.preloadPublicImages?.(urls, current)).catch(() => {});
+          };
           const imageForPage = async (index, progress) => {
             const cached = generatedPages.get(index);
             if (cached) return cached;
@@ -1493,7 +1500,10 @@
                 isCard: snapshot.unit !== "コーデ",
               },
               current,
-              progress,
+              (loaded, total) => {
+                if (loaded === undefined || (total > 0 && loaded === total)) prefetch(index + 1);
+                progress?.(loaded, total);
+              },
             );
             if (current() && output) {
               generatedPages.set(index, output);
