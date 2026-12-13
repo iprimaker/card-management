@@ -106,7 +106,7 @@
  const reported=new Set();
  function report(stage,error){if(reported.has(stage))return;reported.add(stage);console.warn('[advanced-settings] '+stage,error);}
  function isolate(stage,fn){try{const result=fn();if(result&&typeof result.catch==='function')result.catch(error=>report(stage,error));}catch(error){report(stage,error);}}
- function schedule(){if(scheduled||!document.body)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;isolate('sync',sync);isolate('buildGroups',buildGroups);isolate('mountPresets',mountPresets);isolate('pageDefault',pageDefault);isolate('syncWake',syncWake);});}
+ function schedule(){if(scheduled||!document.body||window.CARD_BOOT_READY!==true)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;isolate('sync',sync);isolate('buildGroups',buildGroups);isolate('mountPresets',mountPresets);isolate('pageDefault',pageDefault);isolate('syncWake',syncWake);});}
  let holdTimeout=null,holdInterval=null,holdButton=null,held=false;
  const quantitySelector='[data-list-delta],#quantity-plus,#quantity-minus,#all-plus,#all-minus,[data-verse-adjust]';
  function stopHold(){clearTimeout(holdTimeout);clearInterval(holdInterval);holdTimeout=holdInterval=null;holdButton=null;}
@@ -119,5 +119,6 @@
  document.addEventListener('card-advanced-settings-changed',()=>isolate('verseRefresh',()=>window.CARD_VERSE?.refreshOwnershipFilter?.()));
  document.addEventListener('click',e=>{if(state.tap!=='qr'||window.CARD_OWNERSHIP_MODE?.current()==='play')return;const trigger=e.target.closest('[data-detail],[data-all-detail],[data-verse-detail]');if(trigger&&window.CARD_QR?.tryOpenFromCard(trigger)){e.preventDefault();e.stopImmediatePropagation();}},true);
  window.addEventListener('online',()=>{if(!ready&&owner)isolate('sync',()=>sync(true));else void flush();});window.addEventListener('focus',()=>{if(ready&&Object.keys(pending).length)void flush();});
+ document.addEventListener('card-app-ready',schedule);
  document.addEventListener('DOMContentLoaded',()=>{new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','open']});schedule();},{once:true});
 })();

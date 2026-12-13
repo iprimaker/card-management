@@ -368,6 +368,9 @@ var qrcode = (function () {
         case "Byte":
           newData = qr8BitByte(data);
           break;
+        case "ByteRaw":
+          newData = qr8BitBytes(data);
+          break;
         case "Kanji":
           newData = qrKanji(data);
           break;
@@ -1729,6 +1732,23 @@ var qrcode = (function () {
   //---------------------------------------------------------------------
   // qr8BitByte
   //---------------------------------------------------------------------
+
+  // Local extension: preserve Primagi scan bytes without UTF-8 conversion.
+  var qr8BitBytes = function (data) {
+    if (!Array.isArray(data) && !(data instanceof Uint8Array))
+      throw new Error("Raw QR data must be bytes");
+    var bytes = Array.prototype.slice.call(data);
+    if (!bytes.length || bytes.some(function (value) {
+      return !Number.isInteger(value) || value < 0 || value > 255;
+    })) throw new Error("Invalid raw QR bytes");
+    return {
+      getMode: function () { return QRMode.MODE_8BIT_BYTE; },
+      getLength: function () { return bytes.length; },
+      write: function (buffer) {
+        for (var i = 0; i < bytes.length; i++) buffer.put(bytes[i], 8);
+      }
+    };
+  };
 
   var qr8BitByte = function (data) {
     var _mode = QRMode.MODE_8BIT_BYTE;

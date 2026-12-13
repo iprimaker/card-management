@@ -1,3 +1,5 @@
+// Optional UI enhancements start only after the base application is wired.
+window.CARD_BOOT_READY = false;
 // Ownership viewing mode is a UI safeguard, not an authorization boundary.
 window.CARD_OWNERSHIP_MODE ||= (() => {
   const key = "card-album-ownership-mode";
@@ -298,22 +300,22 @@ window.APP_CONFIG = Object.freeze({
   "use strict";
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
-    "account-tools.js": "v181r148",
-    "album.js": "v181r148",
-    "menu-motion.js": "v181r148",
-    "archive.js": "v181r148",
-    "common.js": "v181r148",
+    "account-tools.js": "v181r149",
+    "album.js": "v181r149",
+    "menu-motion.js": "v181r149",
+    "archive.js": "v181r149",
+    "common.js": "v181r149",
     "contact.js": "9136d5256fda",
-    "image-export.js": "v181r148",
-    "image-share.js": "v181r148",
-    "list.js": "v181r148",
+    "image-export.js": "v181r149",
+    "image-share.js": "v181r149",
+    "list.js": "v181r149",
     "login.js": "111394696688",
     "public.js": "v181r118",
-    "qr-encoder.js": "081f298a0ce2",
-    "qr-tools.js": "v181r148",
+    "qr-encoder.js": "v181r149",
+    "qr-tools.js": "v181r149",
     "qr.js": "6c663015921d",
     "supabase.js": "546c8475d523",
-    "album.css": "v181r148",
+    "album.css": "v181r149",
     "contact.css": "58f076a7e34c",
     "shared.css": "v181r117",
     "db-shards.js": "b89885aab170",
@@ -1235,6 +1237,8 @@ window.APP_CONFIG = Object.freeze({
       .then(() => {
         document.body.style.visibility = initialVisibility;
         window.CARD_SYSTEM_NOTICE?.checkLegalRevision?.();
+        window.CARD_BOOT_READY = true;
+        document.dispatchEvent(new Event("card-app-ready"));
       })
       .catch((error) => {
         if (
