@@ -20819,3 +20819,24 @@ html body #logout-dialog #account-delete-confirm { position:relative; isolation:
 #logout-dialog #account-delete-confirm::before { content:""; position:absolute; inset:0 auto 0 0; width:calc(var(--delete-hold-progress,0) * 100%); z-index:-1; background:#eecbd5; pointer-events:none; }
 #logout-dialog #account-delete-progress:empty { display:none; }
 #logout-dialog #account-delete-progress:not(:empty) { margin-bottom:0; font-size:12px; color:var(--muted); }
+
+/* QR surfaces never inherit a browser-colored focus frame. */
+html body :is(.private-qr-dialog,.qr-manager-dialog,.qr-information-dialog):is(:focus,:focus-visible),
+html body :is(.private-qr-dialog,.qr-manager-dialog,.qr-information-dialog) :is(button,[data-code],svg):is(:focus,:focus-visible,:active),
+html body :is(.private-qr-button,[data-list-qr]):is(:focus,:focus-visible,:active) { outline:none !important; box-shadow:none !important; }
+html body .private-qr-dialog :is([data-code],[data-code] > svg) { outline:none !important; border:0 !important; box-shadow:none !important; }
+html body :is(.private-qr-dialog,.qr-manager-dialog,.qr-information-dialog) button:focus-visible { background:var(--soft,#f6f3fa); }
+#account-settings-dialog #nickname-form .nickname-actions { border-top:0; padding-top:0; }
+/* Reserve progress space so a centered dialog does not move under a held finger. */
+#logout-dialog #account-delete-panel:not([hidden]) ~ #account-delete-progress { display:block; min-height:3.6em; line-height:1.8; margin:10px 0 0; }
+html body #logout-dialog #account-delete-confirm:is(:active,:focus,:focus-visible) { transform:none; scale:1; translate:none; }
+/* Use ordinary content layout instead of fieldset intrinsic sizing during morphing. */
+html body #display-settings-dialog .display-text-settings { display:block; box-sizing:border-box; height:auto !important; min-height:0; min-block-size:0; padding:12px; }
+html body #display-settings-dialog .display-text-settings[hidden] { display:none !important; }
+#display-settings-dialog .display-text-settings h4 { margin:0 0 8px; font-size:12px; line-height:1.6; font-weight:600; color:var(--muted); }
+html body #display-settings-dialog .display-text-settings > div { display:grid; height:auto !important; min-height:0; grid-auto-rows:max-content; align-content:start; align-items:start; }
+html body #display-settings-dialog .display-text-settings label { height:auto; min-height:36px; margin:0; align-content:center; }
+#logout-dialog #account-delete-panel:not([hidden]) ~ #account-delete-progress { font-size:12px; }
+html body .private-qr-dialog, html body .private-qr-dialog.play-qr-display[open] { border:0 !important; outline:none !important; }
+html body :is(.save-codes-dialog,#play-qr-picker):is(:focus,:focus-visible),
+html body :is(.save-codes-dialog,#play-qr-picker) button:is(:focus,:focus-visible,:active) { outline:none !important; box-shadow:none !important; }

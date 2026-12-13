@@ -2,13 +2,13 @@
 (() => {
   'use strict';
   if (window.CARD_BUTTON_PRESS || !Element.prototype.animate || !CSS.supports('scale', '.965') || !CSS.supports('translate', '0px 2px')) return;
-  window.CARD_BUTTON_PRESS = Object.freeze({ version: 'v181r129' });
+  window.CARD_BUTTON_PRESS = Object.freeze({ version: 'v181r141' });
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const animations = new Map();
   let pointer = null, keyboard = null;
   const targetSelector = 'button, [data-list-qr]';
   const excluded = [
-    '#menu-toggle', '.album-menu-action', '#ownership-export-open', '#probability-open', '#trade-open', '#display-settings-open',
+    '#account-delete-confirm', '#menu-toggle', '.album-menu-action', '#ownership-export-open', '#probability-open', '#trade-open', '#display-settings-open',
     '[role="switch"]', '[role="tab"]', '[role="radio"]', '.album-select-trigger', '[aria-haspopup="listbox"]',
     '[data-modal-side]', '[data-all-side]', '[data-public-side]', '[data-save-type]', '[data-qr-tag-filter]',
     '.album-tool-close', '.album-menu-modal-close', '.qr-close', '.share-close', '.verse-close', '.dialog-close',

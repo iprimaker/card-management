@@ -4056,7 +4056,6 @@
       toast("パスワードを変更しました");
     };
     let accountActionBusy = false;
-    let accountLogoutScope = "local";
     function setAccountBusy(busy) {
       accountActionBusy = busy;
       for (const button of $("logout-dialog").querySelectorAll("button"))
@@ -4084,11 +4083,8 @@
       $("account-id-value").textContent =
         window.CARD_DB.display(albumIdentity) || "確認中…";
       $("account-id-copy").disabled = !albumIdentity;
-      accountLogoutScope = $("account-logout-all")?.checked ? "global" : "local";
-      $("logout-confirm").textContent = accountLogoutScope === "global" ? "すべての端末からログアウト" : "この端末からログアウト";
-      $("logout-scope-description").textContent = accountLogoutScope === "global"
-        ? "この端末を含む、すべての端末のログインを解除します。他の端末では、現在の認証の有効期限が切れた後に反映されます。"
-        : "この端末のログインだけを解除します。他の端末では引き続き利用できます。";
+      $("logout-confirm").textContent = "ログアウト";
+      $("logout-scope-description").textContent = "この端末のログインを解除します。保存済みの所持記録は残ります。";
       $("logout-dialog").showModal();
       if (deleting) $("account-delete-back").focus({ preventScroll: true });
       if (!albumIdentity)
@@ -4117,7 +4113,7 @@
       if (accountActionBusy || !session) return;
       setAccountBusy(true);
       try {
-        const logoutSession = session, logoutClient = db, scope = accountLogoutScope;
+        const logoutSession = session, logoutClient = db, scope = "local";
         accountPresenceLoggingOut = true;
         await accountPresencePending.catch(() => {});
         if (session?.user.id !== logoutSession.user.id || db !== logoutClient)
@@ -6573,10 +6569,12 @@
       dialog.innerHTML = `<div class="modal-top"><h2 id="display-settings-title">詳細設定</h2><button type="button" id="display-settings-close" aria-label="閉じる">×</button></div><h3 class="display-settings-section-title">表示</h3><div class="display-settings-options">${options.map(([id, label, help]) => `<div><span class="display-setting-label"><span>${label}</span><small>${help}</small></span><button type="button" role="switch" data-display-setting="${id}" aria-label="${label}" aria-checked="false"><span aria-hidden="true"></span></button></div>`).join("")}</div><p class="display-settings-note">表示設定はアカウントに保存され、別の端末でも引き継がれます。</p><p role="status" id="display-settings-status"></p>`;
       document.body.append(dialog);
       window.CARD_MENU_MOTION?.bind(dialog, "display-settings-open", dialog.querySelector(".modal-top"), $("display-settings-title"), $("display-settings-close"));
-      const textSettings = document.createElement("fieldset");
+      const textSettings = document.createElement("section");
       textSettings.className = "display-text-settings";
+      textSettings.setAttribute("role", "group");
+      textSettings.setAttribute("aria-labelledby", "display-text-settings-title");
       textSettings.hidden = true;
-      textSettings.innerHTML = `<legend>非表示にする文字情報</legend><p>チェックした項目を一覧から隠します。</p><div>${textOptions.map(([id, label]) => `<label><input type="checkbox" data-text-setting="${id}"><span>${label}</span></label>`).join("")}</div>`;
+      textSettings.innerHTML = `<h4 id="display-text-settings-title">非表示にする文字情報</h4><p>チェックした項目を一覧から隠します。</p><div>${textOptions.map(([id, label]) => `<label><input type="checkbox" data-text-setting="${id}"><span>${label}</span></label>`).join("")}</div>`;
       dialog
         .querySelector('[data-display-setting="hideText"]')
         .closest("div")
@@ -6922,7 +6920,7 @@
       const dialog = document.createElement("dialog");
       dialog.id = "account-settings-dialog";
       dialog.setAttribute("aria-labelledby", "account-settings-title");
-      dialog.innerHTML = `<div class="modal-top"><h2 id="account-settings-title">アカウント</h2><button type="button" id="account-settings-close" aria-label="閉じる">×</button></div><div class="account-settings-body"><div class="account-profile"><span class="account-avatar">${userIcon}</span><div><strong id="account-profile-name"></strong><small>ログイン中</small></div></div><div class="account-quota"></div><section class="account-section" id="account-nickname-section"><div id="account-nickname-panel" hidden></div></section><details class="account-section" id="account-identity-section"><summary>${userIcon}<span>アルバムID</span>${chevron}</summary></details><details class="account-section" id="account-logout-section"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v16h5M10 12h11m-4-4 4 4-4 4"/></svg><span>ログアウト</span>${chevron}</summary><div class="account-section-content"><p>保存済みの所持記録は残ります。</p><label class="account-logout-scope"><input type="checkbox" id="account-logout-all"><span>すべての端末からログアウト</span></label><p class="account-scope-note">選択しない場合は、この端末だけログアウトします。</p><div class="account-logout-actions"></div></div></details><details class="account-section" id="account-delete-section"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg><span>アカウント削除</span>${chevron}</summary><div class="account-section-content"><p>アカウントと所持記録などの登録情報を削除します。削除後は元に戻せません。</p><div class="account-delete-actions"></div></div></details></div>`;
+      dialog.innerHTML = `<div class="modal-top"><h2 id="account-settings-title">アカウント</h2><button type="button" id="account-settings-close" aria-label="閉じる">×</button></div><div class="account-settings-body"><div class="account-profile"><span class="account-avatar">${userIcon}</span><div><strong id="account-profile-name"></strong><small>ログイン中</small></div></div><div class="account-quota"></div><section class="account-section" id="account-nickname-section"><div id="account-nickname-panel" hidden></div></section><details class="account-section" id="account-identity-section"><summary>${userIcon}<span>アルバムID</span>${chevron}</summary></details><details class="account-section" id="account-logout-section"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v16h5M10 12h11m-4-4 4 4-4 4"/></svg><span>ログアウト</span>${chevron}</summary><div class="account-section-content"><p>保存済みの所持記録は残ります。</p><div class="account-logout-actions"></div></div></details><details class="account-section" id="account-delete-section"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg><span>アカウント削除</span>${chevron}</summary><div class="account-section-content"><p>アカウントと所持記録などの登録情報を削除します。削除後は元に戻せません。</p><div class="account-delete-actions"></div></div></details></div>`;
       document.body.append(dialog);
       const edit = $("edit-nickname");
       edit.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4 5 5M4 20l1-6L16 3a2 2 0 0 1 5 5L10 19z"/></svg><span>ニックネーム変更</span>' + chevron;
@@ -6950,7 +6948,6 @@
           $("logout-dialog").close();
           closeNicknameEditor();
           for (const section of dialog.querySelectorAll("details")) section.open = false;
-          $("account-logout-all").checked = false;
           $("profile-nickname").value = "";
           $("nickname-message").textContent = "";
           dialog.querySelector(".account-quota [data-qr-remaining]")?.replaceChildren(document.createTextNode("読み込み中…"));
