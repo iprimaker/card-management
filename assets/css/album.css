@@ -20864,13 +20864,13 @@ html body header:has(:is(#verse-mobile-route,#all-enter):not([hidden])) .wordmar
 html body header:has(:is(#verse-mobile-route,#all-enter):not([hidden])) #header-title { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 html body :is(#verse-mobile-route,#all-enter):not([hidden]):hover { background:color-mix(in srgb,var(--accent) 12%,#fff) !important; }
 
-/* Destination icons distinguish outfits, cards and the historical album. */
-html body :is(#verse-mobile-route,#all-enter)::before {
-  -webkit-mask-image:var(--header-route-icon); mask-image:var(--header-route-icon);
+/* All card/verse shortcuts use one consistent switch icon. */
+html body :is(#verse-mobile-route,#verse-enter,#verse-back,#all-enter)::before {
+ content:"";display:inline-block;flex:0 0 16px;width:16px;height:16px;background:currentColor;
+ -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4'/%3E%3C/svg%3E") center/contain no-repeat;
+ mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4'/%3E%3C/svg%3E") center/contain no-repeat;
 }
-html body #verse-mobile-route { --header-route-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m8 3-5 4 3 5 2-1v10h8V11l2 1 3-5-5-4a4 4 0 0 1-8 0Z'/%3E%3C/svg%3E"); }
-html body #verse-mobile-route[data-route-kind="cards"], html body #all-enter[data-route-kind="encore"] { --header-route-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='2' width='14' height='20' rx='2'/%3E%3Cpath d='M9 7h6M9 11h6M9 17h3'/%3E%3C/svg%3E"); }
-html body #all-enter { --header-route-icon:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='7' y='3' width='13' height='18' rx='2'/%3E%3Cpath d='M4 6v13a2 2 0 0 0 2 2M11 8h5M11 12h5M11 16h3'/%3E%3C/svg%3E"); }
+html body :is(#verse-mobile-route,#verse-enter,#verse-back) :is(.verse-nav-image,.verse-nav-chevron){display:none!important}
 @media(min-width:761px) {
   html body #save-codes-open:not([hidden]) { margin-left:auto; }
   html body header:has(#save-codes-open:not([hidden])) #menu-toggle { margin-left:0; }

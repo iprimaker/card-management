@@ -298,22 +298,22 @@ window.APP_CONFIG = Object.freeze({
   "use strict";
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
-    "account-tools.js": "v181r145",
-    "album.js": "v181r145",
-    "menu-motion.js": "v181r145",
-    "archive.js": "v181r145",
-    "common.js": "v181r145",
+    "account-tools.js": "v181r146",
+    "album.js": "v181r146",
+    "menu-motion.js": "v181r146",
+    "archive.js": "v181r146",
+    "common.js": "v181r146",
     "contact.js": "9136d5256fda",
-    "image-export.js": "v181r145",
-    "image-share.js": "v181r145",
-    "list.js": "v181r145",
+    "image-export.js": "v181r146",
+    "image-share.js": "v181r146",
+    "list.js": "v181r146",
     "login.js": "111394696688",
     "public.js": "v181r118",
     "qr-encoder.js": "081f298a0ce2",
-    "qr-tools.js": "v181r145",
+    "qr-tools.js": "v181r146",
     "qr.js": "6c663015921d",
     "supabase.js": "546c8475d523",
-    "album.css": "v181r145",
+    "album.css": "v181r146",
     "contact.css": "58f076a7e34c",
     "shared.css": "v181r117",
     "db-shards.js": "b89885aab170",
@@ -950,7 +950,7 @@ window.APP_CONFIG = Object.freeze({
         ? "カード検索｜カードアルバム"
         : page === "shared"
           ? "共有アルバム｜カードアルバム"
-          : page === "news" ? "お知らせ・更新情報｜カードアルバム" : page === "faq" ? "よくある質問｜カードアルバム" : page === "contact"
+          : page === "news" ? "お知らせ・更新情報｜カードアルバム" : page === "faq" ? "よくある質問・使い方｜カードアルバム" : page === "contact"
             ? "お問い合わせ｜カードアルバム"
             : page === "card-registration"
               ? "カード登録情報｜カードアルバム"

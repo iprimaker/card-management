@@ -2,3 +2,36 @@
 .advanced-group-icon svg{width:20px;height:20px}
 
 .advanced-segments{display:grid;grid-template-columns:repeat(var(--options),minmax(0,1fr));gap:4px;padding:4px;margin-top:11px;background:var(--soft,#fff0f7);border-radius:12px}.advanced-segments button{border:0;border-radius:8px;background:transparent;color:var(--muted,#7a6c80);padding:8px 3px;font-size:.75rem;line-height:1.5;min-width:0}.advanced-segments button[aria-pressed=true]{background:white;color:var(--accent,#d83b83);box-shadow:0 1px 5px #49324c12}@media(max-width:380px){.advanced-segments[style="--options:4"]{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Consistent rows for both saved legacy preferences and additional settings. */
+#display-settings-dialog #advanced-setting-groups .display-settings-options{margin:0;padding:0;border:0;border-radius:0}
+#display-settings-dialog #advanced-setting-groups .display-settings-options>div{padding:14px 0;gap:14px}
+#display-settings-dialog #advanced-setting-groups .display-setting-label>span{font-size:.9rem;font-weight:600;line-height:1.55}
+#display-settings-dialog #advanced-setting-groups .display-setting-label small{font-size:.77rem;line-height:1.65}
+#display-settings-dialog #advanced-setting-groups .display-text-settings{margin:2px 0 14px;padding:12px}
+#display-settings-dialog .advanced-group-body>.advanced-setting-row:first-child{border-top:1px solid var(--line,#eddae5)}
+#display-settings-dialog .advanced-setting-row>.album-select{margin-top:10px}
+#display-settings-dialog .advanced-setting-row>.album-select>select{margin:0!important}
+#display-settings-dialog .advanced-setting-head label{margin:0;text-align:left}
+#display-settings-dialog .advanced-setting-head p{margin-bottom:0}
+#display-settings-dialog .advanced-segments button{white-space:normal;overflow-wrap:anywhere;min-height:36px}
+#album-presets-dialog .advanced-presets-body form{display:flex;flex-direction:column;gap:16px;margin:0;min-width:0}
+#album-presets-dialog .advanced-presets-body form>label{display:block;margin:0;font-weight:600}
+#album-presets-dialog .advanced-presets-body form input{margin-top:8px;min-height:42px}
+#album-presets-dialog .preset-conditions h3{font-size:.8rem;color:var(--muted);margin:0 0 8px}
+#album-presets-dialog .preset-condition-list{display:grid;gap:9px;margin:0;padding:12px;border-radius:11px;background:var(--soft,#fff0f7)}
+#album-presets-dialog .preset-condition-list>div{display:grid;grid-template-columns:minmax(70px,30%) minmax(0,1fr);gap:10px;align-items:start}
+#album-presets-dialog .preset-condition-list dt{margin:0;font-size:.74rem;font-weight:600;color:var(--muted)}
+#album-presets-dialog .preset-condition-list dd{margin:0;font-size:.8rem;overflow-wrap:anywhere;min-width:0}
+#album-presets-dialog .preset-editor-actions{display:flex;justify-content:flex-end;gap:8px;padding-top:4px}
+#album-presets-dialog .preset-editor-actions .primary{background:var(--accent);border-color:var(--accent);color:white;min-width:76px}
+#album-presets-dialog .advanced-presets-body article>.preset-condition-list{display:grid;margin-top:10px}
+#album-presets-dialog .advanced-presets-body .preset-no-conditions{font-size:.78rem;color:var(--muted);margin:8px 0}
+#album-presets-dialog .advanced-presets-body article>.preset-entry-actions{display:flex}
+#album-presets-dialog [data-note]{margin:0 0 16px;color:var(--muted)}
+
+#album-presets-dialog .preset-editor-actions button{width:auto;flex:0 0 auto;min-width:82px;min-height:40px;white-space:nowrap;padding:9px 15px}
+#album-presets-dialog .modal-top{gap:10px}
+#album-presets-dialog .modal-top h2{flex:1;font-weight:700;color:var(--accent)}
+#album-presets-dialog .preset-title-icon{display:grid;place-items:center;width:30px;height:30px;flex:0 0 30px;border-radius:9px;color:var(--accent);background:var(--soft)}
+#album-presets-dialog .preset-title-icon svg{width:20px;height:20px}

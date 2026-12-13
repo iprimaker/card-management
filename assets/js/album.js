@@ -4157,6 +4157,12 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         if (session?.user.id !== confirmed.user || db !== confirmed.client) return;
         if (error || data !== true)
           throw error || Error("削除できませんでした。");
+        authMode("login");
+        const loginURL = new URL(location.href);
+        if (loginURL.hash === "#signup") {
+          loginURL.hash = "";
+          history.replaceState(history.state, "", loginURL);
+        }
         await confirmed.client.auth.signOut({ scope: "local" }).catch(() => {});
         $("logout-dialog").close();
         await authChanged("SIGNED_OUT", null);
