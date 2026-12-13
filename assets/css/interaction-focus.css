@@ -16,3 +16,6 @@ html, html * { -webkit-tap-highlight-color: transparent !important; }
 
 /* Dialog surfaces are containers, not focus indicators. Applies to all app routes. */
 html body dialog:is(:focus,:focus-visible) { outline:none !important; outline-offset:0 !important; }
+
+/* Hamburger labels never receive the generic text underline. */
+html body #nav :is(button,a,summary), html body #nav :is(button,a,summary) * { text-decoration:none !important; }

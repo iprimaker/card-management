@@ -8672,6 +8672,7 @@
             showPanel ? "カードへ" : "バースへ",
           ]);
         for (const [node, url, label] of links) {
+          if (node === mobileRoute) node.dataset.routeKind = showPanel ? "cards" : "verse";
           if (node.dataset.imageKey === url + "|" + label) continue;
           node.dataset.imageKey = url + "|" + label;
           node.className =

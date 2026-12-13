@@ -198,6 +198,7 @@
           !!uid() && host.game() === "aikatsu" && !host.maintenance() && byId("selection").hidden;
         hidden(route, !show);
         const label = active() ? "アンコールへ" : "ALLへ";
+        route.dataset.routeKind = active() ? "encore" : "all";
         if (route.textContent !== label) route.textContent = label;
         const anchor = byId("menu-toggle");
         if (anchor.previousElementSibling !== route) anchor.before(route);
