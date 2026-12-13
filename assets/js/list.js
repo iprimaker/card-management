@@ -586,13 +586,12 @@
 
 /* Compact state headers for browse and shared-image filters. */
 (() => {
-  const fields = '#filters > label, #all-filter-fields > label, #public-fields > label, #verse .verse-filter-grid > label, #filter-panel .search-label, #all-filter-panel .search-label, #verse .verse-search, .public-filters > div > label, .ownership-image-dialog [data-filter-panel] .ownership-image-filter-field';
+  const fields = '#filters > label, #all-filter-fields > label, #public-fields > label, #verse .verse-filter-grid > label, #filter-panel .search-label, #all-filter-panel .search-label, #verse .verse-search, .public-filters > div > label, .ownership-image-dialog [data-filter-panel] .ownership-image-filter-field, #trade-filter-panel .ownership-image-filter-field';
   const states = new WeakMap();
   let frame = 0;
   const schedule = () => { if (!frame) frame = requestAnimationFrame(refresh); };
   const resize = new ResizeObserver(schedule);
   function prepare(field) {
-    if (field.closest('#trade-page')) return;
     const control = field.querySelector('select, input:not([type="checkbox"])');
     if (!control) return;
     const previous = states.get(field);
@@ -646,7 +645,7 @@
       if (!state) continue;
       const {control, heading, title, badge, clear, publicKey} = state;
       const value = control.value.trim();
-      const defaultValue = control.dataset.imageDefault ?? '';
+      const defaultValue = control.dataset.imageDefault ?? control.dataset.tradeDefault ?? '';
       const selected = clear && !publicKey ? !clear.disabled : value !== defaultValue && value !== 'all';
       const count = control.tagName === 'SELECT' && control.multiple
         ? [...control.selectedOptions].filter(option => option.value && option.value !== 'all').length : 1;

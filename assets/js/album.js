@@ -10090,6 +10090,18 @@
             ["trade", '#verse [data-trade-filter="coordinate"]', "譲渡関係"],
             ["qr", '#verse [data-qr-filter="coordinate"]', "QRコード"],
           ]);
+          const groupControl = controls.find((control) => control.key === "group");
+          if (groupControl) {
+            groupControl.optionsForSeries = (selectedSeries) => {
+              const groups = [...new Set(pool().flatMap((coordinate) => appearances(coordinate)
+                .filter((appearance) => window.CARD_MULTI_FILTER.matches(appearance.series, selectedSeries))
+                .map((appearance) => appearance.group)).filter(Boolean))];
+              const rank = (label) => Math.max(0, ...(String(label).match(/[★☆]+/g) || []).map((value) => value.length));
+              groups.sort((a,b) => rank(b)-rank(a) || a.localeCompare(b,"ja"));
+              return [{value:"",text:"すべて"}, ...groups.map((value) => ({value,text:value}))];
+            };
+            groupControl.options = groupControl.optionsForSeries("");
+          }
           return {
             title: {
               onegai: "おねがいアイプリバース",
@@ -10663,6 +10675,14 @@
           row.kind === "part" ? partIds.has(row.id) : coordinates.has(row.id),
         );
       }
+      function refreshTradeSeriesOptions() {
+        const series = $("trade-series")?.value || "";
+        for (const control of tradeControls) {
+          if (!control.optionsForSeries) continue;
+          const input = $("trade-" + control.key);
+          if (input) window.CARD_MULTI_FILTER.setOptions(input, control.optionsForSeries(series), input.value);
+        }
+      }
       function mountTradeFilters() {
         $("trade-filter-search").replaceChildren();
         $("trade-filter-fields").replaceChildren();
@@ -10708,7 +10728,7 @@
           );
           clearButton.disabled = true;
           heading.append(label);
-          if (control.key !== "series") heading.append(clearButton);
+          heading.append(clearButton);
           field.append(heading, input);
           $(
             control.options ? "trade-filter-fields" : "trade-filter-search",
@@ -10719,6 +10739,7 @@
           }
           input.value = input.dataset.tradeDefault;
         }
+        refreshTradeSeriesOptions();
       }
       function title() {
         if (origin?.game === "primagi") return "ワッチャプリマジ！";
@@ -11361,6 +11382,7 @@
         if (!button) return;
         const input = $(button.dataset.tradeClear);
         input.value = input.dataset.tradeDefault;
+        if (input.dataset.tradeLocalFilter === "series") refreshTradeSeriesOptions();
         renderOutput();
       });
       panel.addEventListener("input", (event) => {
@@ -11368,8 +11390,10 @@
           renderOutput();
       });
       panel.addEventListener("change", (event) => {
-        if (event.target.matches("select[data-trade-local-filter]"))
+        if (event.target.matches("select[data-trade-local-filter]")) {
+          if (event.target.dataset.tradeLocalFilter === "series") refreshTradeSeriesOptions();
           renderOutput();
+        }
       });
       $("trade-method").oninput = () => {
         for (const id of ["trade-post", "trade-text"]) {

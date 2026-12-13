@@ -20587,7 +20587,7 @@ body.ownership-readonly .verse-quantity-value {margin-inline:auto;}
   font-weight: 500;
   white-space: nowrap;
 }
-:is(#verse, #filter-panel, #all-filter-panel, .public-filters, .ownership-image-dialog) .filter-state-field .filter-state-heading > .filter-state-clear.filter-state-clear {
+:is(#verse, #filter-panel, #all-filter-panel, .public-filters, .ownership-image-dialog, #trade-filter-panel) .filter-state-field .filter-state-heading > .filter-state-clear.filter-state-clear {
   position: static;
   flex: 0 0 auto;
   width: auto;
@@ -20705,3 +20705,6 @@ html body dialog:is([data-menu-phase="opening"],[data-menu-phase="closing"]) .al
 @media (prefers-reduced-motion:reduce) {
   .album-menu-scrim, .album-modal-shade, html body #nav#nav > :is(.album-menu-action,#game-switch) { transition:none !important; }
 }
+
+/* Use the shared caption typography in the trade filter panel. */
+#trade-filter-panel .filter-state-heading .filter-state-title > label { font:inherit; line-height:inherit; color:inherit; }
