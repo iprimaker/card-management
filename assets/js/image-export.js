@@ -136,7 +136,7 @@
       }
 
       async function preloadPublicImages(sources, current = () => true) {
-        const urls = [...new Set(sources.filter(Boolean))].slice(0, 12);
+        const urls = [...new Set(sources.filter(Boolean))].slice(0, ({low:0,normal:12,high:24})[window.CARD_ADVANCED_SETTINGS?.get("prefetch")||"normal"]);
         let next = 0;
         await Promise.all(Array.from({length:Math.min(4,urls.length)}, async () => {
           while (next < urls.length && current()) {

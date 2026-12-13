@@ -1489,6 +1489,13 @@
         }
       });
       window.CARD_QR = {
+        tryOpenFromCard(trigger) {
+          const article = trigger.closest(".card,.verse-card,.verse-coordinate"), badge = article?.querySelector("[data-list-qr]");
+          if (!badge || !uid() || owner !== uid()) return false;
+          let target; try { target=JSON.parse(badge.dataset.listQr); } catch { return false; }
+          const found = rows.has(key(target)) || (target.parts || []).some(id => rows.has(key({kind:"part",id:String(id)})));
+          if (!found) return false; void openListQr(badge); return true;
+        },
         registeredOnly,
         openRegistered(row) { if (!uid()) return; managerOwner = uid(); return openManagedQr(row); },
         button,

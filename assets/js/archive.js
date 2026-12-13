@@ -1,4 +1,9 @@
 /* Card Album: archive.js. Original vendor notices: assets/licenses. */
+// Compatibility for an already-open tab that lazily loads a newer bundle.
+window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
+  get: () => false, rates: rows => rows, order: rows => rows,
+  heading: () => '', prefetch() {}, initialSide: () => 0, rememberSide() {},
+});
 (() => {
   const { modules, loadModule, ensureQRBundle, ensureQREncoder } = window.CARD_RUNTIME;
   modules["aikatsu-all.js"] = function (sourceURL) {
@@ -593,12 +598,12 @@
                     : 5;
         };
         if (sort === "character")
-          return sortCatalogList(
+          return window.CARD_ADVANCED_SETTINGS.order(sortCatalogList(
             cards,
             sort,
             (card) => quantity(card.id),
             (card) => values(card, "キャラ名"),
-          );
+          ), card => favorites.has(card.id));
         if (sort !== "official")
           cards = [...cards].sort((a, b) =>
             sort === "quantity"
@@ -607,7 +612,7 @@
                 ? rarityRank(a) - rarityRank(b) || compare(a.code, b.code)
                 : compare(sort === "name" ? a.name : a.code, sort === "name" ? b.name : b.code),
           );
-        return cards;
+        return window.CARD_ADVANCED_SETTINGS.order(cards, card => favorites.has(card.id));
       }
       function renderPageNumbers(total) {
         const compact =
@@ -648,7 +653,7 @@
         const series = [...new Set(catalog.cards.flatMap((c) => c.series))];
         byId("all-series-progress").innerHTML = series
           .map((label) => {
-            const cards = catalog.cards.filter((c) => c.series.includes(label));
+            const cards = window.CARD_ADVANCED_SETTINGS.rates(catalog.cards).filter((c) => c.series.includes(label));
             const got = cards.filter((c) => quantity(c.id) > 0).length;
             const rate = cards.length ? (got / cards.length) * 100 : 0;
             return `<div class="progress-card progress-card-small"><div><span>${esc(label)}</span><strong>${inventoryReady ? rate.toFixed(1) + "%" : "—"}</strong></div><div class="progress-track"><span style="width:${inventoryReady ? rate : 0}%"></span></div><p>${inventoryReady ? `取得済 ${window.CARD_UI.number(got)}枚 ／ 未取得 ${window.CARD_UI.number(cards.length - got)}枚` : "所持状況を確認できていません"}</p></div>`;
@@ -682,17 +687,19 @@
           limit = size === "all" ? Math.max(1, cards.length) : Number(size),
           max = Math.max(1, Math.ceil(cards.length / limit));
         page = Math.min(Math.max(1, page), max);
-        const got = catalog.cards.filter((c) => quantity(c.id) > 0).length,
-          rate = catalog.cards.length ? (got / catalog.cards.length) * 100 : 0;
+        const rateCards = window.CARD_ADVANCED_SETTINGS.rates(catalog.cards),
+          got = rateCards.filter((c) => quantity(c.id) > 0).length,
+          rate = rateCards.length ? (got / rateCards.length) * 100 : 0;
         byId("all-percent").textContent = inventoryReady ? rate.toFixed(1) + "%" : "—";
         byId("all-progress-bar").style.width = (inventoryReady ? rate : 0) + "%";
         byId("all-progress-count").textContent = inventoryReady
-          ? `取得済 ${got.toLocaleString("ja-JP")}枚 ／ 未取得 ${(catalog.cards.length - got).toLocaleString("ja-JP")}枚`
+          ? `取得済 ${got.toLocaleString("ja-JP")}枚 ／ 未取得 ${(rateCards.length - got).toLocaleString("ja-JP")}枚`
           : "所持状況を確認できていません";
         byId("all-filtered-count").textContent =
           `見つかったカード ${cards.length.toLocaleString("ja-JP")}枚`;
         const list = byId("all-cards");
         const visible = cards.slice((page - 1) * limit, page * limit);
+        window.CARD_ADVANCED_SETTINGS.prefetch(cards.slice(page * limit), c => c.front);
         const existing = keepCardNodes === true ? list.querySelectorAll("[data-all-own]") : null;
         if (existing?.length === visible.length && visible.every((card, index) => existing[index].dataset.allOwn === card.id)) {
           for (const slot of existing) {
@@ -714,7 +721,7 @@
           .map((c, i) => {
             const n = quantity(c.id),
               r = values(c, "レアリティ").join(" ／ ") || values(c, "カード種別").join(" ／ ");
-            return `<article data-card-layout="rows" class="card card-list-quantity ${n ? "owned" : ""}">${favoriteButton(c)}<button type="button" class="card-trigger card-image-trigger" data-all-detail="${c.id}" aria-label="${esc(c.name)}の詳細"><span class="card-image-frame">${window.CARD_IMAGE_TRANSFORM.wrap(`<img data-card-image src="${esc(c.front)}" alt="${esc(c.name)}" loading="${i < 4 ? "eager" : "lazy"}" decoding="async">`, c.frontTransform)}${n >= 2 ? '<span class="card-duplicate-tag">重複あり</span>' : ""}${window.CARD_QR?.badge("card", c.id) || ""}</span></button><div class="card-code-row"><button type="button" class="card-code-link" data-all-detail="${c.id}" aria-label="${esc(c.name)}の詳細"><span class="code">${esc(c.code)}</span></button>${window.CARD_RARITY_LABEL(r || "レアリティ未取得")}</div><button type="button" class="card-trigger card-text-trigger" data-all-detail="${c.id}" aria-label="${esc(c.name)}の詳細"><span class="card-meta"><span>${esc(values(c, "キャラ名").join(" ／ "))}</span></span><span class="card-name">${esc(c.name)}</span></button><div class="list-quantity-slot" data-all-own="${c.id}">${window.CARD_LIST_QUANTITY(n, !inventoryReady || quantityBlocked(c.id))}</div></article>`;
+            return window.CARD_ADVANCED_SETTINGS.heading(c, i, visible) + `<article data-card-layout="rows" class="card card-list-quantity ${n ? "owned" : ""}">${favoriteButton(c)}<button type="button" class="card-trigger card-image-trigger" data-all-detail="${c.id}" aria-label="${esc(c.name)}の詳細"><span class="card-image-frame">${window.CARD_IMAGE_TRANSFORM.wrap(`<img data-card-image src="${esc(c.front)}" alt="${esc(c.name)}" loading="${i < 4 ? "eager" : "lazy"}" decoding="async">`, c.frontTransform)}${n >= 2 ? '<span class="card-duplicate-tag">重複あり</span>' : ""}${window.CARD_QR?.badge("card", c.id) || ""}</span></button><div class="card-code-row"><button type="button" class="card-code-link" data-all-detail="${c.id}" aria-label="${esc(c.name)}の詳細"><span class="code">${esc(c.code)}</span></button>${window.CARD_RARITY_LABEL(r || "レアリティ未取得")}</div><button type="button" class="card-trigger card-text-trigger" data-all-detail="${c.id}" aria-label="${esc(c.name)}の詳細"><span class="card-meta"><span>${esc(values(c, "キャラ名").join(" ／ "))}</span></span><span class="card-name">${esc(c.name)}</span></button><div class="list-quantity-slot" data-all-own="${c.id}">${window.CARD_LIST_QUANTITY(n, !inventoryReady || quantityBlocked(c.id))}</div></article>`;
           })
           .join("");
         byId("all-empty").hidden = cards.length > 0;
@@ -722,7 +729,7 @@
         byId("all-next").disabled = page >= max;
         renderPageNumbers(max);
         byId("all-total").textContent = `全${catalog.cards.length.toLocaleString("ja-JP")}枚`;
-        const base = filtered(false),
+        const base = window.CARD_ADVANCED_SETTINGS.rates(filtered(false)),
           baseGot = base.filter((c) => quantity(c.id) > 0).length;
         byId("all-filtered-rate").innerHTML = inventoryReady
           ? `<span class="rate-caption">絞り込み内の取得率</span><strong>${base.length ? ((baseGot / base.length) * 100).toFixed(1) : "0.0"}%</strong><span class="rate-fraction">取得済 ${window.CARD_UI.number(baseGot)}枚 ／ 未取得 ${window.CARD_UI.number(base.length - baseGot)}枚</span>`
@@ -877,7 +884,7 @@
         selected = catalog?.index.get(id);
         if (!selected) return;
         lastFocus = trigger || lastFocus;
-        side = 0;
+        side = window.CARD_ADVANCED_SETTINGS.initialSide(id, !!catalog.cards.find(c=>c.id===id)?.back);
         const c = selected;
         byId("all-modal-code").textContent = c.code;
         byId("all-modal-name").textContent = c.name;
@@ -907,6 +914,7 @@
         dialog.scrollTop = 0;
       }
       function showSide() {
+        if (selected) window.CARD_ADVANCED_SETTINGS.rememberSide(selected.id || selected, side);
         if (!selected) return;
         const url = side ? selected.back : selected.front,
           image = byId("all-modal-image");
@@ -1214,6 +1222,7 @@
       document.addEventListener("card-album-operation-finished", () => {
         if (inventoryNeedsRetry || favoritesNeedsRetry) void refreshOnReturn();
       });
+      document.addEventListener("card-advanced-settings-changed", () => render());
       window.CARD_ALL = {
         reloadState() {
           return {system: current, query, ownedFilter, qrFilter, favoriteFilter, filters: {...filters}, page, size, sort};

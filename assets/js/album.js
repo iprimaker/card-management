@@ -1,4 +1,9 @@
 /* Card Album: album.js. Original vendor notices: assets/licenses. */
+// Compatibility for an already-open tab that lazily loads a newer bundle.
+window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
+  get: () => false, rates: rows => rows, order: rows => rows,
+  heading: () => '', prefetch() {}, initialSide: () => 0, rememberSide() {},
+});
 (() => {
   const { modules, loadModule, ensureQRBundle, ensureQREncoder } =
     window.CARD_RUNTIME;
@@ -740,7 +745,7 @@
       }
       updateModalFavorite();
 
-      if (favoriteFilter && game) render();
+      if ((favoriteFilter || window.CARD_ADVANCED_SETTINGS.get("favoriteFirst")) && game) render();
     }
     async function saveFavorite(id) {
       if (!requireEditingSession()) return;
@@ -2253,7 +2258,7 @@
       });
     }
     function renderSeriesProgress() {
-      const all = albumCards();
+      const all = window.CARD_ADVANCED_SETTINGS.rates(albumCards());
       const series = [...new Set(all.flatMap((c) => values(c.series)))].sort(
         (a, b) =>
           seriesRank(b) - seriesRank(a) ||
@@ -2449,9 +2454,7 @@
             selectedOwnership === "all" ||
             (selectedOwnership === "yes" ? owned.has(c.id) : !owned.has(c.id))),
       );
-      return sortCatalogList(rows, $("card-sort").value, (card) =>
-        ownershipReady ? quantityOf(card.id) : 0,
-      );
+      return window.CARD_ADVANCED_SETTINGS.order(sortCatalogList(rows, $("card-sort").value, (card) => ownershipReady ? quantityOf(card.id) : 0), card => favorites.has(card.id));
     }
     function name(c) {
       return c.name || "カード名未取得";
@@ -2651,13 +2654,15 @@
       syncFavoriteFilter();
       syncDuplicateFilter();
       const all = albumCards(),
-        got = all.filter((c) => owned.has(c.id)).length,
-        rate = all.length ? (got / all.length) * 100 : 0,
+        rateCards = window.CARD_ADVANCED_SETTINGS.rates(all),
+        got = rateCards.filter((c) => owned.has(c.id)).length,
+        rate = rateCards.length ? (got / rateCards.length) * 100 : 0,
         base = filtered(false),
         list = ownershipFilter === "all"
           ? base
           : base.filter((card) => owned.has(card.id) === (ownershipFilter === "yes")),
-        baseGot = base.filter((c) => owned.has(c.id)).length;
+        rateBase = window.CARD_ADVANCED_SETTINGS.rates(base),
+        baseGot = rateBase.filter((c) => owned.has(c.id)).length;
       $("filter-summary").textContent =
         Object.values(filters).filter(Boolean).length +
         ($("query").value.trim() ? 1 : 0) +
@@ -2675,12 +2680,12 @@
       $("percent").textContent = ownershipReady ? rate.toFixed(1) + "%" : "—";
       $("progress-bar").style.width = (ownershipReady ? rate : 0) + "%";
       $("progress-count").textContent = ownershipReady
-        ? `取得済 ${window.CARD_UI.number(got)}枚 ／ 未取得 ${window.CARD_UI.number(all.length - got)}枚`
+        ? `取得済 ${window.CARD_UI.number(got)}枚 ／ 未取得 ${window.CARD_UI.number(rateCards.length - got)}枚`
         : "読み込み中…";
       $("result-count").textContent =
         `見つかったカード ${window.CARD_UI.number(list.length)}枚`;
       $("filtered-rate").innerHTML = ownershipReady
-        ? `<span class="rate-caption">絞り込み内の取得率</span><strong>${base.length ? ((baseGot / base.length) * 100).toFixed(1) : "0.0"}%</strong><span class="rate-fraction">取得済 ${window.CARD_UI.number(baseGot)}枚 ／ 未取得 ${window.CARD_UI.number(base.length - baseGot)}枚</span>`
+        ? `<span class="rate-caption">絞り込み内の取得率</span><strong>${rateBase.length ? ((baseGot / rateBase.length) * 100).toFixed(1) : "0.0"}%</strong><span class="rate-fraction">取得済 ${window.CARD_UI.number(baseGot)}枚 ／ 未取得 ${window.CARD_UI.number(rateBase.length - baseGot)}枚</span>`
         : "";
       document
         .querySelector(".owned-tabs")
@@ -2699,6 +2704,7 @@
       const size = getPageSize(list.length);
       const pageCount = Math.max(1, Math.ceil(list.length / size));
       page = Math.min(page, pageCount);
+      window.CARD_ADVANCED_SETTINGS.prefetch(list.slice(page * size), c => c.front);
       $("page-size").value = String(pageSize);
       renderPageNumbers(pageCount);
       const visible = list.slice((page - 1) * size, page * size);
@@ -2712,8 +2718,8 @@
       if (!reuseCards)
         cards.innerHTML = visible
           .map(
-            (c) =>
-              `<article data-card-layout="rows" class="card card-list-quantity ${owned.has(c.id) ? "owned" : ""}">${favoriteButton(c)}<button type="button" class="card-trigger card-image-trigger" data-detail="${esc(c.id)}" aria-label="${esc(name(c))}の詳細"><span class="card-image-frame">${window.CARD_IMAGE_TRANSFORM.wrap(`<img data-card-image src="${esc(c.front)}" loading="lazy" decoding="async" alt="${esc(name(c))}">`, c.frontTransform)}${quantityOf(c.id) >= 2 ? '<span class="card-duplicate-tag">重複あり</span>' : ""}${window.CARD_QR?.badge("card", c.id) || ""}</span></button><div class="card-code-row"><button type="button" class="card-code-link" data-detail="${esc(c.id)}" aria-label="${esc(name(c))}の詳細"><span class="code">${esc(c.code)}</span></button>${window.CARD_RARITY_LABEL(displayRarity(c))}</div><button type="button" class="card-trigger card-text-trigger" data-detail="${esc(c.id)}" aria-label="${esc(name(c))}の詳細"><span class="card-meta"><span>${esc(c.character || "")}</span></span>${c.game === "aikatsu" && c.variant === "パラレル" ? window.CARD_RARITY_LABEL("パラレル", "parallel-tag") : ""}<span class="card-name">${esc(name(c))}</span>${game === "aipri" ? `<span class="card-song">♪ ${esc(c.songs?.join(" ／ ") || "曲名未取得")}</span>` : ""}</button>${listQuantityMarkup(c.id)}</article>`,
+            (c, index) =>
+              window.CARD_ADVANCED_SETTINGS.heading(c, index, visible) + `<article data-card-layout="rows" class="card card-list-quantity ${owned.has(c.id) ? "owned" : ""}">${favoriteButton(c)}<button type="button" class="card-trigger card-image-trigger" data-detail="${esc(c.id)}" aria-label="${esc(name(c))}の詳細"><span class="card-image-frame">${window.CARD_IMAGE_TRANSFORM.wrap(`<img data-card-image src="${esc(c.front)}" loading="lazy" decoding="async" alt="${esc(name(c))}">`, c.frontTransform)}${quantityOf(c.id) >= 2 ? '<span class="card-duplicate-tag">重複あり</span>' : ""}${window.CARD_QR?.badge("card", c.id) || ""}</span></button><div class="card-code-row"><button type="button" class="card-code-link" data-detail="${esc(c.id)}" aria-label="${esc(name(c))}の詳細"><span class="code">${esc(c.code)}</span></button>${window.CARD_RARITY_LABEL(displayRarity(c))}</div><button type="button" class="card-trigger card-text-trigger" data-detail="${esc(c.id)}" aria-label="${esc(name(c))}の詳細"><span class="card-meta"><span>${esc(c.character || "")}</span></span>${c.game === "aikatsu" && c.variant === "パラレル" ? window.CARD_RARITY_LABEL("パラレル", "parallel-tag") : ""}<span class="card-name">${esc(name(c))}</span>${game === "aipri" ? `<span class="card-song">♪ ${esc(c.songs?.join(" ／ ") || "曲名未取得")}</span>` : ""}</button>${listQuantityMarkup(c.id)}</article>`,
           )
           .join("");
       else syncOwnershipCardNodes();
@@ -2907,7 +2913,7 @@
         ).find((c) => c.id === id);
       if (!selected) return;
       if (!navigating) lastFocus = trigger;
-      side = 0;
+      side = window.CARD_ADVANCED_SETTINGS.initialSide(selected.id, !!selected.back);
       const c = selected;
       $("modal-code").textContent = c.code;
       $("modal-name").textContent = name(c);
@@ -2975,6 +2981,7 @@
     $("card-prev").onclick = () => moveDetail(-1);
     $("card-next").onclick = () => moveDetail(1);
     function showSide() {
+      if (selected) window.CARD_ADVANCED_SETTINGS.rememberSide(selected.id, side);
       const c = selected;
       const url = side ? c.back : c.front;
       $("modal-image").hidden = !url;
@@ -8602,9 +8609,7 @@
               selectedOwnership === "all" ||
               state(c) === selectedOwnership),
         );
-        return sortCatalogList(rows, $("verse-sort").value, (coordinate) =>
-          ready ? quantity(coordinate) : 0,
-        );
+        return window.CARD_ADVANCED_SETTINGS.order(sortCatalogList(rows, $("verse-sort").value, (coordinate) => ready ? quantity(coordinate) : 0), coordinate => favorites.has(coordinate.id));
       }
       function representative(value) {
         const all =
@@ -8901,10 +8906,10 @@
           );
       }
       function renderProgress() {
-        const all = pool(),
+        const all = window.CARD_ADVANCED_SETTINGS.rates(pool()),
           complete = all.filter(collected).length;
         $("verse-total").textContent =
-          `全${window.CARD_UI.number(all.length)}コーデ`;
+          `全${window.CARD_UI.number(pool().length)}コーデ`;
         $("verse-percent").textContent = ready
           ? (all.length ? ((complete / all.length) * 100).toFixed(1) : "0.0") +
             "%"
@@ -8914,7 +8919,7 @@
         $("verse-count").textContent = ready
           ? `収集済 ${window.CARD_UI.number(complete)}コーデ ／ 未収集 ${window.CARD_UI.number(all.length - complete)}コーデ`
           : "読み込み中…";
-        const base = filtered(false),
+        const base = window.CARD_ADVANCED_SETTINGS.rates(filtered(false)),
           n = base.filter(collected).length;
         $("verse-filtered-rate").innerHTML = ready
           ? `<span class="rate-caption">絞り込み内の取得率</span><strong>${base.length ? ((n / base.length) * 100).toFixed(1) : "0.0"}%</strong><span class="rate-fraction">収集済 ${window.CARD_UI.number(n)}コーデ ／ 未収集 ${window.CARD_UI.number(base.length - n)}コーデ</span>`
@@ -8927,7 +8932,7 @@
           .filter(Boolean);
         $("verse-series-progress").innerHTML = labels
           .map((label) => {
-            const rows = pool().filter((c) =>
+            const rows = window.CARD_ADVANCED_SETTINGS.rates(pool()).filter((c) =>
                 appearances(c).some((a) => a.series === label),
               ),
               n = rows.filter(collected).length,
@@ -9064,7 +9069,9 @@
         $("verse-found").textContent =
           `見つかったコーデ ${window.CARD_UI.number(rows.length)}件`;
         const visible = rows.slice((page - 1) * perPage, page * perPage);
+        window.CARD_ADVANCED_SETTINGS.prefetch(rows.slice(page * perPage), c => c.image);
         const listKey = JSON.stringify([
+          window.CARD_ADVANCED_SETTINGS.get("groupSeries"),
           catalog?.version,
           ready,
           family,
@@ -9084,7 +9091,7 @@
             .slice((page - 1) * perPage, page * perPage)
             .map(
               (c, index) =>
-                `<article class="verse-card ${ownershipClass(c)}" data-verse-card="${esc(c.id)}">${window.CARD_QR?.badge("coordinate", c.id, c.part_ids) || ""}${favoriteButton(c)}${partialBadge(c)}<button type="button" class="verse-card-detail" data-verse-detail="${esc(c.id)}"><span class="verse-card-picture">${image(c, false, index < 6)}${duplicateBadge(c)}</span><span class="verse-code">${esc(c.code || "コード未取得")}</span><strong>${esc(c.name)}</strong></button>${ownedButton(c)}</article>`,
+                window.CARD_ADVANCED_SETTINGS.heading(c, index, visible) + `<article class="verse-card ${ownershipClass(c)}" data-verse-card="${esc(c.id)}">${window.CARD_QR?.badge("coordinate", c.id, c.part_ids) || ""}${favoriteButton(c)}${partialBadge(c)}<button type="button" class="verse-card-detail" data-verse-detail="${esc(c.id)}"><span class="verse-card-picture">${image(c, false, index < 6)}${duplicateBadge(c)}</span><span class="verse-code">${esc(c.code || "コード未取得")}</span><strong>${esc(c.name)}</strong></button>${ownedButton(c)}</article>`,
             )
             .join("");
         }
@@ -9281,7 +9288,7 @@
               ? "お気に入り登録済み"
               : "お気に入りに登録";
         });
-        if (favoriteOnly) render();
+        if (favoriteOnly || window.CARD_ADVANCED_SETTINGS.get("favoriteFirst")) render();
       }
       async function saveFavorite(id) {
         if (
@@ -11733,6 +11740,7 @@
       window.CARD_VERSE?.refreshOwnershipFilter();
     });
 
+    document.addEventListener("card-advanced-settings-changed", () => { if (game) render(); });
     window.sortCatalogList = sortCatalogList;
   };
 
