@@ -29,10 +29,9 @@
     const nav = document.getElementById('nav');
     const header = nav?.closest('header');
     if (header) document.body.style.setProperty('--album-menu-top', header.getBoundingClientRect().bottom + 12 + 'px');
-    const open = !!nav?.classList.contains('open') && !nav.hidden && innerWidth <= 760;
+    const open = !!nav?.classList.contains('open') && !nav.hidden;
     document.body.classList.toggle('album-menu-open', open);
-    if (nav && innerWidth <= 760) nav.inert = !open;
-    else if (nav) nav.inert = false;
+    if (nav) nav.inert = !open;
   }
   function decorate() {
     for (const [id, [label]] of Object.entries(items)) {
@@ -157,7 +156,7 @@
     state.animation?.cancel(); state.animation = null;
     state.returnAnimations = [];
     const source = state.source;
-    const visible = source?.isConnected && !source.hidden && source.closest('#nav') && (innerWidth > 760 || document.getElementById('nav')?.classList.contains('open'));
+    const visible = source?.isConnected && !source.hidden && source.closest('#nav') && document.getElementById('nav')?.classList.contains('open');
     const target = visible ? source.getBoundingClientRect() : null;
     if (!reduced.matches) {
       const duration = 240;

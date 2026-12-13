@@ -1814,11 +1814,8 @@
       for (const modal of [list, formDialog, termsDialog])
         modal.querySelector("[data-close]").onclick = () => modal.close();
       function place() {
-        const anchor = document.getElementById(innerWidth <= 760 ? "menu-toggle" : "game-switch");
-        if (!anchor) return;
-        if (innerWidth <= 760) {
-          if (anchor.previousElementSibling !== button) anchor.before(button);
-        } else if (anchor.nextElementSibling !== button) anchor.after(button);
+        const anchor = document.getElementById("menu-toggle");
+        if (anchor && anchor.previousElementSibling !== button) anchor.before(button);
       }
       function sync() {
         if (document.hidden) return;

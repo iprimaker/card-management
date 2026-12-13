@@ -20675,7 +20675,6 @@ html body dialog[data-menu-phase="closing"] .album-menu-modal-body,
 html body dialog:is([data-menu-phase="opening"],[data-menu-phase="closing"]) .album-menu-modal-close { opacity:0; pointer-events:none; }
 #nav .menu-morph-origin { transition:none !important; transition-delay:0s !important; }
 #nav .menu-morph-origin[data-morph-hidden] { visibility:hidden !important; }
-@media (max-width:760px) {
   html body #nav#nav:not([hidden]) {
     position:fixed; top:var(--album-menu-top,84px); left:auto; right:0;
     display:flex; flex-direction:column; align-items:stretch; gap:6px;
@@ -20701,7 +20700,7 @@ html body dialog:is([data-menu-phase="opening"],[data-menu-phase="closing"]) .al
   html body #nav#nav #game-switch button { min-width:0; min-height:36px; padding:6px 3px; font-size:12px; font-weight:500; background:transparent; box-shadow:none; border:0; border-radius:9px; }
   html body #nav#nav #game-switch button[aria-pressed="true"] { font-weight:700; }
   html body #nav#nav #game-switch .game-switch-slider { top:4px; bottom:4px; left:4px; width:calc((100% - 8px)/3); border-radius:9px; background:var(--soft); box-shadow:none; }
-}
+
 @media (prefers-reduced-motion:reduce) {
   .album-menu-scrim, .album-modal-shade, html body #nav#nav > :is(.album-menu-action,#game-switch) { transition:none !important; }
 }
@@ -20713,13 +20712,16 @@ html body dialog:is([data-menu-phase="opening"],[data-menu-phase="closing"]) .al
 #nav #album-menu-home { font-size:12px; min-height:38px; padding:5px 12px; gap:7px; }
 #nav #album-menu-home .album-menu-symbol { flex-basis:24px; width:24px; height:24px; border-radius:8px; }
 #nav #album-menu-home .album-menu-symbol svg { width:16px; height:16px; }
-@media (max-width:760px) {
   html body #nav#nav > #album-menu-home {
     --menu-delay:175ms; align-self:flex-end; width:190px !important;
     min-height:38px; padding:5px 12px !important; font-size:12px !important; gap:7px;
   }
-}
+
 
 html body.album-menu-top #nav#nav .album-menu-action:not(#display-settings-open) { display:none !important; }
 html body.album-menu-top #nav#nav > :not(#game-switch):not(#display-settings-open):not(#header-other),
 html body.album-menu-top #nav#nav .header-other-options > :not(#display-settings-open) { display:none !important; }
+
+/* Use the same hamburger entry point on desktop and mobile. */
+html body #menu-toggle:not([hidden]) { display:block; margin-left:auto; }
+html body #header-other { display:none !important; }

@@ -199,10 +199,8 @@
         hidden(route, !show);
         const label = active() ? "アンコールへ" : "ALLへ";
         if (route.textContent !== label) route.textContent = label;
-        const anchor = byId(window.innerWidth <= 760 ? "menu-toggle" : "game-switch");
-        if (window.innerWidth <= 760) {
-          if (anchor.previousElementSibling !== route) anchor.before(route);
-        } else if (anchor.nextElementSibling !== route) anchor.after(route);
+        const anchor = byId("menu-toggle");
+        if (anchor.previousElementSibling !== route) anchor.before(route);
         document.body.classList.toggle("all-aikatsu-active", active());
         if (active())
           for (const id of [

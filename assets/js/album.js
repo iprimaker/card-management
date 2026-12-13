@@ -4425,11 +4425,11 @@
     }
     function chooseGameFromButton(button) {
       cancelSeriesMenuClose();
-      const keepMenuOpen = !!session && window.innerWidth <= 760 &&
+      const keepMenuOpen = !!session &&
         !!button.closest("#game-switch") && $("nav").classList.contains("open");
       if (keepMenuOpen) seriesMenuCloseTimer = setTimeout(() => {
         seriesMenuCloseTimer = null;
-        if (window.innerWidth <= 760 && !document.querySelector("dialog[open]")) closeMenu();
+        if (!document.querySelector("dialog[open]")) closeMenu();
       }, 500);
       // Route immediately; only dismissal of the mobile menu is delayed.
       chooseGame(button.dataset.game, { keepMenuOpen });
@@ -5928,32 +5928,21 @@
         $("display-settings-open"),
       );
     $("nav").append($("game-switch"), headerOther);
-    let headerOtherMobile = null;
-    function placeHeaderOther(force = false) {
-      const mobile = window.innerWidth <= 760;
-      if (!force && headerOtherMobile === mobile) return;
-      headerOtherMobile = mobile;
-      const target = mobile
-        ? $("nav")
-        : headerOther.querySelector(".header-other-options");
-      for (const id of [
-        "ownership-export-open",
-        "probability-open",
-        "trade-open",
-        "display-settings-open",
-        "album-menu-home",
-      ]) {
+    function placeHeaderOther() {
+      const target = $("nav"), series = $("game-switch");
+      if (target.firstElementChild !== series) target.prepend(series);
+      let previous = series;
+      for (const id of ["ownership-export-open", "probability-open", "trade-open", "display-settings-open", "album-menu-home"]) {
         const node = $(id);
-        if (node) target.append(node);
+        if (!node) continue;
+        if (previous.nextElementSibling !== node) previous.after(node);
+        previous = node;
       }
-      headerOther.hidden = mobile;
-      if (mobile) headerOther.open = false;
+      headerOther.hidden = true;
+      headerOther.open = false;
       window.CARD_MENU_MOTION?.decorate();
     }
     window.CARD_HEADER_LAYOUT = () => placeHeaderOther(true);
-    window.addEventListener("resize", () => placeHeaderOther(), {
-      passive: true,
-    });
     placeHeaderOther();
 
     const totalProgressCard = document.querySelector(
@@ -8219,14 +8208,9 @@
       mobileRoute.hidden = true;
       mobileRoute.className = "verse-nav-link verse-mobile-route";
       function placeRoute() {
-        // Moving an existing control can disturb focus and scroll anchoring in Safari.
-        const mobile = window.innerWidth <= 760;
-        const anchor = $(mobile ? "menu-toggle" : "game-switch");
-        if (mobile) {
-          if (anchor.previousElementSibling !== mobileRoute)
-            anchor.before(mobileRoute);
-        } else if (anchor.nextElementSibling !== mobileRoute)
-          anchor.after(mobileRoute);
+        // Keep the shortcut beside the hamburger at every viewport width.
+        const anchor = $("menu-toggle");
+        if (anchor.previousElementSibling !== mobileRoute) anchor.before(mobileRoute);
       }
       placeRoute();
       const panel = document.createElement("section");
