@@ -818,11 +818,11 @@
       });
       let quotaFlight = null;
       function quotaStatus() {
-        const user = uid();
-        if (quotaFlight?.user === user) return quotaFlight.promise;
-        const flight = { user, promise: null };
+        const user = uid(), client = db();
+        if (quotaFlight?.user === user && quotaFlight.client === client) return quotaFlight.promise;
+        const flight = { user, client, promise: null };
         flight.promise = (async () => {
-          const result = await db().rpc("card_qr_status");
+          const result = await client.rpc("card_qr_status");
           if (result.error) throw result.error;
           const value = result.data;
           if (
@@ -868,15 +868,18 @@
         meter.append(fill);
         return meter;
       }
-      async function refreshManagerQuota(user, request) {
+      let managerQuotaRequest = 0;
+      async function refreshManagerQuota(user, request, quiet = false) {
+        const quotaRequest = ++managerQuotaRequest;
         const root = manager.querySelector(".qr-manager-summary");
-        root.textContent = "登録数を確認しています…";
+        if (!quiet || !root.querySelector(".qr-quota-meter")) root.textContent = "登録数を確認しています…";
         try {
           const value = await quotaStatus();
           if (
             user !== uid() ||
             user !== managerOwner ||
             request !== managerRequest ||
+            quotaRequest !== managerQuotaRequest ||
             !manager.open
           )
             return;
@@ -919,7 +922,7 @@
             root.append(note);
           }
         } catch (error) {
-          if (user === uid() && request === managerRequest && manager.open)
+          if (user === uid() && request === managerRequest && quotaRequest === managerQuotaRequest && manager.open)
             root.textContent = window.CARD_ERROR.message(error);
         }
       }
@@ -1179,7 +1182,7 @@
         account.prepend(button);
         if (settings.open) refreshRemaining();
       }
-      async function refreshRemaining() {
+      async function refreshRemaining(quiet = false) {
         if (document.hidden) return;
         const settings = document.getElementById("account-settings-dialog"),
           p = settings?.querySelector("[data-qr-remaining]");
@@ -1191,10 +1194,10 @@
           p.textContent = "QRコード登録数　ログインしてください";
           return;
         }
-        p.textContent = "QRコード登録数　確認中…";
+        if (!quiet || !p.querySelector(".qr-quota-meter")) p.textContent = "QRコード登録数　確認中…";
         try {
           const value = await quotaStatus();
-          if (request !== remainingRequest || user !== uid()) return;
+          if (request !== remainingRequest || user !== uid() || !settings.open) return;
           const n = (number) => number.toLocaleString("ja-JP");
           p.replaceChildren();
           const heading = document.createElement("span");
@@ -1210,10 +1213,30 @@
           hint.textContent = (value.limit === null ? "上限なし" : "あと" + n(Math.max(0, value.limit - value.count)) + "件登録できます") + " · 登録一覧を見る";
           p.append(heading, quotaMeter(value), hint);
         } catch (error) {
-          if (request === remainingRequest && user === uid())
+          if (request === remainingRequest && user === uid() && settings.open)
             p.textContent = "QRコード登録数　" + err(error);
         }
       }
+
+      // Account limits can change on another device without any local QR edit.
+      // Read only while a quota surface is visible; share the in-flight RPC above.
+      let lastQuotaResume = -Infinity;
+      function refreshVisibleQuota() {
+        if (document.hidden || !uid() || navigator.onLine === false || host()?.maintenance()) return;
+        const settings = document.getElementById("account-settings-dialog");
+        if (settings?.open) void refreshRemaining(true);
+        if (manager.open && managerOwner === uid())
+          void refreshManagerQuota(managerOwner, managerRequest, true);
+      }
+      function resumeQuota() {
+        if (document.hidden || Date.now() - lastQuotaResume < 1000) return;
+        lastQuotaResume = Date.now();
+        refreshVisibleQuota();
+      }
+      window.CARD_PAGE_LIFECYCLE.repeat(refreshVisibleQuota, 30000);
+      document.addEventListener("visibilitychange", resumeQuota);
+      window.addEventListener("focus", resumeQuota);
+      window.addEventListener("online", resumeQuota);
 
       new MutationObserver((records) => {
         mountRemaining();
