@@ -20840,3 +20840,26 @@ html body #display-settings-dialog .display-text-settings label { height:auto; m
 html body .private-qr-dialog, html body .private-qr-dialog.play-qr-display[open] { border:0 !important; outline:none !important; }
 html body :is(.save-codes-dialog,#play-qr-picker):is(:focus,:focus-visible),
 html body :is(.save-codes-dialog,#play-qr-picker) button:is(:focus,:focus-visible,:active) { outline:none !important; box-shadow:none !important; }
+
+
+/* One compact treatment for the header's album shortcuts. */
+html body :is(#verse-mobile-route,#all-enter):not([hidden]) {
+  display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto;
+  box-sizing:border-box; height:36px; min-height:36px; gap:6px;
+  padding:6px 10px !important; margin:0 0 0 auto;
+  border:1px solid var(--line) !important; border-radius:11px;
+  background:var(--soft) !important; color:var(--accent) !important;
+  box-shadow:none; font-size:12px !important; font-weight:600 !important;
+  line-height:1.5; white-space:nowrap; text-decoration:none !important;
+}
+html body :is(#verse-mobile-route,#all-enter)::before {
+  content:""; display:block; flex:0 0 16px; width:16px; height:16px; background:currentColor;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4'/%3E%3C/svg%3E") center/contain no-repeat;
+  mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.7' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 7h16m-4-4 4 4-4 4M20 17H4m4-4-4 4 4 4'/%3E%3C/svg%3E") center/contain no-repeat;
+}
+html body #all-enter::after,
+html body #verse-mobile-route :is(.verse-nav-image,.verse-nav-chevron) { display:none !important; }
+html body header:has(:is(#verse-mobile-route,#all-enter):not([hidden])) #menu-toggle { margin-left:0; }
+html body header:has(:is(#verse-mobile-route,#all-enter):not([hidden])) .wordmark { min-width:0; overflow:hidden; }
+html body header:has(:is(#verse-mobile-route,#all-enter):not([hidden])) #header-title { display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+html body :is(#verse-mobile-route,#all-enter):not([hidden]):hover { background:color-mix(in srgb,var(--accent) 12%,#fff) !important; }
