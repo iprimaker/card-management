@@ -35,3 +35,16 @@
 #album-presets-dialog .modal-top h2{flex:1;font-weight:700;color:var(--accent)}
 #album-presets-dialog .preset-title-icon{display:grid;place-items:center;width:30px;height:30px;flex:0 0 30px;border-radius:9px;color:var(--accent);background:var(--soft)}
 #album-presets-dialog .preset-title-icon svg{width:20px;height:20px}
+
+#display-settings-dialog .advanced-page-defaults{border-top:1px solid var(--line);padding-top:0}
+#display-settings-dialog .advanced-page-defaults>summary{display:flex;align-items:center;gap:12px;list-style:none;padding:15px 0;cursor:pointer;font-size:.9rem;font-weight:600}
+#display-settings-dialog .advanced-page-defaults>summary::-webkit-details-marker{display:none}
+#display-settings-dialog .advanced-page-defaults[open]>summary .advanced-chevron{transform:rotate(225deg)}
+#display-settings-dialog #advanced-setting-groups .advanced-play-quantity{border-top:1px solid var(--line);border-radius:0}
+#display-settings-dialog .advanced-qr-check{border-top:1px solid var(--line);padding-top:12px}
+#display-settings-dialog #advanced-qr-preview{margin-top:10px;width:100%;border:1px solid var(--line);border-radius:10px;background:var(--soft);color:var(--accent);font:inherit;font-size:.82rem;padding:10px}
+.settings-qr-preview-note{font-size:11px;line-height:1.6;text-align:center;color:var(--muted);margin:8px 0;overflow-wrap:anywhere}
+#album-presets-dialog .preset-entry-actions{display:flex;justify-content:flex-end;gap:8px}
+#album-presets-dialog .preset-entry-actions button{min-width:76px;white-space:nowrap}
+#album-presets-dialog .preset-edit-tools{display:flex;gap:8px;flex-wrap:wrap;padding-top:8px;border-top:1px solid var(--line)}
+#album-presets-dialog .preset-edit-tools [data-edit-delete]{margin-left:auto;color:#b44860}

@@ -1436,7 +1436,7 @@
         dialog.showModal();
         message("QRコードを準備しています…");
         try {
-          await load();
+          if (target?.kind !== "preview") await load();
           await ensureQREncoder();
           if (uid() !== user || !dialog.open) return;
           content.innerHTML = "<div data-code></div><p data-name></p>";
@@ -1447,7 +1447,10 @@
             scalable: true,
           });
           content.querySelector("[data-name]").textContent = title;
-          appendCardCharacter(target);
+          if (target?.kind === "preview") {
+            const character = document.createElement("p");character.className="qr-card-character";character.textContent="サンプルキャラクター";content.append(character);
+            const note=document.createElement("p");note.className="settings-qr-preview-note";note.textContent="表示確認用です。ゲームには使用できません。";content.append(note);
+          } else appendCardCharacter(target);
           document.dispatchEvent(new CustomEvent("card-qr-shown", {detail:target}));
           if (onDelete) {
             const b = document.createElement("button");
