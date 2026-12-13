@@ -19882,44 +19882,67 @@ body.display-hideName.display-hideCharacter.display-hideRarity.display-hideSong.
 #display-settings-dialog .display-text-settings {
   min-width: 0;
   margin: 0 0 12px;
-  padding: 14px;
+  padding: 10px 12px 12px;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: var(--panel, #fff);
+  background: var(--soft, #fff8fc);
 }
 #display-settings-dialog .display-text-settings[hidden] {
   display: none;
 }
 #display-settings-dialog .display-text-settings legend {
-  padding: 0 6px;
-  font-size: 14px;
-  font-weight: 700;
+  max-width: 100%;
+  padding: 0 5px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.6;
 }
 #display-settings-dialog .display-text-settings p {
-  margin: 0 0 10px;
+  margin: 0 0 8px;
   color: var(--muted);
-  font-size: 13px;
+  font-size: 11px;
+  line-height: 1.7;
 }
 #display-settings-dialog .display-text-settings > div {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px 12px;
+  gap: 4px 12px;
 }
 #display-settings-dialog .display-text-settings label {
-  display: flex;
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
   align-items: center;
-  gap: 8px;
-  min-height: 40px;
-  font-size: 14px;
-  line-height: 1.5;
+  gap: 9px;
+  min-width: 0;
+  min-height: 36px;
+  padding: 5px 0;
+  font-size: 12px;
+  line-height: 1.6;
   cursor: pointer;
 }
+#display-settings-dialog .display-text-settings label:nth-child(-n + 2) {
+  grid-column: 1 / -1;
+}
+#display-settings-dialog .display-text-settings label > span {
+  min-width: 0;
+  overflow-wrap: normal;
+  word-break: normal;
+}
 #display-settings-dialog .display-text-settings input {
-  width: 18px;
-  height: 18px;
-  flex: 0 0 18px;
+  width: 16px;
+  min-width: 16px;
+  height: 16px;
+  min-height: 16px;
   margin: 0;
+  padding: 0;
+  align-self: center;
   accent-color: var(--accent, #e676ac);
+}
+@media (max-width: 360px) {
+  #display-settings-dialog .display-text-settings > div {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Keep the code, rarity and favorite control together on a single row. */
