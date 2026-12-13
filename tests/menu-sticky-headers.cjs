@@ -3,11 +3,11 @@ const {chromium}=require('playwright');const fs=require('fs'),path=require('path
 for(const width of [320,390,1000]){
  const page=await browser.newPage({viewport:{width,height:844},hasTouch:true});const errors=[];page.on('pageerror',e=>errors.push(e.message));
  await page.route('**/*',r=>{const u=new URL(r.request().url());if(u.hostname!=='localhost')return r.fulfill({status:200,json:[]});const f=path.join(root,u.pathname==='/'?'index.html':u.pathname);return fs.existsSync(f)&&fs.statSync(f).isFile()?r.fulfill({path:f}):r.fulfill({status:404,body:'missing'});});
- await page.goto('http://localhost/');await page.waitForFunction(()=>document.querySelectorAll('dialog.menu-motion-dialog').length===4);await page.waitForTimeout(300);
- assert.deepEqual(await page.locator('#nav .album-menu-action > span:last-child').allTextContents(),['所持状況を共有','排出確率を確認','交換希望を作成','詳細設定']);
- for(const name of ['share','settings','probabilities','trade']){
+ await page.goto('http://localhost/');await page.waitForFunction(()=>document.querySelectorAll('dialog.menu-motion-dialog').length===5);await page.waitForTimeout(300);
+ assert.deepEqual(await page.locator('#nav .album-menu-action > span:last-child').allTextContents(),['所持状況を共有','排出確率を確認','交換希望を作成','詳細設定','アカウント','トップに戻る']);
+ for(const name of ['share','settings','account','probabilities','trade']){
   const selector=await page.evaluate(name=>{
-   const d=name==='share'?document.getElementById('ownership-share-dialog'):name==='settings'?document.getElementById('display-settings-dialog'):document.getElementById(name==='trade'?'trade-page':'probabilities').closest('dialog');
+   const d=name==='share'?document.getElementById('ownership-share-dialog'):name==='settings'?document.getElementById('display-settings-dialog'):name==='account'?document.getElementById('account-settings-dialog'):document.getElementById(name==='trade'?'trade-page':'probabilities').closest('dialog');
    if(!d.id)d.id='scroll-test-'+name;
    d.querySelector('.album-menu-modal-close').hidden=false;d.querySelector(':scope > section')?.removeAttribute('hidden');d.showModal();return '#'+d.id;
   },name);
@@ -28,6 +28,6 @@ for(const width of [320,390,1000]){
   const after=await d.boundingBox();assert.ok(Math.abs(after.x-box.x)<1,'dialog x fixed');
   await d.evaluate(n=>{n.querySelector('#scroll-probe').remove();n.close()});await page.waitForTimeout(80);
  }
- assert.deepEqual(errors,[]);console.log('PASS '+width+'px: all four real dialog headers stay fixed; vertical scroll works without horizontal movement');await page.close();
+ assert.deepEqual(errors,[]);console.log('PASS '+width+'px: all five real dialog headers stay fixed; vertical scroll works without horizontal movement');await page.close();
 }
 }finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});

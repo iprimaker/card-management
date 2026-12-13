@@ -7,6 +7,8 @@
     'ownership-export-open': ['所持状況を共有', '<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.7 10.5 6.6-4M8.7 13.5l6.6 4"/>'],
     'probability-open': ['排出確率を確認', '<path d="m6 18 12-12"/><circle cx="7" cy="7" r="3"/><circle cx="17" cy="17" r="3"/>'],
     'trade-open': ['交換希望を作成', '<path d="M4 7h16m-5-4 5 4-5 4M20 17H4m5-4-5 4 5 4"/>'],
+    'account-settings-open': ['アカウント', '<circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/>'],
+    'account-qr-open': ['登録済みQRコード', '<path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h2v2h4v4h-6z"/>'],
     'display-settings-open': ['詳細設定', '<path d="M4 6h5m4 0h7M4 12h9m4 0h3M4 18h2m4 0h10"/><circle cx="11" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="8" cy="18" r="2"/>']
   };
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
@@ -36,7 +38,7 @@
   function decorate() {
     for (const [id, [label]] of Object.entries(items)) {
       const button = document.getElementById(id);
-      if (!button || button.querySelector(':scope > .album-menu-symbol')) continue;
+      if (!button?.closest('#nav') || button.querySelector(':scope > .album-menu-symbol')) continue;
       button.classList.add('album-menu-action');
       button.setAttribute('aria-haspopup', 'dialog');
       const text = document.createElement('span');
@@ -152,7 +154,8 @@
     const ticket = ++state.sequence;
     dialog.dataset.menuPhase = 'closing';
     dialog.style.visibility = state.visibility;
-    document.body.classList.remove('album-modal-active');
+    if (![...document.querySelectorAll('.menu-motion-dialog[open]')].some(other => other !== dialog))
+      document.body.classList.remove('album-modal-active');
     state.animation?.cancel(); state.animation = null;
     state.returnAnimations = [];
     const source = state.source;

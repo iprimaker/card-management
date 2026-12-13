@@ -501,7 +501,8 @@
       );
       let remainingRequest = 0;
       const manager = document.createElement("dialog");
-      manager.className = "qr-manager-dialog";
+      manager.className = "qr-manager-dialog qr-account-manager";
+      manager.id = "account-qr-dialog";
       manager.setAttribute("aria-labelledby", "qr-manager-title");
       manager.innerHTML =
         '<div class="qr-manager-heading"><h2 id="qr-manager-title">登録済みQRコード</h2><button type="button" data-close aria-label="閉じる">×</button></div><section class="qr-manager-summary" aria-label="QRコードの登録数と上限"></section><div class="qr-manager-filters" role="group" aria-label="タグで絞り込み"></div><p data-status role="status" aria-live="polite"></p><div data-entries></div><div class="qr-manager-footer"><button type="button" data-delete-all disabled>一括削除（セーブ・フレカを除く）</button><p>カード・コーデ・パーツのQRコードを削除します。</p>' +
@@ -1045,13 +1046,16 @@
           const label = document.createElement("div");
           label.className = "qr-manager-label";
           label.append(tag, text);
-          item.append(label, qr, del);
+          const actions = document.createElement("div");
+          actions.className = "qr-manager-row-actions";
+          actions.append(qr, del);
+          item.append(label, actions);
           root.append(item);
         }
         if (!visibleRows.length) {
           const empty = document.createElement("p");
           empty.className = "qr-manager-empty";
-          empty.textContent = "QRコードはまだ登録されていません。";
+          empty.textContent = managerFilter === "all" ? "QRコードはまだ登録されていません。" : "このシリーズのQRコードはありません。";
           root.append(empty);
         }
         manager.querySelector("[data-delete-all]").disabled = !managedRows.some(
@@ -1142,6 +1146,7 @@
         }
       };
       function openManager() {
+        window.CARD_MENU_MOTION?.bind(manager, "account-qr-open", manager.querySelector(".qr-manager-heading"), manager.querySelector("h2"), manager.querySelector("[data-close]"));
         const user = uid();
         if (!user) return;
         if (information.open) information.close();
@@ -1159,13 +1164,14 @@
         void reloadManager();
       }
       function mountRemaining() {
-        const settings = document.getElementById("display-settings-dialog");
+        const settings = document.getElementById("account-settings-dialog");
         if (!settings || settings.querySelector("[data-qr-remaining]")) return;
-        const account = settings.querySelector(".display-account-actions");
+        const account = settings.querySelector(".account-quota");
         if (!account) return;
         const button = document.createElement("button");
         button.type = "button";
         button.dataset.qrRemaining = "";
+        button.id = "account-qr-open";
         button.className = "qr-remaining-row";
         button.setAttribute("aria-haspopup", "dialog");
         button.textContent = "QRコード登録数　確認中…";
@@ -1175,7 +1181,7 @@
       }
       async function refreshRemaining() {
         if (document.hidden) return;
-        const settings = document.getElementById("display-settings-dialog"),
+        const settings = document.getElementById("account-settings-dialog"),
           p = settings?.querySelector("[data-qr-remaining]");
         if (!p || !settings.open) return;
         const user = uid(),
@@ -1201,7 +1207,7 @@
             (value.limit === null ? "件・上限なし" : " ／ " + n(value.limit) + "件");
           heading.append(label, amount);
           const hint = document.createElement("small");
-          hint.textContent = "登録済みの一覧・内訳を見る ›";
+          hint.textContent = (value.limit === null ? "上限なし" : "あと" + n(Math.max(0, value.limit - value.count)) + "件登録できます") + " · 登録一覧を見る";
           p.append(heading, quotaMeter(value), hint);
         } catch (error) {
           if (request === remainingRequest && user === uid())
@@ -1212,7 +1218,7 @@
       new MutationObserver((records) => {
         mountRemaining();
         if (
-          records.some((r) => r.type === "attributes" && r.target.id === "display-settings-dialog")
+          records.some((r) => r.type === "attributes" && r.target.id === "account-settings-dialog")
         )
           refreshRemaining();
       }).observe(document.body, {

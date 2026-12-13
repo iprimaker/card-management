@@ -4057,6 +4057,7 @@
       toast("パスワードを変更しました");
     };
     let accountActionBusy = false;
+    let accountLogoutScope = "local";
     function setAccountBusy(busy) {
       accountActionBusy = busy;
       for (const button of $("logout-dialog").querySelectorAll("button"))
@@ -4088,6 +4089,11 @@
       $("account-id-value").textContent =
         window.CARD_DB.display(albumIdentity) || "確認中…";
       $("account-id-copy").disabled = !albumIdentity;
+      accountLogoutScope = $("account-logout-all")?.checked ? "global" : "local";
+      $("logout-confirm").textContent = accountLogoutScope === "global" ? "すべての端末からログアウト" : "この端末からログアウト";
+      $("logout-scope-description").textContent = accountLogoutScope === "global"
+        ? "この端末を含む、すべての端末のログインを解除します。他の端末では、現在の認証の有効期限が切れた後に反映されます。"
+        : "この端末のログインだけを解除します。他の端末では引き続き利用できます。";
       $("logout-dialog").showModal();
       if (!albumIdentity)
         loadAlbumIdentity()
@@ -4113,20 +4119,22 @@
         accountActionBusy || $("account-delete-word").value.trim() !== "削除";
     };
     $("logout-confirm").onclick = async () => {
-      if (accountActionBusy) return;
+      if (accountActionBusy || !session) return;
       setAccountBusy(true);
       try {
-        const logoutSession = session;
+        const logoutSession = session, logoutClient = db, scope = accountLogoutScope;
         accountPresenceLoggingOut = true;
         await accountPresencePending.catch(() => {});
-        const { error } = await db.auth.signOut({ scope: "local" });
+        if (session?.user.id !== logoutSession.user.id || db !== logoutClient)
+          throw Error("ログイン状態が変わりました。もう一度お試しください。");
+        const { error } = await logoutClient.auth.signOut({ scope });
         if (error) {
           accountPresenceLoggingOut = false;
           accountPresenceSent = accountPresenceRetryAt = accountPresenceFailures = 0;
           recordAccountPresence();
         }
         if (error) throw error;
-        await recordConfirmedLogout(logoutSession, false);
+        await recordConfirmedLogout(logoutSession, scope === "global");
         $("logout-dialog").close();
         await authChanged("SIGNED_OUT", null);
       } catch (error) {
@@ -4449,6 +4457,7 @@
       window.CARD_TRADE?.sync();
       window.CARD_SHARE?.sync();
       window.CARD_UI_SETTINGS?.sync();
+      window.CARD_ACCOUNT?.sync();
       if ($("album-menu-home")) $("album-menu-home").hidden = !session || !$("selection").hidden;
       const probabilitiesOpen = !$("probabilities").hidden;
       const verseOpen = $("verse") ? !$("verse").hidden : false;
@@ -4509,14 +4518,27 @@
     $("header-card").onerror = () => {
       $("header-card").hidden = true;
     };
+    function closeNicknameEditor() {
+      $("nickname-dialog").close();
+      if ($("account-nickname-panel")) {
+        $("account-nickname-panel").hidden = true;
+        $("edit-nickname").setAttribute("aria-expanded", "false");
+      }
+    }
     $("edit-nickname").onclick = () => {
-      closeMenu();
+      const panel = $("account-nickname-panel");
+      if (panel && !panel.hidden) { closeNicknameEditor(); return; }
+      if (!panel) closeMenu();
       $("profile-nickname").value = session?.user.user_metadata?.nickname || "";
       $("nickname-message").textContent = "";
-      $("nickname-dialog").showModal();
+      if (panel) {
+        panel.hidden = false;
+        $("edit-nickname").setAttribute("aria-expanded", "true");
+        $("profile-nickname").focus({ preventScroll: true });
+      } else $("nickname-dialog").showModal();
     };
-    $("nickname-top-close").onclick = () => $("nickname-dialog").close();
-    $("nickname-cancel").onclick = () => $("nickname-dialog").close();
+    $("nickname-top-close").onclick = closeNicknameEditor;
+    $("nickname-cancel").onclick = closeNicknameEditor;
     $("nickname-form").onsubmit = async (e) => {
       e.preventDefault();
       if (!requireEditingSession() || !db) return;
@@ -4530,21 +4552,24 @@
           "個人情報を含まないニックネームにしてください。";
         return;
       }
+      const nicknameUser = session.user.id, nicknameClient = db;
       $("nickname-save").disabled = true;
       try {
-        const { data, error } = await db.auth.updateUser({
+        const { data, error } = await nicknameClient.auth.updateUser({
           data: { nickname: value },
         });
+        if (session?.user.id !== nicknameUser || db !== nicknameClient) return;
         if (error) throw error;
         session = { ...session, user: data.user };
         updateHeader();
         $("account").textContent = "";
         loadAlbumIdentity().catch(() => {});
-        $("nickname-dialog").close();
+        closeNicknameEditor();
         Promise.resolve(db.rpc("card_album_share_notify")).catch(() => {});
         toast("ニックネームを保存しました");
       } catch (e) {
-        $("nickname-message").textContent = translatedError(e);
+        if (session?.user.id === nicknameUser && db === nicknameClient)
+          $("nickname-message").textContent = translatedError(e);
       } finally {
         $("nickname-save").disabled = false;
       }
@@ -5915,7 +5940,12 @@
     menuHomeButton.className = "album-menu-action album-menu-home";
     menuHomeButton.hidden = !session || !$("selection").hidden;
     menuHomeButton.innerHTML = '<span class="album-menu-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7M5 9v11h5v-6h4v6h5V9"/></svg></span><span>トップに戻る</span>';
-    $("nav").append(menuHomeButton);
+    const accountButton = document.createElement("button");
+    accountButton.id = "account-settings-open";
+    accountButton.type = "button";
+    accountButton.hidden = !session;
+    accountButton.textContent = "アカウント";
+    $("nav").append(accountButton, menuHomeButton);
 
     const headerOther = document.createElement("details");
     headerOther.id = "header-other";
@@ -5933,7 +5963,7 @@
       const target = $("nav"), series = $("game-switch");
       if (target.firstElementChild !== series) target.prepend(series);
       let previous = series;
-      for (const id of ["ownership-export-open", "probability-open", "trade-open", "display-settings-open", "album-menu-home"]) {
+      for (const id of ["ownership-export-open", "probability-open", "trade-open", "display-settings-open", "account-settings-open", "album-menu-home"]) {
         const node = $(id);
         if (!node) continue;
         if (previous.nextElementSibling !== node) previous.after(node);
@@ -6487,7 +6517,7 @@
       const dialog = document.createElement("dialog");
       dialog.id = "display-settings-dialog";
       dialog.setAttribute("aria-labelledby", "display-settings-title");
-      dialog.innerHTML = `<div class="modal-top"><h2 id="display-settings-title">詳細設定</h2><button type="button" id="display-settings-close" aria-label="閉じる">×</button></div><h3 class="display-settings-section-title">表示</h3><div class="display-settings-options">${options.map(([id, label, help]) => `<div><span class="display-setting-label"><span>${label}</span><small>${help}</small></span><button type="button" role="switch" data-display-setting="${id}" aria-label="${label}" aria-checked="false"><span aria-hidden="true"></span></button></div>`).join("")}</div><p class="display-settings-note">表示設定はアカウントに保存され、別の端末でも引き継がれます。</p><h3 class="display-settings-section-title">アカウント</h3><div class="display-account-actions"></div><p role="status" id="display-settings-status"></p>`;
+      dialog.innerHTML = `<div class="modal-top"><h2 id="display-settings-title">詳細設定</h2><button type="button" id="display-settings-close" aria-label="閉じる">×</button></div><h3 class="display-settings-section-title">表示</h3><div class="display-settings-options">${options.map(([id, label, help]) => `<div><span class="display-setting-label"><span>${label}</span><small>${help}</small></span><button type="button" role="switch" data-display-setting="${id}" aria-label="${label}" aria-checked="false"><span aria-hidden="true"></span></button></div>`).join("")}</div><p class="display-settings-note">表示設定はアカウントに保存され、別の端末でも引き継がれます。</p><p role="status" id="display-settings-status"></p>`;
       document.body.append(dialog);
       window.CARD_MENU_MOTION?.bind(dialog, "display-settings-open", dialog.querySelector(".modal-top"), $("display-settings-title"), $("display-settings-close"));
       const textSettings = document.createElement("fieldset");
@@ -6502,8 +6532,6 @@
         .querySelector('[data-display-setting="hideText"]')
         .setAttribute("aria-controls", "display-text-options");
       textSettings.id = "display-text-options";
-      const actions = dialog.querySelector(".display-account-actions");
-      actions.append($("edit-nickname"), $("logout"));
       const normalize = (value) =>
         Object.fromEntries(
           [...options, ...textOptions].map(([id]) => [
@@ -6766,10 +6794,6 @@
         if (ready) flushSettings();
       });
       $("display-settings-close").onclick = () => dialog.close();
-      for (const id of ["edit-nickname", "logout"])
-        $(id).addEventListener("click", () => dialog.close(), {
-          capture: true,
-        });
       window.CARD_UI_SETTINGS = {
         get(id) {
           return id === "versePartsAsOwned"
@@ -6836,6 +6860,66 @@
       document.addEventListener("click", contactLink, true);
       apply();
       window.CARD_UI_SETTINGS.sync();
+    })();
+
+    /* Account tools live independently from display preferences. */
+    (() => {
+      const userIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>';
+      const chevron = '<svg class="account-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+      const dialog = document.createElement("dialog");
+      dialog.id = "account-settings-dialog";
+      dialog.setAttribute("aria-labelledby", "account-settings-title");
+      dialog.innerHTML = `<div class="modal-top"><h2 id="account-settings-title">アカウント</h2><button type="button" id="account-settings-close" aria-label="閉じる">×</button></div><div class="account-settings-body"><div class="account-profile"><span class="account-avatar">${userIcon}</span><div><strong id="account-profile-name"></strong><small>ログイン中</small></div></div><div class="account-quota"></div><section class="account-section" id="account-nickname-section"><div id="account-nickname-panel" hidden></div></section><details class="account-section" id="account-identity-section"><summary>${userIcon}<span>アルバムID</span>${chevron}</summary></details><details class="account-section" id="account-logout-section"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v16h5M10 12h11m-4-4 4 4-4 4"/></svg><span>ログアウト</span>${chevron}</summary><div class="account-section-content"><p>保存済みの所持記録は残ります。</p><label class="account-logout-scope"><input type="checkbox" id="account-logout-all"><span>すべての端末からログアウト</span></label><p class="account-scope-note">選択しない場合は、この端末だけログアウトします。</p><div class="account-logout-actions"></div></div></details></div>`;
+      document.body.append(dialog);
+      const edit = $("edit-nickname");
+      edit.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4 5 5M4 20l1-6L16 3a2 2 0 0 1 5 5L10 19z"/></svg><span>ニックネーム変更</span>' + chevron;
+      edit.className = "account-section-trigger";
+      edit.setAttribute("aria-expanded", "false");
+      edit.setAttribute("aria-controls", "account-nickname-panel");
+      $("account-nickname-section").prepend(edit);
+      $("account-nickname-panel").append($("nickname-form"));
+      $("nickname-cancel").textContent = "キャンセル";
+      $("nickname-save").textContent = "変更を保存";
+      $("profile-nickname").maxLength = 16;
+      $("account-identity-section").append(document.querySelector(".logout-identity"));
+      dialog.querySelector(".account-logout-actions").append($("logout"));
+      $("logout").textContent = "ログアウト";
+      window.CARD_MENU_MOTION?.bind(dialog, "account-settings-open", dialog.querySelector(".modal-top"), $("account-settings-title"), $("account-settings-close"));
+      let owner = null;
+      function sync() {
+        const next = session?.user.id || null;
+        accountButton.hidden = !next;
+        if (owner !== next) {
+          owner = next;
+          dialog.close();
+          $("logout-dialog").close();
+          closeNicknameEditor();
+          for (const section of dialog.querySelectorAll("details")) section.open = false;
+          $("account-logout-all").checked = false;
+          $("profile-nickname").value = "";
+          $("nickname-message").textContent = "";
+          dialog.querySelector(".account-quota [data-qr-remaining]")?.replaceChildren(document.createTextNode("読み込み中…"));
+        }
+        $("account-profile-name").textContent = next ? nickname() : "";
+      }
+      accountButton.onclick = () => {
+        if (!session || maintenanceActive) return;
+        sync();
+        const user = session.user.id;
+        $("account-id-value").textContent = window.CARD_DB.display(albumIdentity) || "確認中…";
+        $("account-id-copy").disabled = !albumIdentity;
+        $("account-id-message").textContent = "";
+        dialog.showModal();
+        if (!albumIdentity) loadAlbumIdentity().catch(() => {
+          if (session?.user.id === user) $("account-id-message").textContent = "IDを取得できませんでした。時間をおいてお試しください。";
+        }).finally(() => {
+          if (session?.user.id === user) $("account-id-copy").disabled = !albumIdentity;
+        });
+      };
+      $("account-settings-close").onclick = () => dialog.close();
+      window.CARD_ACCOUNT = { sync };
+      sync();
+      window.CARD_MENU_MOTION?.decorate();
     })();
 
     /* modal-scrollbar.js */
