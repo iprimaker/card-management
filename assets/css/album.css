@@ -20646,10 +20646,30 @@ html body dialog.menu-motion-dialog .album-menu-modal-close {
 html body dialog.menu-motion-dialog .album-menu-modal-close:is(:focus,:focus-visible,:active) { outline:none !important; box-shadow:none !important; border:0 !important; text-decoration:none !important; }
 html body dialog.menu-motion-dialog .album-menu-modal-close:hover { background:var(--soft); }
 html body dialog.menu-motion-dialog .album-menu-modal-close:focus-visible { background:var(--soft); }
-/* Keep the existing padding around all content below each title. */
-html body #ownership-share-dialog > .album-menu-modal-header { margin:-16px -18px 18px; }
-html body #display-settings-dialog > .album-menu-modal-header { margin:-8px -6px 18px; }
-html body .album-tool-dialog .album-menu-modal-header { margin:-24px -24px 18px; }
+/* Match the probability header: full-width at the top, with one divider. */
+html body dialog.menu-motion-dialog .album-menu-modal-header {
+  min-height:69px !important; gap:10px !important;
+  border-bottom:1px solid var(--line) !important;
+}
+html body dialog.menu-motion-dialog .album-menu-modal-close { padding:0 !important; }
+html body #ownership-share-dialog.menu-motion-dialog { --menu-header-inset:26px; padding-top:0 !important; }
+html body #display-settings-dialog.menu-motion-dialog { --menu-header-inset:24px; padding-top:0 !important; }
+html body :is(#ownership-share-dialog,#display-settings-dialog) > .album-menu-modal-header {
+  margin:0 calc(-1 * var(--menu-header-inset)) 18px !important;
+}
+html body .album-tool-dialog .album-menu-modal-header { margin:-24px -24px 18px !important; }
+@media (max-width:760px) {
+  html body #ownership-share-dialog.menu-motion-dialog { --menu-header-inset:18px; }
+}
+@media (max-width:600px) {
+  html body .album-tool-dialog .album-menu-modal-header { margin:-14px -14px 14px !important; }
+}
+@media (max-width:420px) {
+  html body #display-settings-dialog.menu-motion-dialog { --menu-header-inset:18px; }
+}
+@media (max-width:380px) {
+  html body #ownership-share-dialog.menu-motion-dialog { --menu-header-inset:16px; }
+}
 html body dialog[data-menu-phase="opening"] .album-menu-modal-body,
 html body dialog[data-menu-phase="closing"] .album-menu-modal-body,
 html body dialog:is([data-menu-phase="opening"],[data-menu-phase="closing"]) .album-menu-modal-close { opacity:0; pointer-events:none; }

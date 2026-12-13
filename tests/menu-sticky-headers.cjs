@@ -9,9 +9,12 @@ for(const width of [320,390,1000]){
   const selector=await page.evaluate(name=>{
    const d=name==='share'?document.getElementById('ownership-share-dialog'):name==='settings'?document.getElementById('display-settings-dialog'):document.getElementById(name==='trade'?'trade-page':'probabilities').closest('dialog');
    if(!d.id)d.id='scroll-test-'+name;
-   d.querySelector(':scope > section')?.removeAttribute('hidden');d.showModal();return '#'+d.id;
+   d.querySelector('.album-menu-modal-close').hidden=false;d.querySelector(':scope > section')?.removeAttribute('hidden');d.showModal();return '#'+d.id;
   },name);
   const d=page.locator(selector);await page.waitForTimeout(450);
+  const header=await d.evaluate(n=>{const h=n.querySelector('.album-menu-modal-header'),s=getComputedStyle(h),r=h.getBoundingClientRect(),box=n.getBoundingClientRect();return {top:r.top-box.top,left:r.left-box.left,width:r.width,clientWidth:n.clientWidth,height:r.height,gap:s.gap,padding:s.padding,border:s.borderBottomWidth,close:h.querySelector('.album-menu-modal-close').getBoundingClientRect().height};});
+  assert.ok(header.top>=0&&header.top<=1.1,name+' at top edge');assert.ok(header.left>=0&&header.left<=1.1,name+' full-width edge');assert.ok(Math.abs(header.width-header.clientWidth)<1.1,name+' full-width surface');assert.equal(header.height,69);assert.equal(header.gap,'10px');assert.equal(header.padding,'16px 18px');assert.equal(header.border,'1px');assert.equal(header.close,36);
+
   const before=await d.evaluate(n=>{const s=getComputedStyle(n),r=n.getBoundingClientRect();return {x:r.x,width:r.width,left:n.scrollLeft,xOverflow:s.overflowX,yOverflow:s.overflowY,touch:s.touchAction,overscroll:s.overscrollBehaviorX};});
   assert.equal(before.xOverflow,'hidden');assert.equal(before.yOverflow,'auto');assert.equal(before.touch,'pan-y pinch-zoom');assert.equal(before.overscroll,'none');assert.ok(before.x>=0&&before.x+before.width<=width+1);
   // A wide descendant must not turn the dialog into a horizontally scrollable surface.

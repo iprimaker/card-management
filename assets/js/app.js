@@ -300,7 +300,7 @@ window.APP_CONFIG = Object.freeze({
   const assetVersions = {
     "account-tools.js": "e7c3a105e4cd",
     "album.js": "v181r128",
-    "menu-motion.js": "v181r130",
+    "menu-motion.js": "v181r131",
     "archive.js": "v181r114",
     "common.js": "v181r118",
     "contact.js": "9136d5256fda",
@@ -313,7 +313,7 @@ window.APP_CONFIG = Object.freeze({
     "qr-tools.js": "v181r96",
     "qr.js": "6c663015921d",
     "supabase.js": "546c8475d523",
-    "album.css": "v181r130",
+    "album.css": "v181r131",
     "contact.css": "58f076a7e34c",
     "shared.css": "v181r117",
     "db-shards.js": "b89885aab170",
