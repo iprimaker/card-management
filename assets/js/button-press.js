@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   if (window.CARD_BUTTON_PRESS || !Element.prototype.animate || !CSS.supports('scale', '.965') || !CSS.supports('translate', '0px 2px')) return;
-  window.CARD_BUTTON_PRESS = Object.freeze({ version: 'v181r126' });
+  window.CARD_BUTTON_PRESS = Object.freeze({ version: 'v181r129' });
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   const animations = new Map();
   let pointer = null, keyboard = null;
@@ -23,14 +23,11 @@
   function candidate(target) {
     const node = target instanceof Element ? target.closest(targetSelector) : null;
     if (!node || node.matches(':disabled, [aria-disabled="true"]') || node.closest('[inert]')) return null;
-    // Explicitly deferred: only the unowned CARD button in a LIST. The owned
-    // +/- controls and ownership buttons inside detail dialogs remain eligible.
-    if (node.matches('.ownership-button[data-list-delta]') && !node.closest('.list-quantity-inner')) return null;
     if (node.matches(excluded) || node.closest('#game-switch')) return null;
     if (node.closest('.menu-motion-dialog[data-menu-phase="opening"], .menu-motion-dialog[data-menu-phase="closing"]')) return null;
     const label = (node.getAttribute('aria-label') || node.textContent || '').trim();
     if (/^(?:閉じる|.*を閉じる|キャンセル|戻る|あとで|×|✕|✖|Close)$/.test(label)) return null;
-    if (node.hasAttribute('aria-pressed') && !node.matches(seriesSelector + ',' + ownershipSelector)) return null;
+    if (node.hasAttribute('aria-pressed') && !node.matches(seriesSelector + ',' + ownershipSelector + ', .list-quantity-register')) return null;
     const style = getComputedStyle(node);
     if (style.display === 'none' || style.visibility === 'hidden') return null;
     return node;
@@ -39,6 +36,7 @@
     const label = node.textContent || '';
     if (node.matches('[data-delete], [data-delete-all], .save-code-delete, .qr-manager-delete, #logout-confirm') || /削除|リセット|公開を終了/.test(label)) return { scale: .99, y: .5 };
     if (node.matches(seriesSelector)) return { scale: .975, y: 2 };
+    if (node.matches('.list-quantity-register')) return { scale: .965, y: 1 };
     if (node.matches(quantitySelector)) return { scale: .90, y: 1 };
     const box = node.getBoundingClientRect();
     if (box.width <= 64 || box.height <= 40 || node.matches('.private-qr-button, [data-list-qr], .filter-clear, .password-visibility, .album-back-to-top')) return { scale: .96, y: 1 };

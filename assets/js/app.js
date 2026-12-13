@@ -242,57 +242,51 @@ window.CARD_MODAL_QUANTITY = (() => {
   return Object.freeze({ edit, bind, cancel });
 })();
 window.CARD_LIST_QUANTITY = (n, busy) => {
-  const disabled = busy ? ' disabled' : '';
-  if (!n) return `<button type="button" class="ownership-button" data-list-delta="1" aria-pressed="false"${disabled}><span>持ってない</span><span class="ownership-edit-mark"> ＋</span></button>`;
-  const shown = Math.min(n, 9999);
-  return `<div class="ownership-button list-quantity-controls" role="group" aria-label="所持数"><span class="list-quantity-size-reference" aria-hidden="true">持ってない ＋</span><div class="list-quantity-inner"><button type="button" data-list-delta="-1" aria-label="1枚減らす"${disabled}>−</button><output data-digits="${String(shown).length}" aria-label="所持数 ${shown}${n > 9999 ? '（表示上限）' : ''}"><span data-quantity-value>${shown}</span></output><button type="button" data-list-delta="1" aria-label="1枚増やす"${busy || n >= 1000000 ? ' disabled' : ''}>＋</button></div></div>`;
+  const shown = Math.min(n, 9999), owned = n > 0;
+  return `<div class="ownership-button list-quantity-controls${owned ? '' : ' is-unowned'}" role="group" aria-label="所持数" tabindex="-1"><span class="list-quantity-size-reference" aria-hidden="true">持ってない ＋</span><button type="button" class="list-quantity-register" data-list-delta="1" aria-pressed="false" aria-hidden="${owned}"${busy || owned ? ' disabled' : ''}><span>持ってない</span><span class="ownership-edit-mark"> ＋</span></button><div class="list-quantity-inner" aria-hidden="${!owned}"><button type="button" data-list-delta="-1" aria-label="1枚減らす"${busy || !owned ? ' disabled' : ''}>−</button><output data-digits="${String(shown).length}" aria-live="polite" aria-atomic="true" aria-label="所持数 ${shown}${n > 9999 ? '（表示上限）' : ''}"><span data-quantity-value>${shown}</span></output><button type="button" data-list-delta="1" aria-label="1枚増やす"${busy || !owned || n >= 1000000 ? ' disabled' : ''}>＋</button></div></div>`;
 };
 window.CARD_LIST_QUANTITY.sync = (slot, count, busy) => {
-  const previous = slot.querySelector("[data-quantity-value]");
-  const before = Number(previous?.textContent || 0);
-  const after = Math.min(count, 9999);
-  if (!count || !previous) {
-    if (Boolean(count) !== Boolean(previous)) {
-      slot.innerHTML = window.CARD_LIST_QUANTITY(count, busy);
-    } else {
-      slot.querySelector("[data-list-delta='1']").disabled = busy;
-    }
+  const root = slot.querySelector('.list-quantity-controls');
+  if (!root) { slot.innerHTML = window.CARD_LIST_QUANTITY(count, busy); return; }
+  const output = root.querySelector('output'), current = output.querySelector('[data-quantity-value]');
+  const before = Number(current.textContent || 0), after = Math.min(count, 9999);
+  const wasOwned = !root.classList.contains('is-unowned'), owned = count > 0;
+  const register = root.querySelector('.list-quantity-register'), inner = root.querySelector('.list-quantity-inner');
+  const minus = inner.querySelector('[data-list-delta="-1"]'), plus = inner.querySelector('[data-list-delta="1"]');
+  const focused = document.activeElement;
+  const moveFocus = focused === root || (wasOwned !== owned && (focused === register || inner.contains(focused)));
+  root.classList.toggle('is-unowned', !owned);
+  register.disabled = busy || owned; register.setAttribute('aria-hidden', String(owned));
+  inner.setAttribute('aria-hidden', String(!owned));
+  minus.disabled = busy || !owned; plus.disabled = busy || !owned || count >= 1000000;
+  output.dataset.digits = String(after).length;
+  output.setAttribute('aria-label', `所持数 ${after}${count > 9999 ? '（表示上限）' : ''}`);
+  if (moveFocus) (busy ? root : owned ? plus : register).focus({preventScroll:true});
+  if (before === after && wasOwned === owned) return;
+  output.getAnimations?.({subtree:true}).forEach(animation => animation.cancel());
+  output.querySelector('.list-quantity-outgoing')?.remove();
+  root._quantityAnimation?.cancel();
+  current.textContent = after;
+  if (!current.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  if (wasOwned !== owned) {
+    const animation = root.animate([{scale:'.975'},{scale:'1.018',offset:.55},{scale:'1'}],
+      {duration:330,easing:'cubic-bezier(.2,.7,.3,1)'});
+    root._quantityAnimation = animation;
+    animation.finished.then(() => { if (root._quantityAnimation === animation) { animation.cancel(); root._quantityAnimation = null; } }, () => {});
     return;
   }
-
-  slot.querySelector("[data-list-delta='-1']").disabled = busy;
-  slot.querySelector("[data-list-delta='1']").disabled = busy || count >= 1000000;
-  const output = slot.querySelector("output");
-  output.dataset.digits = String(after).length;
-  output.setAttribute("aria-label", `所持数 ${after}${count > 9999 ? "（表示上限）" : ""}`);
-  if (before === after) return;
-
-  const current = output.querySelector("[data-quantity-value]");
-  output.getAnimations({ subtree: true }).forEach(animation => animation.cancel());
-  output.querySelector(".list-quantity-outgoing")?.remove();
-  current.textContent = after;
-  if (!current.animate || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-
-  const outgoing = document.createElement("span");
-  outgoing.className = "list-quantity-outgoing";
-  outgoing.setAttribute("aria-hidden", "true");
-  outgoing.textContent = before;
-  output.append(outgoing);
+  const outgoing = document.createElement('span'); outgoing.className = 'list-quantity-outgoing';
+  outgoing.setAttribute('aria-hidden','true'); outgoing.textContent = before; output.append(outgoing);
   const direction = after > before ? 1 : -1;
-  const timing = { duration: 180, easing: "ease-out", fill: "both" };
   const incoming = current.animate([
-    { transform: `translateY(${100 * direction}%)` },
-    { transform: "translateY(0)" },
-  ], timing);
+    {opacity:0,transform:`translateY(${direction * 10}px) scale(.94)`},
+    {opacity:1,transform:'translateY(0) scale(1)'}
+  ], {duration:220,easing:'cubic-bezier(.2,.8,.2,1)',fill:'both'});
   const leaving = outgoing.animate([
-    { transform: "translateY(0)" },
-    { transform: `translateY(${-100 * direction}%)` },
-  ], timing);
-  leaving.onfinish = () => {
-    outgoing.remove();
-    incoming.cancel();
-    leaving.cancel();
-  };
+    {opacity:.8,transform:'translateY(0)'}, {opacity:0,transform:`translateY(${-direction * 10}px)`}
+  ], {duration:170,easing:'ease-out',fill:'both'});
+  leaving.finished.then(() => { outgoing.remove(); leaving.cancel(); }, () => {});
+  incoming.finished.then(() => incoming.cancel(), () => {});
 };
 window.APP_CONFIG = Object.freeze({
   supabaseUrl: "https://lwbzwxoilpwouwnjgsed.supabase.co",

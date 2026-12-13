@@ -37,8 +37,8 @@ const unowned=context.window.CARD_LIST_QUANTITY(0,false),owned=context.window.CA
   async function press(selector,factor){const el=await hold(selector);const scale=await el.evaluate(n=>parseFloat(getComputedStyle(n).scale));assert.ok(Math.abs(scale-factor)<.002,selector+': '+scale);await end();assert.equal(await el.evaluate(n=>n.getAnimations().length),0,selector+' cleaned');}
   const transform=await page.locator('#action-probe').evaluate(n=>getComputedStyle(n).transform);
   await press('#action-probe',.965);assert.equal(await page.evaluate(()=>window.clicks),1);assert.equal(await page.locator('#action-probe').evaluate(n=>getComputedStyle(n).transform),transform,'existing transform preserved');
-  await press('#series-probe',.975);await press('#quantity-probe [data-list-delta="1"]',.90);await press('#quantity-probe [data-list-delta="-1"]',.90);
-  const unownedEl=await hold('#unowned-probe button');assert.equal(await unownedEl.evaluate(n=>n.getAnimations().length),0,'deferred unowned LIST button does not animate');await end();
+  await press('#series-probe',.975);await press('#quantity-probe .list-quantity-inner [data-list-delta="1"]',.90);await press('#quantity-probe .list-quantity-inner [data-list-delta="-1"]',.90);
+  await press('#unowned-probe .list-quantity-register',.965);
   await press('#modal-owned',.965);await press('#coordinate-probe',.965);await press('#weak-probe',.99);
   for(const selector of ['#menu-toggle','#menu-probe','#close-probe','#cancel-probe','#switch-probe','#tab-probe','#flip-probe','#image-probe','#favorite-probe']){const el=await hold(selector);assert.equal(await el.evaluate(n=>n.getAnimations().filter(a=>a.constructor.name!=='CSSTransition').length),0,selector+' retains its own motion');await end();}
   await page.locator('#dynamic-probes').evaluate(n=>{n.innerHTML='<button id="late-probe">QRを登録</button>';});await press('#late-probe',.965);
@@ -48,8 +48,8 @@ const unowned=context.window.CARD_LIST_QUANTITY(0,false),owned=context.window.CA
   let held=await hold('#action-probe');await held.dispatchEvent('pointercancel',{pointerId:1});await page.waitForTimeout(210);assert.equal(await held.evaluate(n=>n.getAnimations().length),0,'pointer cancellation cleans effects');await page.mouse.up();
   held=await hold('#action-probe');await page.mouse.move(4,4);await page.waitForTimeout(210);assert.equal(await held.evaluate(n=>n.getAnimations().length),0,'drag/scroll intent releases press');await page.mouse.up();
   await page.emulateMedia({reducedMotion:'reduce'});held=await hold('#action-probe');assert.equal(await held.evaluate(n=>n.getAnimations().length),0,'reduced motion respected');await end();
-  assert.deepEqual(errors,[]);console.log('PASS '+width+'px: deferred list button, quantities, details, series, weak actions, exclusions, dynamic controls, form/click/keyboard, drag/cancel, cleanup, existing transforms, reduced motion');await page.close();
+  assert.deepEqual(errors,[]);console.log('PASS '+width+'px: list ownership button, quantities, details, series, weak actions, exclusions, dynamic controls, form/click/keyboard, drag/cancel, cleanup, existing transforms, reduced motion');await page.close();
  }
- for(const file of ['index.html','view/index.html'])assert.match(read(file),/button-press\.js\?v=v181r126/);
+ for(const file of ['index.html','view/index.html'])assert.match(read(file),/button-press\.js\?v=v181r129/);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});
