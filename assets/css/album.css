@@ -20633,7 +20633,7 @@ html body dialog.menu-motion-dialog {
   touch-action:pan-y pinch-zoom;
 }
 html body dialog.menu-motion-dialog .album-menu-modal-header {
-  display:flex; align-items:center; gap:10px; min-height:48px; position:relative !important; top:auto !important;
+  display:flex; align-items:center; gap:10px; min-height:48px; position:sticky !important; top:0 !important; z-index:10; flex-shrink:0;
   padding:16px 18px !important; border:0; background:#fff; box-sizing:border-box;
 }
 html body dialog.menu-motion-dialog .album-menu-modal-title { flex:1; min-width:0; margin:0; color:inherit; font-size:14px !important; font-weight:600 !important; line-height:1.5 !important; letter-spacing:normal; }
