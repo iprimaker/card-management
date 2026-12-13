@@ -3817,10 +3817,11 @@
         );
       $("signup-message").textContent = "";
     }
-    async function copyAlbumID(id) {
+    async function copyAlbumID(id, button) {
       if (!id) return;
       try {
         await navigator.clipboard.writeText(window.CARD_DB.display(id));
+        window.CARD_UI_MOTION?.copied(button);
         toast("アルバムIDをコピーしました");
       } catch {
         toast("コピーできませんでした。表示されたIDを保存してください。");
@@ -3869,7 +3870,7 @@
         $("signup-password-start").disabled = !signupReservation;
       }
     };
-    $("album-id-copy").onclick = () => copyAlbumID(signupReservation?.album_id);
+    $("album-id-copy").onclick = () => copyAlbumID(signupReservation?.album_id, $("album-id-copy"));
     $("signup-password-start").onclick = () => {
       if (signupReservation) renderSignupStep("password");
     };
@@ -4034,7 +4035,7 @@
       renderOwnerAlbumId();
       renderAlbumOwnerSummary();
     }
-    $("account-id-copy").onclick = () => copyAlbumID(albumIdentity);
+    $("account-id-copy").onclick = () => copyAlbumID(albumIdentity, $("account-id-copy"));
     $("forgot").onclick = () => $("id-password-help").showModal();
     $("id-password-help-close").onclick = () => $("id-password-help").close();
     $("password-form").onsubmit = async (e) => {
@@ -5882,7 +5883,7 @@
     $("account-album-id").onclick = () => {
       if (!session?.user?.id || !albumIdentity) return;
       if (revealedOwnerAlbumId === albumIdentity) {
-        void copyAlbumID(albumIdentity);
+        void copyAlbumID(albumIdentity, $("account-album-id"));
         return;
       }
       revealedOwnerAlbumId = albumIdentity;
@@ -6581,6 +6582,7 @@
           storeLocal();
           apply();
           $("display-settings-status").textContent = "";
+          if (!Object.keys(pending).length) window.CARD_UI_MOTION?.saved($("display-settings-status"));
         } catch {
           if (g === generation && user === currentUser()) {
             pending = { ...patch, ...pending };
@@ -7092,6 +7094,7 @@
           if (navigator.share) await navigator.share({ text });
           else {
             await navigator.clipboard.writeText(text);
+            if (g === generation && uid === current()) window.CARD_UI_MOTION?.copied($("share-send"));
             if (g === generation && uid === current())
               host.toast("共有用文章をコピーしました");
           }
@@ -7315,6 +7318,7 @@
             confirmedScopes = data.scopes.filter((scope) => scope in labels);
             if (data.series_filters && typeof data.series_filters === "object")
               confirmedFilters = data.series_filters;
+            if (mutations.length === 1) window.CARD_UI_MOTION?.saved($("share-settings-status"));
           } catch (error) {
             if (g !== generation || uid !== current()) return;
             $("share-settings-status").textContent =
@@ -7334,9 +7338,9 @@
         const panel = $("share-series-" + scope),
           button = dialog.querySelector('[data-share-details="' + scope + '"]');
         if (!settingsLoaded || busy || current() !== owner) return;
-        panel.hidden = !panel.hidden;
-        button.setAttribute("aria-expanded", String(!panel.hidden));
-        if (panel.hidden || seriesOptions.has(scope)) return;
+        const expanded = window.CARD_UI_MOTION ? window.CARD_UI_MOTION.toggle(panel) : (panel.hidden = !panel.hidden, !panel.hidden);
+        button.setAttribute("aria-expanded", String(expanded));
+        if (!expanded || seriesOptions.has(scope)) return;
         const g = generation,
           uid = current();
         const list = panel.querySelector(".share-series-list");
@@ -7517,6 +7521,7 @@
         if (!current() || current() !== owner || !token) return;
         try {
           await navigator.clipboard.writeText($("share-link-value").value);
+          window.CARD_UI_MOTION?.copied($("share-link-copy"));
           host.toast("URLをコピーしました");
         } catch {
           $("share-link-value").focus();
@@ -11364,6 +11369,7 @@
             temporary.select();
             if (!document.execCommand("copy")) throw Error("copy");
           }
+          window.CARD_UI_MOTION?.copied($(id === "trade-post" ? "trade-copy-post" : "trade-copy-text"));
           host.toast("コピーしました");
         } catch {
           host.toast("コピーできませんでした。", "error");
@@ -11455,8 +11461,8 @@
       $("trade-copy-post").onclick = () => copy("trade-post");
       $("trade-copy-text").onclick = () => copy("trade-text");
       $("trade-show-text").onclick = () => {
-        const show = $("trade-text-panel").hidden;
-        $("trade-text-panel").hidden = !show;
+        const node = $("trade-text-panel");
+        const show = window.CARD_UI_MOTION ? window.CARD_UI_MOTION.toggle(node) : (node.hidden = !node.hidden, !node.hidden);
         $("trade-show-text").setAttribute("aria-expanded", String(show));
       };
       document.addEventListener("click", (e) => {

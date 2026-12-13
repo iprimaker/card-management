@@ -624,8 +624,8 @@
             b.onclick = async () => {
               try {
                 await copy(code.textContent);
-                b.textContent = "コピー済み";
-                setTimeout(() => (b.textContent = "コピー"), 1500);
+                if (window.CARD_UI_MOTION) window.CARD_UI_MOTION.copied(b);
+                else { b.textContent = "コピー済み"; setTimeout(() => (b.textContent = "コピー"), 1500); }
               } catch (e) {
                 result.textContent = window.CARD_ERROR.message(e);
               }

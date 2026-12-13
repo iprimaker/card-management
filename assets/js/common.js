@@ -4154,6 +4154,7 @@
               function close(restoreFocus = false) {
                 if (!active) return;
                 const { button, menu } = active;
+                window.CARD_UI_MOTION?.depart(menu);
                 active = null;
                 if (typeof menu.hidePopover === "function") {
                   try {

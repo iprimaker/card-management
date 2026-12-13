@@ -310,6 +310,7 @@
       function closeMenu(restoreFocus = false) {
         if (!active) return;
         const previous = active;
+        window.CARD_UI_MOTION?.depart(previous.list);
         active = null;
         if (previous.list.hasAttribute("popover")) {
           try {

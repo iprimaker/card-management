@@ -1,0 +1,8 @@
+/* Feedback overlays reserve no extra space; the original control keeps its size. */
+.ui-copy-feedback { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; border-radius:inherit; pointer-events:none; font:inherit; font-size:12px; font-weight:inherit; color:inherit; white-space:nowrap; z-index:1; }
+[data-ui-motion-ghost] { pointer-events:none !important; user-select:none; }
+.album-select-option { transition:background-color 120ms ease,color 120ms ease; }
+.multi-filter-options input[type="checkbox"] { transition:filter 120ms ease; }
+@media(prefers-reduced-motion:reduce) { .album-select-option,.multi-filter-options input[type="checkbox"] { transition:none !important; } }
+
+html body [data-ui-saved] { color:#3c6857 !important; }

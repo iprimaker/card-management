@@ -380,6 +380,7 @@
                 });
                 if (r.error) throw r.error;
                 if (uid() !== u) return;
+                window.CARD_UI_MOTION?.expectRows(manager.querySelector("[data-entries]"), managedRows.map(row => row.kind + ":" + row.target_id));
                 rows.set(key(t), payload);
                 sync();
                 document.dispatchEvent(new Event("private-qr-changed"));
@@ -936,8 +937,13 @@
                 });
           if (result.error) throw result.error;
           if (uid() !== user) return false;
-          await load();
-          await reloadManager();
+          const node = [...manager.querySelectorAll("[data-motion-row]")].find(n => n.dataset.motionRow === row.kind + ":" + row.target_id);
+          const restoreRow = await window.CARD_UI_MOTION?.depart(node, true);
+          try {
+            if (uid() !== user) return false;
+            await load();
+            await reloadManager();
+          } finally { restoreRow?.(); }
           return true;
         } finally {
           managing = false;
@@ -997,6 +1003,7 @@
         for (const row of visibleRows) {
           const item = document.createElement("div");
           item.className = "qr-manager-row";
+          item.dataset.motionRow = row.kind + ":" + row.target_id;
           const text = document.createElement(row.kind === "save" ? "span" : "button");
           text.textContent = row.name;
           if (row.kind !== "save") {
@@ -1858,10 +1865,11 @@
           if (u === uid() && version === request) status.textContent = error(e);
         }
       }
-      async function copy(value) {
+      async function copy(value, button) {
         if (!uid() || uid() !== rowsOwner || !value) return;
         try {
           await navigator.clipboard.writeText(value);
+          window.CARD_UI_MOTION?.copied(button);
           status.textContent = "IDをコピーしました。";
         } catch {
           status.textContent = "コピーできませんでした。IDを長押ししてコピーしてください。";
@@ -1874,6 +1882,9 @@
         try {
           const r = await db().rpc("card_save_code_delete", { p_id: row.id });
           if (r.error) throw r.error;
+          if (uid() !== u) return;
+          const node = [...list.querySelectorAll("[data-motion-row]")].find(n => n.dataset.motionRow === String(row.id));
+          await window.CARD_UI_MOTION?.depart(node, true);
           if (uid() !== u) return;
           rows = rows.filter((x) => x.id !== row.id);
           render();
@@ -1942,6 +1953,7 @@
           for (const row of items) {
             const article = document.createElement("article");
             article.className = "save-code-row";
+            article.dataset.motionRow = String(row.id);
             const top = document.createElement("div");
             top.className = "save-code-line";
             const tag = document.createElement("span");
@@ -2001,7 +2013,7 @@
             idButton.textContent = id ? "ID：" + id : "ID：未登録";
             idButton.disabled = !id;
             idButton.title = id ? "タップしてコピー" : "";
-            idButton.onclick = () => copy(id);
+            idButton.onclick = () => copy(id, idButton);
             article.append(top);
             if (key === "friend") {
               const memo = document.createElement("p");
@@ -2093,6 +2105,7 @@
             { allowManualURL: true },
           );
           if (saved && uid() === u) {
+            window.CARD_UI_MOTION?.expectRows(list.querySelector("[data-list]"), rows.map(row => String(row.id)));
             selectedType = details.p_series;
             formDialog.close();
             await reload();
