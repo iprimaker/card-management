@@ -13,3 +13,6 @@ html, html * { -webkit-tap-highlight-color: transparent !important; }
 @media (hover: none) {
   html body :is(button,a,summary,[role="button"]):not(:disabled):is(:hover,:active,.tap-feedback) { filter: none !important; }
 }
+
+/* Dialog surfaces are containers, not focus indicators. Applies to all app routes. */
+html body dialog:is(:focus,:focus-visible) { outline:none !important; outline-offset:0 !important; }
