@@ -894,7 +894,6 @@
     }
     $("auth-result-retention").innerHTML = `
   <span class="signup-notice-item"><strong>アルバムID・パスワードを大切に保管</strong><span>パスワードを忘れた場合、再設定やアカウントの復旧はできません。アルバムIDとパスワードは、安全な場所に保存してください。</span></span>
-  <span class="signup-notice-item"><strong>1か月間ご利用がない場合</strong><span>1か月間ログイン・利用がないと、アカウントと所持記録が自動削除されます。削除されたIDは再利用できません。</span></span>
 `;
     function authResult(ok, message) {
       if (ok) clearPendingSignup();
@@ -4062,10 +4061,7 @@
       accountActionBusy = busy;
       for (const button of $("logout-dialog").querySelectorAll("button"))
         button.disabled = busy;
-      $("account-delete-word").disabled = busy;
-      if (!busy)
-        $("account-delete-confirm").disabled =
-          $("account-delete-word").value.trim() !== "削除";
+
     }
     function accountDeleteView(show) {
       $("logout-normal").hidden = show;
@@ -4074,15 +4070,14 @@
         ? "アカウント情報を削除"
         : "ログアウトしますか？";
       $("account-action-message").textContent = "";
-      $("account-delete-word").value = "";
-      $("account-delete-confirm").disabled = true;
-      if (show) $("account-delete-word").focus();
+      cancelAccountDeleteHold();
+      $("account-delete-confirm").disabled = accountActionBusy;
     }
-    $("logout").onclick = () => {
+    function openAccountActionDialog(deleting = false) {
       if (!session || accountActionBusy) return;
       closeMenu();
       setAccountBusy(false);
-      accountDeleteView(false);
+      accountDeleteView(deleting);
       $("logout-account").textContent =
         session.user.user_metadata?.nickname || session.user.email || "";
       $("account-id-message").textContent = "";
@@ -4095,6 +4090,7 @@
         ? "この端末を含む、すべての端末のログインを解除します。他の端末では、現在の認証の有効期限が切れた後に反映されます。"
         : "この端末のログインだけを解除します。他の端末では引き続き利用できます。";
       $("logout-dialog").showModal();
+      if (deleting) $("account-delete-back").focus({ preventScroll: true });
       if (!albumIdentity)
         loadAlbumIdentity()
           .catch(() => {
@@ -4104,19 +4100,18 @@
           .finally(() => {
             $("account-id-copy").disabled = !albumIdentity;
           });
-    };
-    for (const id of ["logout-close"])
+    }
+    $("logout").onclick = () => openAccountActionDialog();
+    for (const id of ["logout-close", "logout-cancel"])
       $(id).onclick = () => {
         if (!accountActionBusy) $("logout-dialog").close();
       };
     $("logout-dialog").addEventListener("cancel", (event) => {
       if (accountActionBusy) event.preventDefault();
     });
-    $("account-delete-open").onclick = () => accountDeleteView(true);
-    $("account-delete-back").onclick = () => accountDeleteView(false);
-    $("account-delete-word").oninput = () => {
-      $("account-delete-confirm").disabled =
-        accountActionBusy || $("account-delete-word").value.trim() !== "削除";
+    $("account-delete-open").onclick = () => openAccountActionDialog(true);
+    $("account-delete-back").onclick = () => {
+      if (!accountActionBusy) $("logout-dialog").close();
     };
     $("logout-confirm").onclick = async () => {
       if (accountActionBusy || !session) return;
@@ -4146,22 +4141,20 @@
         setAccountBusy(false);
       }
     };
-    $("account-delete-confirm").onclick = async () => {
-      if (
-        accountActionBusy ||
-        !session ||
-        $("account-delete-word").value.trim() !== "削除"
-      )
+    async function deleteOwnAccount(confirmed) {
+      if (accountActionBusy || !session || confirmed.user !== session.user.id ||
+          confirmed.client !== db || !$("logout-dialog").open || $("account-delete-panel").hidden)
         return;
       setAccountBusy(true);
       $("account-action-message").textContent = "アカウントを削除しています…";
       try {
-        const { data, error } = await db.rpc("card_album_delete_self", {
+        const { data, error } = await confirmed.client.rpc("card_album_delete_self", {
           p_confirmation: "DELETE_MY_ACCOUNT",
         });
+        if (session?.user.id !== confirmed.user || db !== confirmed.client) return;
         if (error || data !== true)
           throw error || Error("削除できませんでした。");
-        await db.auth.signOut({ scope: "local" }).catch(() => {});
+        await confirmed.client.auth.signOut({ scope: "local" }).catch(() => {});
         $("logout-dialog").close();
         await authChanged("SIGNED_OUT", null);
         toast("アカウントを削除しました");
@@ -4170,7 +4163,67 @@
       } finally {
         setAccountBusy(false);
       }
-    };
+    }
+    let accountDeleteHold = null;
+    function cancelAccountDeleteHold() {
+      if (accountDeleteHold) cancelAnimationFrame(accountDeleteHold.frame);
+      accountDeleteHold = null;
+      $("account-delete-confirm").style.removeProperty("--delete-hold-progress");
+      $("account-delete-confirm").textContent = "5秒長押しして削除";
+      $("account-delete-progress").textContent = "";
+    }
+    function beginAccountDeleteHold(input) {
+      if (accountActionBusy || maintenanceActive || $("account-delete-confirm").disabled || accountDeleteHold || !session || !$("logout-dialog").open || $("account-delete-panel").hidden) return;
+      const hold = { user:session.user.id, client:db, input, start:performance.now(), frame:0, seconds:null };
+      accountDeleteHold = hold;
+      const advance = () => {
+        if (accountDeleteHold !== hold) return;
+        if (!session || session.user.id !== hold.user || db !== hold.client || document.hidden ||
+            !$("logout-dialog").open || $("account-delete-panel").hidden || accountActionBusy) {
+          cancelAccountDeleteHold(); return;
+        }
+        const elapsed = performance.now() - hold.start;
+        $("account-delete-confirm").style.setProperty("--delete-hold-progress", String(Math.min(1, elapsed / 5000)));
+        const seconds = Math.max(0, Math.ceil((5000 - elapsed) / 1000));
+        if (seconds !== hold.seconds) {
+          hold.seconds = seconds;
+          $("account-delete-progress").textContent = "削除まであと" + seconds + "秒。離すと中止します。";
+        }
+        if (elapsed >= 5000) {
+          cancelAccountDeleteHold();
+          void deleteOwnAccount(hold);
+          return;
+        }
+        hold.frame = requestAnimationFrame(advance);
+      };
+      advance();
+    }
+    const deleteHoldButton = $("account-delete-confirm");
+    deleteHoldButton.onclick = event => event.preventDefault();
+    deleteHoldButton.addEventListener("pointerdown", event => {
+      if (event.button !== 0 || !event.isPrimary) return;
+      event.preventDefault();
+      deleteHoldButton.setPointerCapture?.(event.pointerId);
+      beginAccountDeleteHold(event.pointerId);
+    });
+    deleteHoldButton.addEventListener("pointermove", event => {
+      if (accountDeleteHold?.input !== event.pointerId) return;
+      const rect = deleteHoldButton.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) cancelAccountDeleteHold();
+    });
+    for (const event of ["pointerup", "pointercancel", "lostpointercapture", "blur"])
+      deleteHoldButton.addEventListener(event, cancelAccountDeleteHold);
+    deleteHoldButton.addEventListener("keydown", event => {
+      if (event.key !== " " && event.key !== "Enter") return;
+      event.preventDefault();
+      if (!event.repeat) beginAccountDeleteHold(event.key);
+    });
+    deleteHoldButton.addEventListener("keyup", event => {
+      if (event.key === " " || event.key === "Enter") { event.preventDefault(); cancelAccountDeleteHold(); }
+    });
+    $("logout-dialog").addEventListener("close", cancelAccountDeleteHold);
+    document.addEventListener("visibilitychange", () => { if (document.hidden) cancelAccountDeleteHold(); });
+    window.addEventListener("blur", cancelAccountDeleteHold);
     document
       .querySelectorAll("[data-game]")
       .forEach((b) => (b.onclick = () => chooseGameFromButton(b)));
@@ -6869,7 +6922,7 @@
       const dialog = document.createElement("dialog");
       dialog.id = "account-settings-dialog";
       dialog.setAttribute("aria-labelledby", "account-settings-title");
-      dialog.innerHTML = `<div class="modal-top"><h2 id="account-settings-title">アカウント</h2><button type="button" id="account-settings-close" aria-label="閉じる">×</button></div><div class="account-settings-body"><div class="account-profile"><span class="account-avatar">${userIcon}</span><div><strong id="account-profile-name"></strong><small>ログイン中</small></div></div><div class="account-quota"></div><section class="account-section" id="account-nickname-section"><div id="account-nickname-panel" hidden></div></section><details class="account-section" id="account-identity-section"><summary>${userIcon}<span>アルバムID</span>${chevron}</summary></details><details class="account-section" id="account-logout-section"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v16h5M10 12h11m-4-4 4 4-4 4"/></svg><span>ログアウト</span>${chevron}</summary><div class="account-section-content"><p>保存済みの所持記録は残ります。</p><label class="account-logout-scope"><input type="checkbox" id="account-logout-all"><span>すべての端末からログアウト</span></label><p class="account-scope-note">選択しない場合は、この端末だけログアウトします。</p><div class="account-logout-actions"></div></div></details></div>`;
+      dialog.innerHTML = `<div class="modal-top"><h2 id="account-settings-title">アカウント</h2><button type="button" id="account-settings-close" aria-label="閉じる">×</button></div><div class="account-settings-body"><div class="account-profile"><span class="account-avatar">${userIcon}</span><div><strong id="account-profile-name"></strong><small>ログイン中</small></div></div><div class="account-quota"></div><section class="account-section" id="account-nickname-section"><div id="account-nickname-panel" hidden></div></section><details class="account-section" id="account-identity-section"><summary>${userIcon}<span>アルバムID</span>${chevron}</summary></details><details class="account-section" id="account-logout-section"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v16h5M10 12h11m-4-4 4 4-4 4"/></svg><span>ログアウト</span>${chevron}</summary><div class="account-section-content"><p>保存済みの所持記録は残ります。</p><label class="account-logout-scope"><input type="checkbox" id="account-logout-all"><span>すべての端末からログアウト</span></label><p class="account-scope-note">選択しない場合は、この端末だけログアウトします。</p><div class="account-logout-actions"></div></div></details><details class="account-section" id="account-delete-section"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg><span>アカウント削除</span>${chevron}</summary><div class="account-section-content"><p>アカウントと所持記録などの登録情報を削除します。削除後は元に戻せません。</p><div class="account-delete-actions"></div></div></details></div>`;
       document.body.append(dialog);
       const edit = $("edit-nickname");
       edit.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4 5 5M4 20l1-6L16 3a2 2 0 0 1 5 5L10 19z"/></svg><span>ニックネーム変更</span>' + chevron;
@@ -6884,6 +6937,8 @@
       $("account-identity-section").append(document.querySelector(".logout-identity"));
       dialog.querySelector(".account-logout-actions").append($("logout"));
       $("logout").textContent = "ログアウト";
+      dialog.querySelector(".account-delete-actions").append($("account-delete-open"));
+      $("account-delete-open").textContent = "アカウント削除へ進む";
       window.CARD_MENU_MOTION?.bind(dialog, "account-settings-open", dialog.querySelector(".modal-top"), $("account-settings-title"), $("account-settings-close"));
       let owner = null;
       function sync() {

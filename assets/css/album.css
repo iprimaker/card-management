@@ -20792,3 +20792,30 @@ html body #account-qr-dialog > .album-menu-modal-header { margin:0 -24px 18px !i
 @media(prefers-reduced-motion:reduce) { #account-settings-dialog .account-chevron { transition:none; } }
 #account-settings-dialog .qr-quota-meter.is-unlimited > span { display:none; }
 #account-qr-dialog .qr-manager-row .private-qr-button { background:var(--soft); color:var(--accent); border:1px solid var(--line); }
+
+/* Account links remain quiet in every interaction state. */
+html body :is(#account-settings-dialog,#account-qr-dialog,#logout-dialog,.qr-information-dialog,.private-qr-dialog) :is(button,a,summary,output),
+html body #selection #account-album-id { text-decoration:none !important; }
+/* Native dialog focus must not paint a blue ring around the QR surface. */
+html body .private-qr-dialog:is(:focus,:focus-visible) { outline:none !important; }
+html body .private-qr-dialog .qr-close:is(button,:hover,:focus,:focus-visible,:active) { border:0 !important; outline:none !important; box-shadow:none !important; text-decoration:none !important; }
+html body .private-qr-dialog .qr-close:focus-visible { background:var(--soft,#f6f3fa); color:var(--accent,#8660ae); }
+#account-settings-dialog .account-logout-scope { padding:11px 12px; border:1px solid var(--line); border-radius:10px; background:var(--soft); line-height:1.7; }
+#account-settings-dialog .account-delete-actions { display:flex; justify-content:flex-end; margin-top:12px; }
+#account-settings-dialog #account-delete-open { width:auto; margin:0; padding:9px 14px; border:1px solid #e8cad3; border-radius:10px; background:#fff8fa; color:#a45e73; font-size:13px; }
+html body #logout-dialog { box-sizing:border-box; width:min(440px,calc(100vw - 28px)); max-height:calc(100dvh - 40px); padding:0 22px 20px; border:1px solid var(--line); border-radius:20px; overflow-x:hidden; overflow-y:auto; color:var(--text); }
+html body #logout-dialog .modal-top { position:sticky; top:0; z-index:2; display:flex; align-items:center; gap:10px; margin:0 -22px 18px; padding:16px 18px; min-height:69px; border-bottom:1px solid var(--line); background:#fff; }
+html body #logout-dialog .modal-top h2 { flex:1; margin:0; min-width:0; font-size:16px; font-weight:600; line-height:1.6; }
+html body #logout-dialog #logout-close { display:grid; place-items:center; flex:0 0 36px; min-height:36px; width:36px; padding:0; margin:0; border:0; border-radius:10px; background:transparent; color:var(--accent); box-shadow:none; font-size:25px; line-height:1; outline:none; }
+#logout-dialog #logout-account { margin:0 0 16px; padding:10px 12px; background:var(--soft); color:var(--text) !important; font-size:14px; overflow-wrap:anywhere; }
+#logout-dialog #logout-scope-description { margin:16px 0; padding:12px; border:1px solid var(--line); border-radius:10px; color:var(--text); background:var(--soft); }
+html body #logout-dialog .account-actions { display:flex; flex-wrap:wrap; justify-content:flex-end; gap:8px; margin-top:18px; }
+html body #logout-dialog .account-actions button { flex:0 1 auto; width:auto; min-width:0; min-height:40px; padding:9px 13px; margin:0; border-radius:10px; font-size:13px; line-height:1.6; white-space:normal; }
+#logout-dialog :is(#account-action-message,#account-delete-panel p) { overflow-wrap:anywhere; }
+#logout-dialog #account-action-message:empty { display:none; }
+#logout-dialog #account-action-message:not(:empty) { margin-bottom:0; color:#a45e73; }
+@media(max-width:420px) { html body #logout-dialog { padding-inline:18px; } html body #logout-dialog .modal-top { margin-inline:-18px; } }
+html body #logout-dialog #account-delete-confirm { position:relative; isolation:isolate; overflow:hidden; touch-action:none; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; border:1px solid #b9697f; background:#fff6f8; color:#a34f68; }
+#logout-dialog #account-delete-confirm::before { content:""; position:absolute; inset:0 auto 0 0; width:calc(var(--delete-hold-progress,0) * 100%); z-index:-1; background:#eecbd5; pointer-events:none; }
+#logout-dialog #account-delete-progress:empty { display:none; }
+#logout-dialog #account-delete-progress:not(:empty) { margin-bottom:0; font-size:12px; color:var(--muted); }
