@@ -20708,3 +20708,18 @@ html body dialog:is([data-menu-phase="opening"],[data-menu-phase="closing"]) .al
 
 /* Use the shared caption typography in the trade filter panel. */
 #trade-filter-panel .filter-state-heading .filter-state-title > label { font:inherit; line-height:inherit; color:inherit; }
+
+/* A smaller home action follows settings in the menu. */
+#nav #album-menu-home { font-size:12px; min-height:38px; padding:5px 12px; gap:7px; }
+#nav #album-menu-home .album-menu-symbol { flex-basis:24px; width:24px; height:24px; border-radius:8px; }
+#nav #album-menu-home .album-menu-symbol svg { width:16px; height:16px; }
+@media (max-width:760px) {
+  html body #nav#nav > #album-menu-home {
+    --menu-delay:175ms; align-self:flex-end; width:190px !important;
+    min-height:38px; padding:5px 12px !important; font-size:12px !important; gap:7px;
+  }
+}
+
+html body.album-menu-top #nav#nav .album-menu-action:not(#display-settings-open) { display:none !important; }
+html body.album-menu-top #nav#nav > :not(#game-switch):not(#display-settings-open):not(#header-other),
+html body.album-menu-top #nav#nav .header-other-options > :not(#display-settings-open) { display:none !important; }

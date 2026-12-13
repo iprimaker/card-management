@@ -4443,14 +4443,17 @@
       window.CARD_MENU_MOTION?.menuChanged();
     }
     function updateHeader() {
+      const onTop = !$("selection").hidden;
+      document.body.classList.toggle("album-menu-top", !!session && onTop);
       window.CARD_TRADE?.sync();
       window.CARD_SHARE?.sync();
       window.CARD_UI_SETTINGS?.sync();
+      if ($("album-menu-home")) $("album-menu-home").hidden = !session || !$("selection").hidden;
       const probabilitiesOpen = !$("probabilities").hidden;
       const verseOpen = $("verse") ? !$("verse").hidden : false;
       window.CARD_VERSE?.syncNavigation();
-      $("ownership-export-open").hidden = !session || !game;
-      $("probability-open").hidden = !session || !game || verseOpen;
+      $("ownership-export-open").hidden = !session || !game || onTop;
+      $("probability-open").hidden = !session || !game || verseOpen || onTop;
       $("probability-back").hidden = !session || !game || !probabilitiesOpen;
       $("header-title").textContent = session
         ? $("selection").hidden
@@ -5905,6 +5908,14 @@
     displaySettingsButton.type = "button";
     displaySettingsButton.textContent = "詳細設定";
     $("nav").append(displaySettingsButton);
+    const menuHomeButton = document.createElement("button");
+    menuHomeButton.id = "album-menu-home";
+    menuHomeButton.type = "button";
+    menuHomeButton.className = "album-menu-action album-menu-home";
+    menuHomeButton.hidden = !session || !$("selection").hidden;
+    menuHomeButton.innerHTML = '<span class="album-menu-symbol" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="m3 10 9-7 9 7M5 9v11h5v-6h4v6h5V9"/></svg></span><span>トップに戻る</span>';
+    $("nav").append(menuHomeButton);
+
     const headerOther = document.createElement("details");
     headerOther.id = "header-other";
     headerOther.innerHTML =
@@ -5930,6 +5941,7 @@
         "probability-open",
         "trade-open",
         "display-settings-open",
+        "album-menu-home",
       ]) {
         const node = $(id);
         if (node) target.append(node);
@@ -5953,6 +5965,7 @@
     }
 
     const albumHomeLink = $("header-title").closest("a");
+    menuHomeButton.onclick = () => albumHomeLink?.click();
     if (albumHomeLink)
       albumHomeLink.addEventListener("click", (event) => {
         if (
@@ -10362,7 +10375,7 @@
         }
         if (owner && owner !== uid()) reset();
         button.hidden =
-          !host.game() || host.maintenance() || !!window.CARD_ALL?.active();
+          !host.game() || !$("selection").hidden || host.maintenance() || !!window.CARD_ALL?.active();
         if (!button.hidden) load().catch(() => {});
       }
       function markup(kind, id) {
