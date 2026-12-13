@@ -116,4 +116,17 @@ begin
   'coordinates',(select coalesce(jsonb_agg(jsonb_build_object('coordinate_id',o.coordinate_id,'quantity',o.quantity) order by o.coordinate_id),'[]'::jsonb) from public.card_verse_coordinate_ownership o where o.user_id=r.user_id and o.coordinate_id=any(visible_ids) and o.quantity>0)) || card_private.share_filter_payload_v116(r.user_id,scope,visible_ids,visible_parts,r.share_favorites,r.share_trade);
 end $function$
 ;
+
+-- Keep the minimal-sync integrity baseline aligned with the function replaced above.
+-- This is intentionally scoped to share_read; other unexpected changes still fail.
+do $baseline$
+begin
+ if to_regclass('card_private.consumer_functions_v158') is not null then
+  update card_private.consumer_functions_v158
+   set modified_hash=md5(pg_get_functiondef('public.card_album_share_read(text,text)'::regprocedure))
+   where signature='public.card_album_share_read(text, text)';
+ end if;
+end
+$baseline$;
+
 notify pgrst,'reload schema';
