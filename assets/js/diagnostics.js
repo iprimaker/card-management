@@ -164,6 +164,9 @@ const CARD_ERROR_OPERATIONS_V180 = [
   if (window.CARD_DIAGNOSTICS) return;
   const operations = new Set(CARD_ERROR_OPERATIONS_V180);
   const readRPCs = new Set([
+    "card_album_registration_feed",
+    "card_qr_limit_notices",
+    "card_contact_replies",
     "card_qr_priority_load",
     "card_system_notices_public",
     "card_emergency_update_status",
