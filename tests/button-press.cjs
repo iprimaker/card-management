@@ -50,6 +50,6 @@ const unowned=context.window.CARD_LIST_QUANTITY(0,false),owned=context.window.CA
   await page.emulateMedia({reducedMotion:'reduce'});held=await hold('#action-probe');assert.equal(await held.evaluate(n=>n.getAnimations().length),0,'reduced motion respected');await end();
   assert.deepEqual(errors,[]);console.log('PASS '+width+'px: list ownership button, quantities, details, series, weak actions, exclusions, dynamic controls, form/click/keyboard, drag/cancel, cleanup, existing transforms, reduced motion');await page.close();
  }
- for(const file of ['index.html','view/index.html'])assert.match(read(file),/button-press\.js\?v=v181r129/);
+ for(const file of ['index.html','view/index.html'])assert.equal(read(file).match(/button-press\.js\?v=([^"]+)/)[1],JSON.parse(read('build.json')).build);
  }finally{await browser.close()}
 })().catch(e=>{console.error(e);process.exitCode=1});

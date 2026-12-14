@@ -1,5 +1,14 @@
 const {chromium}=require('playwright'),fs=require('fs'),path=require('path'),assert=require('assert/strict');
-const root=path.resolve(__dirname,'..'),before=path.resolve(process.env.IMAGE_SPEED_BASELINE || path.join(root,'../usability-motion-implementation'));
+const root=path.resolve(__dirname,'..');
+const baselineTemp=process.env.IMAGE_SPEED_BASELINE?null:fs.mkdtempSync(path.join(require('os').tmpdir(),'card-image-baseline-'));
+const before=path.resolve(process.env.IMAGE_SPEED_BASELINE||baselineTemp);
+if(baselineTemp){
+ fs.mkdirSync(path.join(before,'assets/js'),{recursive:true});
+ for(const file of ['album.js','image-export.js','image-share.js']){
+  const content=require('child_process').execFileSync('git',['show','bbbf162ca599a410de3d94da05c97778dd00c48a:assets/js/'+file],{cwd:root});
+  fs.writeFileSync(path.join(before,'assets/js',file),content);
+ }
+}
 const read=(base,file)=>fs.readFileSync(path.join(base,file),'utf8');
 function previewCode(base){const source=read(base,'assets/js/album.js'),start=source.includes('      const previewCache = new WeakMap();')?source.indexOf('      const previewCache = new WeakMap();'):source.indexOf('      async function makePreview(blob, current = () => true) {');return source.slice(start,source.indexOf('      const previewLoads = new WeakMap();',start));}
 (async()=>{const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH,args:['--no-sandbox','--disable-dev-shm-usage']});const results={};try{
@@ -23,4 +32,4 @@ if(name==='after'){
 }
 assert.deepEqual(errors,[]);results[name]=result;console.log(name,JSON.stringify(result));await page.close();}
 assert.equal(results.after.legacyHash,results.before.legacyHash,'legacy export bytes unchanged');assert.equal(results.after.sharedHash,results.before.sharedHash,'shared/trade export bytes unchanged');assert.equal(results.after.fontHash,results.before.fontHash,'font wait optimization does not alter output');assert.equal(results.after.previewHash,results.before.previewHash,'preview bytes unchanged');assert.ok(results.before.redrawEncodes>0);assert.equal(results.after.redrawEncodes,0,'redraw reuses bounded render cache');assert.equal(results.after.previewDecodes,1);assert.equal(results.after.previewEncodes,1);assert.ok(results.after.previewSame&&results.after.independentURL);assert.ok(results.after.fontWaitMs<results.before.fontWaitMs,'unrelated font wait removed');console.log('PASS pixel-identical output, warm redraw reuse, preview reuse/URL ownership/cancellation, required-font wait, bounded prefetch/dedup/cancellation');
-}finally{await browser.close()}})().catch(e=>{console.error(e);process.exitCode=1});
+}finally{await browser.close();if(baselineTemp)fs.rmSync(baselineTemp,{recursive:true,force:true})}})().catch(e=>{console.error(e);process.exitCode=1});
