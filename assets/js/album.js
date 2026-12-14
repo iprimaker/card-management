@@ -12180,8 +12180,9 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     const config = window.APP_CONFIG || {},
       routes = window.CARD_DB;
     section(list, "アプリ情報");
-    row(list, "アプリ更新版", "v181");
-    row(list, "ビルド識別子", window.CARD_BUILD || "v181r16");
+    const applicationVersion = /^(v\d+)r\d+$/.exec(window.CARD_BUILD || "")?.[1];
+    row(list, "アプリ更新版", applicationVersion || "確認できません");
+    row(list, "ビルド識別子", window.CARD_BUILD || "確認できません");
     section(list, "利用環境");
     const ua = navigator.userAgent || "";
     const os = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1) ? "iOS / iPadOS" : /Android/.test(ua) ? "Android" : /Windows/.test(ua) ? "Windows" : /Macintosh/.test(ua) ? "macOS" : /Linux/.test(ua) ? "Linux" : "未確認";
