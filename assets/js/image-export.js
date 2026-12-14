@@ -63,12 +63,12 @@
       let dialog = null,
         objectURL = null;
 
-      function loadImage(url) {
+      function loadImage(url, timeout = 25000) {
         return new Promise((resolve, reject) => {
           const image = new Image();
           const timer = setTimeout(
             () => finish(Error("画像の読み込みがタイムアウトしました。")),
-            25000,
+            timeout,
           );
           function finish(error) {
             clearTimeout(timer);
@@ -89,10 +89,10 @@
         });
       }
 
-      function exportImage(source) {
+      function exportImage(source, timeout = 25000) {
         const url = new URL(source, location.href);
         if (!/^https?:$/.test(url.protocol) || url.username || url.password)
-          return Promise.reject(Error("画像URLを確認してください。"));
+          return Promise.reject(Object.assign(Error("画像URLを確認してください。"), { retryable: false }));
         if (cache.has(url.href)) {
           const value = cache.get(url.href);
           cache.delete(url.href);
@@ -118,7 +118,7 @@
           q: "65",
         }).toString();
         const entry = { task: null, settled: false };
-        const task = loadImage(publicRemote ? proxy.href : url.href).then(
+        const task = loadImage(publicRemote ? proxy.href : url.href, timeout).then(
           (image) => {
             entry.settled = true;
             trimImages();
@@ -133,6 +133,28 @@
         cache.set(url.href, entry);
         trimImages();
         return task;
+      }
+
+      async function loadPublicImage(source, current = () => true) {
+        let lastError;
+        // Retry only failed images. Successful/pending loads still use the shared cache.
+        for (let attempt = 0; attempt < 3; attempt++) {
+          if (!current()) throw Object.assign(Error("画像の作成を中止しました。"), { name: "AbortError" });
+          if (navigator.onLine === false) break;
+          if (attempt) {
+            await new Promise(resolve => setTimeout(resolve, attempt * 500));
+            if (!current()) throw Object.assign(Error("画像の作成を中止しました。"), { name: "AbortError" });
+            if (navigator.onLine === false) break;
+          }
+          try {
+            return await exportImage(source, attempt ? 10000 : 25000);
+          } catch (error) {
+            lastError = error;
+            if (error.retryable === false || error.name === "AbortError" || error.name === "TypeError")
+              throw error;
+          }
+        }
+        throw lastError || Error("画像を読み込めませんでした。通信状態を確認してください。");
       }
 
       async function preloadPublicImages(sources, current = () => true) {
@@ -243,7 +265,7 @@
               assertCurrent();
               const source = sources[next++];
               try {
-                images.set(source, await exportImage(source));
+                images.set(source, await loadPublicImage(source, () => !failed && current()));
               } catch (error) {
                 failed = true;
                 throw error;
@@ -438,7 +460,7 @@
         create,
         show,
         close,
-        loadPublicImage: exportImage,
+        loadPublicImage,
         preloadPublicImages,
       };
     })();

@@ -228,7 +228,7 @@
             while (next < urls.length && current()) {
               const url = urls[next++];
               try {
-                images.set(url, await loader.loadPublicImage(url));
+                images.set(url, await loader.loadPublicImage(url, current));
               } catch {
                 // The image request has failed or reached its own timeout.
               }
