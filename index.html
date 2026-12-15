@@ -39,7 +39,7 @@
     <link rel="stylesheet" href="./assets/css/ui-motion.css?v=v182r1">
     <script defer src="./assets/js/ui-motion.js?v=v182r1"></script>
     <script defer src="./assets/js/button-press.js?v=v182r1"></script>
-    <script defer src="./assets/js/album-id-help.js?v=1"></script>
+    <script defer src="./assets/js/album-id-help.js?v=2"></script>
     <script defer src="./assets/js/network.js?v=v182r3"></script>
     <script defer src="./assets/js/registration-notices.js?v=v182r1"></script>
     <script defer src="./assets/js/diagnostics.js?v=v182r2"></script>
@@ -55,7 +55,10 @@
   <link rel="stylesheet" href="./assets/css/fade-unowned.css?v=v182r1">
     <style>
     .login-recovery-links { display:flex; flex-direction:column; align-items:flex-end; gap:0; margin-top:8px; }
-    .login-recovery-links button { font-size:12px; line-height:1.5; min-height:36px; padding:6px 0; margin:0; width:auto; text-align:right; }
+    #auth-normal-panel #forgot, #auth-normal-panel #album-id-help-open { font-size:12px !important; font-weight:400 !important; line-height:1.5 !important; min-height:24px !important; padding:2px 0 !important; margin:0 !important; width:auto !important; text-align:right; text-decoration:underline; }
+    #auth-normal-panel .login-recovery-links { margin-top:0; gap:0; }
+    #auth-normal-panel .login-recovery-links:empty { display:none; }
+    #auth-normal-panel .login-recovery-stack[hidden] { display:none !important; }
     .login-recovery-links:has(#forgot[hidden]) #album-id-help-open { display:none; }
     dialog.login-help-dialog { box-sizing:border-box; width:min(440px,calc(100% - 32px)); max-height:85dvh; overflow:auto; padding:20px; border-radius:18px; }
     .login-help-dialog .modal-top { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:14px; }
