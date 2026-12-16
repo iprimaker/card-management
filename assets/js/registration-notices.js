@@ -69,6 +69,7 @@
     const collected = [], cursors = new Set();
     let cursor = null;
     do {
+      if (document.hidden || navigator.onLine === false) throw new Error('Registration refresh deferred');
       const response = await fetch('https://dwhlljqfredkiijrimwe.supabase.co/rest/v1/rpc/card_album_registration_feed', {
         method: 'POST', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(8000),
         headers: { apikey: 'sb_publishable_DI0p9r9UnHDZXryphpWCxg_ZhO8Bc8u', 'Content-Type': 'application/json' },
