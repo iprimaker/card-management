@@ -604,7 +604,9 @@ const CARD_ERROR_OPERATIONS_V180 = [
     } catch {}
     const clientRequestID = crypto.randomUUID();
     const method = (options.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
-    const isRead = method === "GET" || method === "HEAD" ||
+    let reservationRead = false;
+    try { reservationRead = operation === "card_album_reservation_v1" && typeof options.body === "string" && JSON.parse(options.body).p_issue === false; } catch {}
+    const isRead = reservationRead || method === "GET" || method === "HEAD" ||
       (url.pathname.startsWith("/rest/v1/rpc/") && (readRPCs.has(url.pathname.split("/").at(-1)) ||
         /(?:_list|_status|_load|_count|_counts|_cached|_my_inventory|_my_id|_ownership|_favorites|_trade_requests)$/.test(url.pathname.split("/").at(-1))));
     const signal = options.signal ?? (input instanceof Request ? input.signal : null);
@@ -713,7 +715,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
   );
   const clients = new WeakMap(),
     queries = new WeakMap();
-  function wrapQuery(query, operation, origin, operationID = "", rpcName = "") {
+  function wrapQuery(query, operation, origin, operationID = "", rpcName = "", reservationRead = false) {
     if (!query || typeof query.then !== "function") return query;
     if (queries.has(query)) return queries.get(query);
     let flight;
@@ -744,7 +746,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
             timeout_ms: window.CARD_NETWORK?.timeoutFor(query.signal) || 0,
             client_request_id: clientRequestID,
             operation_id: operationID,
-            operation_kind: ["GET", "HEAD"].includes(query.method) || rpcName && (readRPCs.has(rpcName) ||
+            operation_kind: reservationRead || ["GET", "HEAD"].includes(query.method) || rpcName && (readRPCs.has(rpcName) ||
               /(?:_list|_status|_load|_count|_counts|_cached|_my_inventory|_my_id|_ownership|_favorites|_trade_requests)$/.test(rpcName)) ? "read" : "write",
           },
         });
@@ -768,7 +770,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
         if (key === "finally") return (done) => run().finally(done);
         const value = object[key];
         return typeof value === "function"
-          ? (...args) => wrapQuery(value.apply(object, args), operation, origin, operationID, rpcName)
+          ? (...args) => wrapQuery(value.apply(object, args), operation, origin, operationID, rpcName, reservationRead)
           : value;
       },
     });
@@ -789,6 +791,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
                 ? args[0]?.p_operation_id
                 : "",
               name,
+              name === "card_album_reservation_v1" && args[0]?.p_issue === false,
             );
         if (key === "from")
           return (name) => {
