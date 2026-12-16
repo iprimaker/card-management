@@ -103,24 +103,63 @@ window.CARD_QUANTITY_OPERATION = {
     }
   },
 };
-// Only operation IDs are retained in this tab. Recovery performs reads, never a replayed write.
+// Only operation IDs and timestamps are retained locally. Recovery performs reads, never a replayed write.
 window.CARD_QUANTITY_RECOVERY = (() => {
   const prefix = 'card-album:pending-quantity:v1:', memory = new Map(), active = new Map();
-  const maxAge = 86400000;
+  const maxAge = 7 * 86400000;
   let provider, installed = false, flight = null, timer, retriesLeft = 0;
   const scope = user => prefix + (window.CARD_DB?.key || 'main') + ':' + user;
   const validID = id => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id || '');
+  // Independent entries prevent concurrent tabs from overwriting a shared journal.
+  const entryPrefix = key => key + ':operation:';
+  const entryKey = (key, id) => entryPrefix(key) + id;
+  const validRow = r => r && validID(r.id) && Number.isFinite(r.at) && Date.now()-r.at >= 0 && Date.now()-r.at < maxAge;
+  function legacy(key) {
+    const merged = new Map();
+    for (const r of memory.get(key) || []) if (validRow(r)) merged.set(r.id,r);
+    try {
+      const rows=JSON.parse(sessionStorage.getItem(key)||'[]');
+      if (Array.isArray(rows)) for (const r of rows) if (validRow(r)) merged.set(r.id,r);
+    } catch {}
+    return [...merged.values()];
+  }
+  function fallback(key, rows) {
+    memory.set(key,rows);
+    try { if (rows.length) sessionStorage.setItem(key,JSON.stringify(rows)); else sessionStorage.removeItem(key); } catch {}
+  }
   function read(key) {
-    let rows = memory.get(key) || [];
-    try { const raw = sessionStorage.getItem(key); if (raw) rows = JSON.parse(raw); } catch {}
-    rows = (Array.isArray(rows) ? rows : []).filter(r => validID(r.id) && Number.isFinite(r.at) && Date.now()-r.at >= 0 && Date.now()-r.at < maxAge).slice(-200);
-    memory.set(key, rows); return rows;
+    const merged=new Map(), remaining=[];
+    for (const r of legacy(key)) {
+      merged.set(r.id,r);
+      try {
+        if (localStorage.getItem(entryKey(key,r.id))===null)
+          localStorage.setItem(entryKey(key,r.id),JSON.stringify(r));
+      } catch { remaining.push(r); }
+    }
+    fallback(key,remaining);
+    try {
+      const keys=[];
+      for (let i=0;i<localStorage.length;i++) {
+        const k=localStorage.key(i); if (k?.startsWith(entryPrefix(key))) keys.push(k);
+      }
+      for (const k of keys) {
+        try {
+          const r=JSON.parse(localStorage.getItem(k));
+          if (validRow(r) && k===entryKey(key,r.id)) merged.set(r.id,r);
+          else if (r && Number.isFinite(r.at) && Date.now()-r.at>=maxAge) localStorage.removeItem(k);
+        } catch {}
+      }
+    } catch {}
+    return [...merged.values()].sort((a,b)=>a.at-b.at);
   }
-  function write(key, rows) {
-    memory.set(key, rows);
-    try { if (rows.length) sessionStorage.setItem(key, JSON.stringify(rows)); else sessionStorage.removeItem(key); } catch {}
+  function addEntry(key,row) {
+    try { localStorage.setItem(entryKey(key,row.id),JSON.stringify(row)); return; } catch {}
+    fallback(key,[...legacy(key).filter(r=>r.id!==row.id),row]);
   }
-  function remove(key, id) { write(key, read(key).filter(r => r.id !== id)); }
+  function remove(key,id) {
+    fallback(key,legacy(key).filter(r=>r.id!==id));
+    try { localStorage.removeItem(entryKey(key,id)); } catch {}
+  }
   function kick() { retriesLeft = 2; schedule(); }
   function schedule(delay = 3000) {
     clearTimeout(timer);
@@ -169,9 +208,8 @@ window.CARD_QUANTITY_RECOVERY = (() => {
   return Object.freeze({
     start(user, id) {
       if (!user || !validID(id)) return;
-      const key = scope(user), rows = read(key);
-      if (!rows.some(r => r.id === id)) rows.push({id, at:Date.now()});
-      write(key, rows.slice(-200)); active.set(id, key);
+      const key = scope(user);
+      addEntry(key, {id, at:Date.now()}); active.set(id, key);
     },
     done(user, id) { if (user) remove(active.get(id) || scope(user), id); },
     release(user, id) { active.delete(id); kick(); },
