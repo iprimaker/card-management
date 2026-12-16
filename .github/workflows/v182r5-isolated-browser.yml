@@ -1,0 +1,48 @@
+name: Isolated v182r5 browser smoke test
+on:
+  push:
+    branches:
+      - test/v182r5-browser-20261216
+permissions:
+  contents: read
+jobs:
+  browser:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --package-lock=false playwright
+      - run: npx playwright install --with-deps chromium
+      - name: Run isolated browser test
+        run: |
+          python3 -m http.server 8765 --bind 127.0.0.1 >/tmp/card-test-http.log 2>&1 &
+          node <<'JS'
+          const { chromium } = require('playwright');
+          (async () => {
+            const browser = await chromium.launch({headless:true});
+            try {
+              for (const viewport of [{width:390,height:844},{width:1280,height:800}]) {
+                const context = await browser.newContext({viewport,serviceWorkers:'block'});
+                const errors=[], localFailures=[], blocked=[];
+                await context.route('**/*', async route => {
+                  const url = new URL(route.request().url());
+                  if(url.origin === 'http://127.0.0.1:8765') return route.continue();
+                  blocked.push(url.hostname);
+                  return route.abort();
+                });
+                const page=await context.newPage();
+                page.on('pageerror', e=>errors.push(e.message));
+                page.on('response', r=>{if(r.url().startsWith('http://127.0.0.1:8765/') && r.status()>=400 && /\.(js|css)(\?|$)/.test(r.url())) localFailures.push(r.url()+' '+r.status());});
+                await page.goto('http://127.0.0.1:8765/',{waitUntil:'load',timeout:45000});
+                await page.waitForTimeout(4000);
+                const state=await page.evaluate(()=>({build:window.CARD_BUILD,title:document.title,body:document.body.innerText.slice(0,300),network:!!window.CARD_NETWORK}));
+                console.log(JSON.stringify({viewport,state,errors,localFailures,blockedHosts:[...new Set(blocked)]}));
+                if(state.build!=='v182r5' || !state.network || localFailures.length || errors.length) throw Error('Browser smoke check failed');
+                await context.close();
+              }
+            } finally { await browser.close(); }
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          JS
