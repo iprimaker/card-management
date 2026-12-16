@@ -158,7 +158,24 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           else favorites.delete(id);
           favoritesChecked = Date.now();
         } catch (e) {
-          if (user === uid() && g === generation) host.toast(e, "error");
+          if (user !== uid() || g !== generation) return;
+          favoritesNeedsRetry = true;
+          favoritesChecked = 0;
+          const client = host.client();
+          const current = () => user === uid() && g === generation && client === host.client();
+          try {
+            const check = await window.CARD_READ_RETRY(
+              () => client.from("card_all_favorites").select("card_id").eq("user_id", user).eq("card_id", id).maybeSingle(),
+              () => current() && !document.hidden && navigator.onLine !== false,
+            );
+            if (!current()) return;
+            if (!check.error) {
+              if (check.data) favorites.add(id);
+              else favorites.delete(id);
+              if (Boolean(check.data) === enabled) return;
+            }
+          } catch {}
+          if (current()) host.toast(e, "error");
         } finally {
           if (user === uid() && g === generation) {
             favoriteSaving.delete(id);
