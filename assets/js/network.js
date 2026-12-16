@@ -49,7 +49,7 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
 (() => {
   "use strict";
   if (window.CARD_NETWORK) return;
-  window.CARD_BUILD = "v182r4";
+  window.CARD_BUILD = "v182r5";
   const nativeFetch = window.fetch.bind(window);
   const cache = new Map();
   const flights = new Map();
