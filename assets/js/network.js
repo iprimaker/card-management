@@ -261,6 +261,8 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
     if (cached && cached.expires > Date.now()) return Promise.resolve(cached.response.clone());
     if (document.hidden) return Promise.reject(cancelled());
     let entry = flights.get(policy.key);
+    // A foreground request must not join a flight cancelled by page hiding or its last waiter.
+    if (entry?.controller.signal.aborted) entry = null;
     if (!entry) {
       const controller = new AbortController();
       controllers.add(controller);
@@ -272,7 +274,9 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
         return nativeFetch(input, { ...options, signal: controller.signal });
       }).then(async response => {
         if (response.ok) {
-          const data = await response.clone().json();
+          // Invalid or non-JSON responses must reach the original caller unchanged.
+          let data;
+          try { data = await response.clone().json(); } catch { return response; }
           let ttl = policy.ttl;
           if (data?.next_transition) {
             const remaining = Date.parse(data.next_transition) - Date.parse(data.server_time);
