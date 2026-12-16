@@ -265,6 +265,8 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
     if (entry?.controller.signal.aborted) entry = null;
     if (!entry) {
       const controller = new AbortController();
+      // Preserve the originating deadline for transport diagnostics.
+      if (signal && deadlines.has(signal)) deadlines.set(controller.signal, deadlines.get(signal));
       controllers.add(controller);
       entry = { controller, waiters: 0, settled: false, promise: null };
       const pending = entry;
