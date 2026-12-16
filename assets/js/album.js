@@ -3865,10 +3865,14 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         }
       } catch (error) {
         // A timeout does not tell us whether the database committed. Read by the same key.
+        // Until a successful check, do not offer another issuance attempt.
+        signupIssueState = "unavailable";
         try {
           applySignupIssueState(await readSignupReservation());
         } catch {}
-        if (signupIssueState === "unissued")
+        if (signupIssueState === "unavailable")
+          $("signup-message").textContent = "発行状況を確認できませんでした。通信復旧後に発行状況をご確認ください。";
+        else if (signupIssueState === "unissued")
           $("signup-message").textContent = window.CARD_ERROR.message(error);
       } finally {
         signupBusy = signupIssueBusy = false;
