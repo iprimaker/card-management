@@ -30,7 +30,9 @@
       }
       const receipt = result?.error?.card_receipt;
       if (receipt && !receipts.has(receipt)) receipts.set(receipt, attempt);
-      if (!result?.error) return finish(attempt, "recovered");
+      // A missing response is not evidence that the read recovered.
+      if (result && !result.error) return finish(attempt, "recovered");
+      if (!result) result = {data: null, error: {name: "TypeError", message: "Missing read result"}, status: 0};
       const retryable = result.error.name !== "AbortError" && (
         [0, 408, 429, 500, 502, 503, 504, 520].includes(result.status) ||
         /^(57014|PGRST00[012]|08[0-9A-Z]{3}|57P0[123])$/.test(result.error.code || "")
