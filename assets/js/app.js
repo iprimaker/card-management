@@ -399,7 +399,7 @@ window.APP_CONFIG = Object.freeze({
           node.onload = node.onerror = null;
           if (ok) return resolve();
           node.remove();
-          const error = Object.assign(Error(message), { name: timedOut ? 'TimeoutError' : 'Error', assetTimeout: timedOut });
+          const error = Object.assign(Error(message), { name: timedOut ? 'TimeoutError' : 'Error', assetTimeout: timedOut, assetScript: node.tagName === 'SCRIPT' });
           receipt ||= window.CARD_DIAGNOSTICS?.assetFailure?.(node.src || node.href, error, performance.now() - began, timeoutMS);
           reject(error);
         }
@@ -410,7 +410,7 @@ window.APP_CONFIG = Object.freeze({
     }
     return attempt().catch(async error => {
       // A timed-out script can still arrive late. Never inject a second copy in this document.
-      if (error.assetTimeout || navigator.onLine === false) {
+      if ((error.assetTimeout && error.assetScript) || navigator.onLine === false) {
         if (receipt) window.CARD_DIAGNOSTICS?.retryOutcome?.(receipt, 0, 'failed');
         throw error;
       }
