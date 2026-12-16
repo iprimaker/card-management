@@ -106,7 +106,8 @@ window.CARD_QUANTITY_OPERATION = {
 // Only operation IDs and timestamps are retained locally. Recovery performs reads, never a replayed write.
 window.CARD_QUANTITY_RECOVERY = (() => {
   const prefix = 'card-album:pending-quantity:v1:', memory = new Map(), active = new Map();
-  const maxAge = 7 * 86400000;
+  const maxAge = 7 * 86400000, batchLimit = 12;
+  const cursors = new Map();
   let provider, installed = false, flight = null, timer, retriesLeft = 0;
   const scope = user => prefix + (window.CARD_DB?.key || 'main') + ':' + user;
   const validID = id => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id || '');
@@ -150,7 +151,7 @@ window.CARD_QUANTITY_RECOVERY = (() => {
         } catch {}
       }
     } catch {}
-    return [...merged.values()].sort((a,b)=>a.at-b.at);
+    return [...merged.values()].sort((a,b)=>a.at-b.at || a.id.localeCompare(b.id));
   }
   function addEntry(key,row) {
     try { localStorage.setItem(entryKey(key,row.id),JSON.stringify(row)); return; } catch {}
@@ -173,13 +174,18 @@ window.CARD_QUANTITY_RECOVERY = (() => {
     const context = provider?.();
     if (!context?.allowed() || document.hidden || navigator.onLine === false) return;
     const {client, user} = context, key = scope(user);
-    const rows = read(key).filter(r => !active.has(r.id));
-    if (!rows.length) return;
+    const pending = read(key).filter(r => !active.has(r.id));
+    if (!pending.length) { cursors.delete(key); return; }
+    const cursor = cursors.get(key);
+    const index = cursor ? pending.findIndex(r => r.id === cursor) : -1;
+    const offset = index < 0 ? 0 : (index + 1) % pending.length;
+    const rows = [...pending.slice(offset), ...pending.slice(0, offset)].slice(0, batchLimit);
     const job = {again:false, promise:null}; flight = job;
     job.promise = (async () => {
       const results = [];
       for (const row of rows) {
         if (!context.allowed() || key !== scope(user) || document.hidden || navigator.onLine === false) break;
+        cursors.set(key, row.id);
         try {
           const result = await window.CARD_READ_RETRY(
             () => client.rpc('card_quantity_operation_status_v24', {p_expected_user:user, p_operation_id:row.id}),
