@@ -15,7 +15,7 @@
   }
   async function json(url,options={}){const r=await fetch(url,{...options,cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('unavailable');return r.json();}
   async function status(){return json(endpoint,{method:'POST',headers,body:'{}',credentials:'omit'});}
-  function schedule(delay=2000){clearTimeout(timer);if(required(policy)&&!attempted)timer=setTimeout(attempt,delay);}
+  function schedule(delay=2000){clearTimeout(timer);if(required(policy)&&!attempted&&!document.hidden&&navigator.onLine!==false)timer=setTimeout(attempt,delay);}
   async function attempt(){
     if(preparing||attempted||!required(policy))return;
     if(busy()){schedule();return;}
@@ -60,8 +60,9 @@
   }
   document.addEventListener('card-album-operation-start',()=>{saves++;});
   document.addEventListener('card-album-operation-finished',()=>{saves=Math.max(0,saves-1);schedule();});
-  document.addEventListener('visibilitychange',()=>{if(!document.hidden)void check();});
-  window.addEventListener('online',()=>void check(true));
+  document.addEventListener('visibilitychange',()=>{if(document.hidden){clearTimeout(timer);return;}schedule();void check();});
+  window.addEventListener('offline',()=>clearTimeout(timer));
+  window.addEventListener('online',()=>{schedule();void check(true);});
   if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',()=>void check(),{once:true});else void check();
   window.CARD_PAGE_LIFECYCLE.repeat(()=>void check(),60000);
 })();
