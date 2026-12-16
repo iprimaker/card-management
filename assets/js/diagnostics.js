@@ -487,6 +487,11 @@ const CARD_ERROR_OPERATIONS_V180 = [
       if (previous && Date.now() - previous.time < 60000) {
         previous.record.telemetry.occurrences = Math.min(10000, previous.record.telemetry.occurrences + 1);
         previous.record.telemetry.last_seen = new Date().toISOString();
+        // Preserve a matched pair when an earlier occurrence had no server request ID.
+        if (!previous.record.telemetry.server_request_id && record.telemetry.server_request_id) {
+          previous.record.telemetry.server_request_id = record.telemetry.server_request_id;
+          previous.record.telemetry.client_request_id = record.telemetry.client_request_id;
+        }
         changed(previous);
         return previous.receipt;
       }
