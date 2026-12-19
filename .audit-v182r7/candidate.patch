@@ -1,7 +1,7 @@
 From be3c6a51634406277bdbfb4aaa06517307795602 Mon Sep 17 00:00:00 2001
 From: Card Album maintenance <maintenance@users.noreply.github.com>
 Date: Sat, 19 Dec 2026 15:00:17 +0900
-Subject: [PATCH 1/6] Prepare v182r7: reconcile saves and notices; harden
+Subject: [PATCH 1/7] Prepare v182r7: reconcile saves and notices; harden
  startup and transport
 
 ---
@@ -1192,7 +1192,7 @@ index c8bfa45..d2eba48 100644
 From 580490fc5e9182e6625ec748c5a8f1d5bedac14e Mon Sep 17 00:00:00 2001
 From: Card Album maintenance <maintenance@users.noreply.github.com>
 Date: Sat, 19 Dec 2026 15:08:49 +0900
-Subject: [PATCH 2/6] Prepare v182r7: reduce periodic registration notice
+Subject: [PATCH 2/7] Prepare v182r7: reduce periodic registration notice
  payload
 
 ---
@@ -1388,7 +1388,7 @@ index d2eba48..82b64cd 100644
 From f5b2d7b9664271140a66c42d546f671f4dc009d0 Mon Sep 17 00:00:00 2001
 From: Card Album maintenance <maintenance@users.noreply.github.com>
 Date: Sat, 19 Dec 2026 15:23:22 +0900
-Subject: [PATCH 3/6] Prepare v182r7: reconcile settings and QR writes; harden
+Subject: [PATCH 3/7] Prepare v182r7: reconcile settings and QR writes; harden
  images and diagnostic reports
 
 ---
@@ -2915,7 +2915,7 @@ index 82b64cd..94fddd2 100644
 From a8db340d20db900ed4b6697755701a9f58f1ddfe Mon Sep 17 00:00:00 2001
 From: Card Album maintenance <maintenance@users.noreply.github.com>
 Date: Sat, 19 Dec 2026 15:28:47 +0900
-Subject: [PATCH 4/6] Prepare v182r7: animate signup availability checks
+Subject: [PATCH 4/7] Prepare v182r7: animate signup availability checks
 
 ---
  assets/css/album.css | 57 ++++++++++++++++++++++++++++++++++++++++++++
@@ -3125,7 +3125,7 @@ index b11ba89..145ae94 100644
 From e3168a107c9ed857d532a00c75683fbce315e622 Mon Sep 17 00:00:00 2001
 From: Card Album maintenance <maintenance@users.noreply.github.com>
 Date: Sat, 19 Dec 2026 22:38:32 +0900
-Subject: [PATCH 5/6] Prepare v182r7: guard display preference writes against
+Subject: [PATCH 5/7] Prepare v182r7: guard display preference writes against
  concurrent changes
 
 ---
@@ -3220,7 +3220,7 @@ index ab2550e..090c44e 100644
 From 12dd959dfb283a14458e55a66267d364e7eba1ca Mon Sep 17 00:00:00 2001
 From: Card Album maintenance <maintenance@users.noreply.github.com>
 Date: Sat, 19 Dec 2026 22:52:38 +0900
-Subject: [PATCH 6/6] Prepare v182r7: add card and coordinate owner summary
+Subject: [PATCH 6/7] Prepare v182r7: add card and coordinate owner summary
  toggle
 
 ---
@@ -3678,6 +3678,61 @@ index 145ae94..52f348b 100644
              </details>
              <div class="owner-profile-status" role="status" id="owner-profile-status"></div>
              <button type="button" class="owner-retry" id="owner-profile-retry" hidden>所持状況を再確認</button>
+-- 
+2.56.1
+
+
+From 5eede196a44c4795b624e9438addb001f938e171 Mon Sep 17 00:00:00 2001
+From: Card Album maintenance <maintenance@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 23:08:40 +0900
+Subject: [PATCH 7/7] Prepare v182r7: recover visible content after stylesheet
+ import failure
+
+---
+ assets/js/app.js | 23 +++++++++++++++++++++--
+ 1 file changed, 21 insertions(+), 2 deletions(-)
+
+diff --git a/assets/js/app.js b/assets/js/app.js
+index f47311a..2aa8eae 100644
+--- a/assets/js/app.js
++++ b/assets/js/app.js
+@@ -418,7 +418,16 @@ window.APP_CONFIG = Object.freeze({
+           reject(error);
+         }
+         node.onload = () => finish(true);
+-        node.onerror = () => finish(false);
++        node.onerror = () => {
++          // A third-party @import (font) can fail even when our own CSS is loaded.
++          // Accept only a readable, nonempty local sheet; a missing CSS file still fails.
++          if (node.tagName === "LINK") {
++            try {
++              if (node.sheet?.cssRules?.length) return finish(true);
++            } catch {}
++          }
++          finish(false);
++        };
+         document.head.append(node);
+       });
+     }
+@@ -1108,7 +1117,17 @@ window.APP_CONFIG = Object.freeze({
+         if (page !== "card-registration")
+           document.body.style.visibility = initialVisibility;
+       },
+-      () => {},
++      () => {
++        // These two routes return before the general startup error handler.
++        // A failed stylesheet must not leave their content permanently hidden.
++        if (!["news", "faq"].includes(page)) return;
++        document.body.style.visibility = initialVisibility;
++        const warning = document.createElement("p");
++        warning.setAttribute("role", "alert");
++        warning.id = "route-style-failure";
++        warning.textContent = "表示ファイルを読み込めませんでした。内容は表示しています。通信状態を確認して再読み込みしてください。";
++        document.body.prepend(warning);
++      },
+     );
+     if (page === "news") {
+       const list = document.getElementById("news-history-list");
 -- 
 2.56.1
 

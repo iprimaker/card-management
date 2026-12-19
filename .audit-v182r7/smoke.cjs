@@ -14,7 +14,7 @@ const server=http.createServer((req,res)=>{
 const now=new Date().toISOString();
 const publicNews={id:99,title:'テストお知らせ',body:'ローカル検証用',posted_at:now,important:false};
 const cases=[
- ['root','/','#auth-form'], ['db-a','/?db=A','#auth-form'],['news','/?view=news&kind=notice','#news-history-list'],['updates','/?view=news&kind=update','#news-history-list'],['faq','/?view=faq','#faq-search'],['registration','/?view=card-registration','#registration-history-title'],['view-route','/view/','#public-owner']
+ ['root','/','#auth-form'], ['db-a','/?db=A','#auth-form'],['news','/?view=news&kind=notice','#news-history-list'],['updates','/?view=news&kind=update','#news-history-list'],['faq','/?view=faq','#faq-search'],['registration','/?view=card-registration','#registration-history-title'],['view-route','/view/','#public-owner'],['root-font-fail','/','#auth-form'],['news-font-fail','/?view=news&kind=notice','#news-history-list'],['news-style-fail','/?view=news&kind=notice','#news-history-list'],['faq-style-fail','/?view=faq','#faq-search']
 ];
 function fixture(u,req){
  const name=u.pathname.split('/').pop();
@@ -38,15 +38,16 @@ function fixture(u,req){
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));const base='http://127.0.0.1:'+server.address().port;
  const browser=await chromium.launch({headless:true,args:['--no-sandbox','--disable-dev-shm-usage']});
- const results=[];
+ const results=[],ownerResults=[];
  try{
  for(const [name,url,sel] of cases) {
   const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block"});
   const requests=[],errors=[],failedLocal=[],diagnostics=[],consoleErrors=[];
   await context.route('**/*',async route=>{
     const req=route.request(),u=new URL(req.url());
-    if(u.origin===base)return route.continue();
+    if(u.origin===base){if(name.endsWith('style-fail')&&u.pathname==='/assets/css/contact.css')return route.fulfill({status:503,contentType:'text/plain',body:'fixture unavailable'});return route.continue();}
     requests.push({host:u.hostname,path:u.pathname,method:req.method()});
+    if(req.resourceType()==='stylesheet'&&name.endsWith('font-fail'))return route.abort('blockedbyclient');
     if(req.resourceType()==='stylesheet')return route.fulfill({status:200,contentType:'text/css',body:'/* local fixture font stylesheet */'});
     if(req.resourceType()==='image')return route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="30"><rect width="20" height="30" fill="#ddd"/></svg>'});
     if(u.pathname==='/functions/v1/error-report-relay'){
@@ -69,19 +70,63 @@ function fixture(u,req){
   try {
     await page.goto(base+url,{waitUntil:'domcontentloaded',timeout:15000});
     await page.waitForSelector(sel,{state:'attached',timeout:12000});
-    if(['root','db-a','registration','view-route'].includes(name))await page.waitForFunction(()=>window.CARD_BOOT_READY===true,{timeout:30000}).catch(()=>{});
+    if(['root','db-a','registration','view-route','root-font-fail'].includes(name))await page.waitForFunction(()=>window.CARD_BOOT_READY===true,{timeout:30000}).catch(()=>{});
     else await page.waitForFunction(()=>getComputedStyle(document.body).visibility!=='hidden',{timeout:30000}).catch(()=>{});
-    if(name==='news'||name==='updates')await page.waitForFunction(()=>document.querySelector('#news-history-list')?.textContent.includes('テストお知らせ'),{timeout:12000}).catch(()=>{});
+    if(name.startsWith('news')||name==='updates')await page.waitForFunction(()=>document.querySelector('#news-history-list')?.textContent.includes('テストお知らせ'),{timeout:12000}).catch(()=>{});
     await page.waitForTimeout(650);
     visible=await page.locator(sel).isVisible();
-    const state=await page.evaluate(()=>({build:window.CARD_BUILD||null,ready:window.CARD_BOOT_READY===true,db:window.CARD_DB?.key||null,body:document.body.innerText.slice(0,350),notice:document.querySelector('#news-history-list')?.textContent||''}));
+    const state=await page.evaluate(()=>({build:window.CARD_BUILD||null,ready:window.CARD_BOOT_READY===true,db:window.CARD_DB?.key||null,body:document.body.innerText.slice(0,350),notice:document.querySelector('#news-history-list')?.textContent||'',styleWarning:!!document.querySelector('#route-style-failure')}));
     build=state.build;ready=state.ready;detail=state;
   }catch(e){detail=String(e.message).slice(0,350);}
   results.push({name,url,selector:sel,visible,build,ready,detail,errors,failedLocal,interceptedRequests:requests,diagnostics,consoleErrors});
   await context.close();
  }
+ // Real DOM and CSS for the actual owner summary functions, without any live login.
+ const album=fs.readFileSync(path.join(repo,'assets/js/album.js'),'utf8');
+ const index=fs.readFileSync(path.join(repo,'index.html'),'utf8');
+ const ownerSource=album.slice(album.indexOf('    const ownerSeries ='),album.indexOf('    function renderOwnerAlbumId()'))+
+ album.slice(album.indexOf('    $("owner-summary-toggle").onclick ='),album.indexOf('    document.addEventListener("card-album-archive-changed"'));
+ for(const width of [320,390,768,1280]){
+   const context=await browser.newContext({viewport:{width,height:900},serviceWorkers:'block'});
+   await context.route('**/*',r=>new URL(r.request().url()).origin===base?r.continue():r.fulfill({status:200,contentType:r.request().resourceType()==='stylesheet'?'text/css':'text/plain',body:''}));
+   const page=await context.newPage(),errors=[];
+   page.on('pageerror',e=>errors.push(e.message));
+   try{
+     await page.goto(base+'/build.json');
+     await page.setContent('<!doctype html><html class="style-album style-main style-list"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="'+base+'/assets/css/album.css"></head><body><main></main></body></html>',{waitUntil:'load'});
+     await page.evaluate(({index,ownerSource})=>{
+       const template=new DOMParser().parseFromString(index,'text/html').querySelector('#page-album');
+       const selection=template.content.querySelector('#selection').cloneNode(false);
+       selection.hidden=false;
+       selection.append(template.content.querySelector('#album-owner-profile').cloneNode(true));
+       document.querySelector('main').append(selection);
+       const fixture={quantity:1234567,types:324,systems:{onegai:{quantity:1230000,types:120},himitsu:{quantity:4000,types:104},primagi:{quantity:567,types:100}}};
+       const mockWindow={CARD_VERSE:{ownerTotals:async()=>fixture,peekOwnerTotals:()=>null},matchMedia:window.matchMedia.bind(window),addEventListener:window.addEventListener.bind(window)};
+       new Function('window',`
+         const $=id=>document.getElementById(id),session={user:{id:'U'}},db={},maintenanceActive=false;
+         const nickname=()=> '非常に長いニックネームの表示確認',ownershipReady=true,ownershipLoadedUser='U',ownedCounts=new Map([['a',1494]]),catalog={cards:[{id:'a',game:'aikatsu'}]},esc=x=>String(x);
+         function resetOwnerCardPreview(){} function renderOwnerCardPreview(){}
+         ${ownerSource}
+         ownerSummary={};ownerSummaryUser='U';renderAlbumOwnerSummary();
+       `)(mockWindow);
+     },{index,ownerSource});
+     await page.locator('#owner-breakdown summary').click();
+     await page.locator('#owner-summary-toggle').click();
+     await page.waitForFunction(()=>document.querySelector('#owner-total-quantity')?.textContent==='1,234,567');
+     const state=await page.evaluate(()=>{
+       const profile=document.querySelector('#album-owner-profile'),total=profile.querySelector('.owner-total'),header=profile.querySelector('.owner-profile-header');
+       const rows=[...profile.querySelectorAll('.owner-series-item')];
+       const overlap=rows.some(r=>r.querySelector('.owner-series-name').getBoundingClientRect().right>r.querySelector('.owner-series-count').getBoundingClientRect().left+1);
+       return {label:document.querySelector('#owner-total-label').textContent,quantity:document.querySelector('#owner-total-quantity').textContent,types:document.querySelector('#owner-total-types').textContent,open:document.querySelector('#owner-breakdown').open,rows:rows.length,overlap,overflow:profile.scrollWidth>profile.clientWidth+2||document.documentElement.scrollWidth>innerWidth+2,summaryOverlap:header.getBoundingClientRect().right>total.getBoundingClientRect().left+1,ariaPressed:document.querySelector('#owner-summary-toggle').getAttribute('aria-pressed')};
+     });
+     const passed=state.label==='コーデ総所持数'&&state.quantity==='1,234,567'&&state.types==='324種類のコーデ'&&state.open&&state.rows===3&&!state.overlap&&!state.overflow&&!state.summaryOverlap&&state.ariaPressed==='true'&&!errors.length;
+     ownerResults.push({width,passed,state,errors});
+   }catch(e){ownerResults.push({width,passed:false,error:e.message,errors})}
+   await context.close();
+ }
  }finally{await browser.close();server.close();}
- fs.writeFileSync(path.join(__dirname,'smoke-results.json'),JSON.stringify(results,null,2));
- if(results.some(r=>!r.visible||r.errors.length||r.failedLocal.length||(['root','db-a','registration','view-route'].includes(r.name)&&!r.ready)||r.build!=='v182r7'))process.exitCode=1;
+ fs.writeFileSync(path.join(__dirname,'smoke-results.json'),JSON.stringify({routes:results,ownerResults},null,2));
+ if(ownerResults.some(r=>!r.passed)||results.some(r=>!r.visible||r.errors.length||r.failedLocal.some(x=>!(r.name.endsWith('style-fail')&&x.path==='/assets/css/contact.css'&&x.status===503))||(['root','db-a','registration','view-route','root-font-fail'].includes(r.name)&&!r.ready)||(r.name.endsWith('style-fail')&&!r.detail?.styleWarning)||r.build!=='v182r7'))process.exitCode=1;
  for(const r of results)console.log(JSON.stringify({name:r.name,visible:r.visible,ready:r.ready,build:r.build,errors:r.errors,failedLocal:r.failedLocal,db:r.detail?.db,notice:r.detail?.notice,detail:r.detail,diagnostics:r.diagnostics,consoleErrors:r.consoleErrors}));
+ for(const r of ownerResults)console.log(JSON.stringify({owner:r}));
 })().catch(e=>{console.error(e);server.close();process.exitCode=1});
