@@ -1,0 +1,105 @@
+From 51488bf8f6a092094c7500e6313d4ef909dacc88 Mon Sep 17 00:00:00 2001
+From: Card Album maintenance <maintenance@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 00:11:37 +0900
+Subject: [PATCH] Prepare v182r10: match part summary typography
+
+---
+ assets/css/album.css | 2 +-
+ assets/js/app.js     | 2 +-
+ assets/js/network.js | 2 +-
+ build.json           | 2 +-
+ index.html           | 4 ++--
+ view/index.html      | 4 ++--
+ 6 files changed, 8 insertions(+), 8 deletions(-)
+
+diff --git a/assets/css/album.css b/assets/css/album.css
+index 198f17d..8645006 100644
+--- a/assets/css/album.css
++++ b/assets/css/album.css
+@@ -20452,7 +20452,7 @@ body #verse-cards .verse-card {
+ #selection .owner-total-value strong {font-size:clamp(28px,4.5vw,42px);font-weight:750;line-height:1.1;letter-spacing:-.035em;color:var(--accent);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+ #selection .owner-total-value > span {font-size:12px;color:var(--muted);}
+ #selection .owner-total > p {margin:6px 0 0;font-size:10px;color:var(--muted);}
+-#selection #owner-total-parts {font-size:11px;font-weight:600;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
++#selection #owner-total-parts {font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+ #selection .owner-breakdown {grid-column:1/-1;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;padding:0;margin:0;box-shadow:none;}
+ #selection .owner-breakdown > summary {display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 0 0;cursor:pointer;list-style:none;font-size:12px;font-weight:600;color:var(--muted);}
+ #selection .owner-breakdown > summary::-webkit-details-marker {display:none;}
+diff --git a/assets/js/app.js b/assets/js/app.js
+index 83e2e4c..a40ea59 100644
+--- a/assets/js/app.js
++++ b/assets/js/app.js
+@@ -367,7 +367,7 @@ window.APP_CONFIG = Object.freeze({
+     "qr-tools.js": "v182r7",
+     "qr.js": "v182r1",
+     "supabase.js": "v182r1",
+-    "album.css": "v182r9",
++    "album.css": "v182r10",
+     "contact.css": "v182r1",
+     "shared.css": "v182r1",
+     "db-shards.js": "v182r8",
+diff --git a/assets/js/network.js b/assets/js/network.js
+index ee1203e..06e3d96 100644
+--- a/assets/js/network.js
++++ b/assets/js/network.js
+@@ -58,7 +58,7 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
+ (() => {
+   "use strict";
+   if (window.CARD_NETWORK) return;
+-  window.CARD_BUILD = "v182r9";
++  window.CARD_BUILD = "v182r10";
+   const nativeFetch = window.fetch.bind(window);
+   const cache = new Map();
+   const flights = new Map();
+diff --git a/build.json b/build.json
+index 53a5458..16fa2a8 100644
+--- a/build.json
++++ b/build.json
+@@ -1 +1 @@
+-{"build":"v182r9"}
++{"build":"v182r10"}
+diff --git a/index.html b/index.html
+index d39c40d..09b05c8 100644
+--- a/index.html
++++ b/index.html
+@@ -41,14 +41,14 @@
+     <script defer src="./assets/js/ui-motion.js?v=v182r1"></script>
+     <script defer src="./assets/js/button-press.js?v=v182r1"></script>
+     <script defer src="./assets/js/album-id-help.js?v=2"></script>
+-    <script defer src="./assets/js/network.js?v=v182r9"></script>
++    <script defer src="./assets/js/network.js?v=v182r10"></script>
+     <script defer src="./assets/js/registration-notices.js?v=v182r7"></script>
+     <script defer src="./assets/js/diagnostics.js?v=v182r7"></script>
+     <link rel="stylesheet" href="./assets/css/advanced-settings.css?v=v182r1">
+     <script defer src="./assets/js/advanced-settings.js?v=v182r7"></script>
+     <script
+       defer
+-      src="./assets/js/app.js?v=v182r9"
++      src="./assets/js/app.js?v=v182r10"
+     ></script>
+     <link rel="stylesheet" href="./assets/css/play-mode.css?v=v182r1">
+     <script defer src="./assets/js/play-mode.js?v=v182r1"></script>
+diff --git a/view/index.html b/view/index.html
+index c02cef4..f1e8721 100644
+--- a/view/index.html
++++ b/view/index.html
+@@ -39,14 +39,14 @@
+     <link rel="stylesheet" href="./assets/css/ui-motion.css?v=v182r1">
+     <script defer src="./assets/js/ui-motion.js?v=v182r1"></script>
+     <script defer src="./assets/js/button-press.js?v=v182r1"></script>
+-    <script defer src="./assets/js/network.js?v=v182r9"></script>
++    <script defer src="./assets/js/network.js?v=v182r10"></script>
+     <script defer src="./assets/js/registration-notices.js?v=v182r7"></script>
+     <script defer src="./assets/js/diagnostics.js?v=v182r7"></script>
+     <link rel="stylesheet" href="./assets/css/advanced-settings.css?v=v182r1">
+     <script defer src="./assets/js/advanced-settings.js?v=v182r7"></script>
+     <script
+       defer
+-      src="./assets/js/app.js?v=v182r9"
++      src="./assets/js/app.js?v=v182r10"
+     ></script>
+     <link rel="stylesheet" href="./assets/css/play-mode.css?v=v182r1">
+     <script defer src="./assets/js/play-mode.js?v=v182r1"></script>
+-- 
+2.56.1
+
