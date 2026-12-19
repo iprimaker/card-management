@@ -149,7 +149,7 @@ function fixture(u,req){
   try{
    await page.goto(base+'/build.json');
    await page.setContent('<!doctype html><html class="style-album style-main style-list"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="'+base+'/assets/css/album.css"></head><body><main></main></body></html>',{waitUntil:'load'});
-   const state=await page.evaluate(({compactSource,album})=>{
+   const state=await page.evaluate(async ({compactSource,album})=>{
     const start=album.indexOf('<div class="verse-list-toolbar">'),end=album.indexOf('</div></div></div>',start)+18;
     const html=album.slice(start,end);
     const verse=document.createElement('section');verse.id='verse';verse.innerHTML=html;document.querySelector('main').append(verse);
@@ -163,6 +163,7 @@ function fixture(u,req){
       document.body.className=theme;
       for(const selected of ['2','3']){
        for(const b of liveButtons)b.setAttribute('aria-pressed',String(b.dataset.verseColumns===selected));
+       await new Promise(r=>setTimeout(r,250));
        const bg=el=>getComputedStyle(el).backgroundColor;
        const triggers=[...verse.querySelectorAll('.album-select-trigger')];
        colors.push({theme,selected,triggers:triggers.map(bg),native:[...verse.querySelectorAll('select')].map(bg),selectedColor:bg(liveButtons.find(b=>b.dataset.verseColumns===selected)),inactiveColor:bg(liveButtons.find(b=>b.dataset.verseColumns!==selected))});
