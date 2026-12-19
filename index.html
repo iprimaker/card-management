@@ -41,14 +41,14 @@
     <script defer src="./assets/js/ui-motion.js?v=v182r1"></script>
     <script defer src="./assets/js/button-press.js?v=v182r1"></script>
     <script defer src="./assets/js/album-id-help.js?v=2"></script>
-    <script defer src="./assets/js/network.js?v=v182r11"></script>
+    <script defer src="./assets/js/network.js?v=v182r12"></script>
     <script defer src="./assets/js/registration-notices.js?v=v182r7"></script>
     <script defer src="./assets/js/diagnostics.js?v=v182r7"></script>
     <link rel="stylesheet" href="./assets/css/advanced-settings.css?v=v182r1">
     <script defer src="./assets/js/advanced-settings.js?v=v182r7"></script>
     <script
       defer
-      src="./assets/js/app.js?v=v182r11"
+      src="./assets/js/app.js?v=v182r12"
     ></script>
     <link rel="stylesheet" href="./assets/css/play-mode.css?v=v182r1">
     <script defer src="./assets/js/play-mode.js?v=v182r1"></script>
@@ -597,11 +597,9 @@
               </div>
             </div>
             <div class="owner-total">
-              <div class="owner-total-heading">
-                <span class="owner-total-label" id="owner-total-label">カード総所持数</span>
-                <button type="button" id="owner-summary-toggle" class="owner-summary-toggle" aria-label="コーデ集計" aria-pressed="false" title="コーデ集計に切り替え" disabled>
-                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 0 0-14-5L3 9m0 0V3m0 6h6M4 13a8 8 0 0 0 14 5l3-3m0 0v6m0-6h-6"/></svg>
-                </button>
+              <div class="owner-total-heading" role="group" aria-label="所持数の集計切り替え">
+                <button type="button" id="owner-summary-card" class="owner-summary-mode" aria-pressed="true" disabled><span>カード総所持数</span></button>
+                <button type="button" id="owner-summary-coordinate" class="owner-summary-mode" aria-pressed="false" disabled><span>コーデ</span></button>
               </div>
               <div class="owner-total-value" aria-live="polite" aria-atomic="true"><strong id="owner-total-quantity">—</strong><span id="owner-total-unit">枚</span></div>
               <p id="owner-total-types" aria-live="polite">所持状況を確認中</p>

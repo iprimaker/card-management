@@ -20436,17 +20436,18 @@ body #verse-cards .verse-card {
   outline:none;text-decoration:underline;text-underline-offset:.2em;
 }
 #selection .owner-total {--owner-quantity-size:clamp(28px,4.5vw,42px);align-self:center;text-align:right;min-width:0;width:190px;}
-#selection .owner-total-heading {display:flex;align-items:center;justify-content:flex-end;gap:3px;}
-#selection .owner-total-label {font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap;}
-#selection .owner-summary-toggle {appearance:none;display:inline-grid;place-items:center;flex:0 0 30px;width:30px;height:30px;min-width:0;min-height:0;margin:0;padding:6px;border:0;border-radius:50%;background:transparent;box-shadow:none;color:var(--accent);touch-action:manipulation;}
-#selection .owner-summary-toggle svg {width:18px;height:18px;display:block;transform-origin:center;}
-#selection .owner-summary-toggle:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
-#selection .owner-total.is-switching .owner-summary-toggle svg {animation:owner-summary-spin .5s ease-in-out;}
-#selection .owner-total.is-switching :is(.owner-total-value,#owner-total-types,#owner-total-parts) {animation:owner-summary-flip .5s ease-in-out;}
-@keyframes owner-summary-spin {to {transform:rotate(-360deg);}}
-@keyframes owner-summary-flip {0% {transform:perspective(250px) rotateY(-25deg);opacity:.55;} 100% {transform:perspective(250px) rotateY(0deg);opacity:1;}}
+#selection .owner-total-heading {display:flex;align-items:center;justify-content:flex-end;gap:10px;height:30px;}
+#selection .owner-summary-mode {appearance:none;display:inline-flex;align-items:center;justify-content:center;flex:0 0 auto;box-sizing:border-box;min-width:0;min-height:30px;margin:0;padding:0;border:0;border-radius:0;background:transparent;box-shadow:none;color:var(--muted);font-size:11px;font-weight:500;line-height:1.3;white-space:nowrap;touch-action:manipulation;}
+#selection .owner-summary-mode > span {display:block;position:relative;}
+#selection .owner-summary-mode > span::after {content:"";position:absolute;left:0;right:0;bottom:-1px;height:1.5px;border-radius:2px;background:currentColor;opacity:0;transform:scaleX(.6);transition:opacity .18s ease,transform .22s ease;}
+#selection .owner-summary-mode[aria-pressed="true"] {color:var(--accent);font-weight:600;}
+#selection .owner-summary-mode[aria-pressed="true"] > span::after {opacity:1;transform:scaleX(1);}
+#selection .owner-summary-mode:focus-visible {outline:2px solid var(--accent);outline-offset:2px;border-radius:2px;}
+#selection .owner-total.is-switching :is(.owner-total-value,#owner-total-types,#owner-total-parts) {animation:owner-summary-slide .25s ease-out;}
+@keyframes owner-summary-slide {from {transform:translateX(4px);opacity:.6;} to {transform:translateX(0);opacity:1;}}
 @media(prefers-reduced-motion:reduce) {
-  #selection .owner-total.is-switching :is(.owner-summary-toggle svg,.owner-total-value,#owner-total-types,#owner-total-parts) {animation:none;}
+  #selection .owner-summary-mode > span::after {transition:none;}
+  #selection .owner-total.is-switching :is(.owner-total-value,#owner-total-types,#owner-total-parts) {animation:none;}
 }
 #selection .owner-total-value {display:flex;align-items:baseline;justify-content:flex-end;gap:6px;margin:4px 0;min-block-size:calc(var(--owner-quantity-size) * 1.1);}
 #selection .owner-total-value strong {font-size:var(--owner-quantity-size);font-weight:750;line-height:1.1;letter-spacing:-.035em;color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap;}
@@ -20517,7 +20518,8 @@ body #verse-cards .verse-card {
   #selection .owner-heading h1 {font-size:16px;line-height:1.45;margin:4px 0 7px;}
   #selection .owner-eyebrow {font-size:8px;letter-spacing:.12em;}
   #selection #account-album-id {font-size:10px;}
-  #selection .owner-total-label {font-size:10px;}
+  #selection .owner-summary-mode {font-size:10px;}
+  #selection .owner-total-heading {gap:6px;}
   #selection .owner-total-value {gap:3px;margin:5px 0;}
   #selection .owner-total-value > span {font-size:10px;}
   #selection .owner-total > p {font-size:9px;line-height:1.25;}
@@ -20530,7 +20532,6 @@ body #verse-cards .verse-card {
   #selection .owner-heading h1 {font-size:15px;}
   #selection .owner-total {--owner-quantity-size:25px;width:110px;max-width:110px;}
   #selection #owner-total-parts {min-block-size:2.5em;}
-  #selection .owner-summary-toggle {flex-basis:26px;width:26px;height:28px;padding:4px;}
   #selection .owner-series-item {gap:6px;}
   #selection .owner-series-name {gap:5px;}
   #selection .owner-series-count {gap:2px;}

@@ -5868,6 +5868,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       ["primagi", "ワッチャプリマジ！"],
     ];
     let ownerMode = "card", ownerToggleUntil = 0, ownerToggleTimer = null;
+    const ownerModeButtons = () => [$("owner-summary-card"), $("owner-summary-coordinate")];
     const lastOwnerRetry = {card:0, coordinate:0};
     let ownerCoordinateSummary = null, ownerCoordinateUser = null, ownerCoordinateClient = null;
     let ownerCoordinateFlight = null, ownerCoordinateError = false, ownerCoordinateRetryAt = 0;
@@ -5880,8 +5881,8 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       ownerMode = "card";
       ownerToggleUntil = 0;
       clearTimeout(ownerToggleTimer);
-      $("owner-summary-toggle").removeAttribute("aria-disabled");
-      $("owner-summary-toggle").closest(".owner-total").classList.remove("is-switching");
+      ownerModeButtons().forEach(button => button.removeAttribute("aria-disabled"));
+      $("owner-summary-card").closest(".owner-total").classList.remove("is-switching");
       ownerCoordinateSummary = ownerCoordinateUser = ownerCoordinateClient = ownerCoordinateFlight = null;
       ownerCoordinateError = false;
       ownerCoordinateRetryAt = 0;
@@ -5981,11 +5982,12 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       $("owner-profile-name").textContent = name;
       renderOwnerCardPreview();
       const coordinate = ownerMode === "coordinate";
-      const toggle = $("owner-summary-toggle");
-      toggle.disabled = !user || !!maintenanceActive;
-      toggle.setAttribute("aria-pressed", String(coordinate));
-      toggle.title = coordinate ? "カード集計に切り替え" : "コーデ集計に切り替え";
-      $("owner-total-label").textContent = coordinate ? "コーデ総所持数" : "カード総所持数";
+      const [cardButton, coordinateButton] = ownerModeButtons();
+      for (const [button, active, label] of [[cardButton, !coordinate, "カード"], [coordinateButton, coordinate, "コーデ"]]) {
+        button.disabled = !user || !!maintenanceActive;
+        button.setAttribute("aria-pressed", String(active));
+        button.firstElementChild.textContent = active ? label + "総所持数" : label;
+      }
       $("owner-total-unit").textContent = coordinate ? "着" : "枚";
       $("owner-total-parts").hidden = !coordinate;
       if (!coordinate) $("owner-total-parts").textContent = "パーツ総所持数 — 点";
@@ -6118,25 +6120,27 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       revealedOwnerAlbumId = albumIdentity;
       renderOwnerAlbumId();
     };
-    $("owner-summary-toggle").onclick = () => {
-      const toggle = $("owner-summary-toggle");
-      if (toggle.disabled || Date.now() < ownerToggleUntil) return;
-      const total = toggle.closest(".owner-total");
-      ownerMode = ownerMode === "card" ? "coordinate" : "card";
+    function selectOwnerMode(mode) {
+      const button = $(mode === "card" ? "owner-summary-card" : "owner-summary-coordinate");
+      if (button.disabled || !session?.user?.id || maintenanceActive || ownerMode === mode || Date.now() < ownerToggleUntil) return;
+      const total = button.closest(".owner-total");
+      ownerMode = mode;
       if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        ownerToggleUntil = Date.now() + 500;
-        toggle.setAttribute("aria-disabled", "true");
+        ownerToggleUntil = Date.now() + 250;
+        ownerModeButtons().forEach(item => item.setAttribute("aria-disabled", "true"));
         total.classList.add("is-switching");
         clearTimeout(ownerToggleTimer);
         ownerToggleTimer = setTimeout(() => {
           total.classList.remove("is-switching");
-          toggle.removeAttribute("aria-disabled");
+          ownerModeButtons().forEach(item => item.removeAttribute("aria-disabled"));
           ownerToggleUntil = 0;
-        }, 500);
+        }, 250);
       }
       if (ownerMode === "coordinate") void refreshOwnerCoordinateSummary();
       renderAlbumOwnerSummary();
-    };
+    }
+    $("owner-summary-card").onclick = () => selectOwnerMode("card");
+    $("owner-summary-coordinate").onclick = () => selectOwnerMode("coordinate");
     $("owner-profile-retry").onclick = () => {
       if (Date.now() - lastOwnerRetry[ownerMode] < 10000) return;
       lastOwnerRetry[ownerMode] = Date.now();
