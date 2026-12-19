@@ -20875,3 +20875,17 @@ html body :is(#verse-mobile-route,#verse-enter,#verse-back) :is(.verse-nav-image
   html body #save-codes-open:not([hidden]) { margin-left:auto; }
   html body header:has(#save-codes-open:not([hidden])) #menu-toggle { margin-left:0; }
 }
+
+
+/* Owner summary: compact, right-aligned series rows. */
+#selection .owner-series-grid {display:grid;grid-template-columns:minmax(0,1fr);gap:0;margin-top:10px;}
+#selection .owner-series-item {display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;}
+#selection .owner-series-item:last-child {border-bottom:0;}
+#selection .owner-series-name {display:flex;align-items:center;gap:8px;min-height:0;font-size:11px;overflow-wrap:anywhere;}
+#selection .owner-series-name::before {content:"";flex:0 0 7px;height:7px;border-radius:50%;background:var(--series-dot,var(--accent));}
+#selection .owner-series-count {flex-shrink:0;justify-content:flex-end;margin-top:0;flex-wrap:nowrap;text-align:right;}
+#selection .owner-series-count strong {font-size:17px;}
+#selection .owner-series-count small {margin-left:5px;min-width:4em;text-align:right;}
+#selection .owner-series-item:nth-child(3n+1) {--series-dot:#e78b9c;}
+#selection .owner-series-item:nth-child(3n+2) {--series-dot:#73a9d8;}
+#selection .owner-series-item:nth-child(3n) {--series-dot:#b49ad8;}
