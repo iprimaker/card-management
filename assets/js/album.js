@@ -5914,6 +5914,12 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       const count = `<div class="owner-series-count"><strong>${ready ? value.quantity.toLocaleString("ja-JP") : "—"}</strong><span>${unit}</span><small>${ready ? value.types.toLocaleString("ja-JP") + "種類" : "未取得"}</small></div>`;
       return `<div class="owner-series-item" data-owner-series="${esc(key)}"><span class="owner-series-name">${esc(label)}</span>${parts ? `<div class="owner-series-coordinate-count">${count}<span class="owner-series-part-count">パーツ ${ready && Number.isSafeInteger(value.partQuantity) ? value.partQuantity.toLocaleString("ja-JP") : "—"} 点</span></div>` : count}</div>`;
     }
+    function setOwnerTotalQuantity(value) {
+      const total = $("owner-total-quantity");
+      total.textContent = value;
+      if (value.length > 6) total.setAttribute("data-long-quantity", "");
+      else total.removeAttribute("data-long-quantity");
+    }
     function renderOwnerCoordinateSummary(profile, user) {
       const confirmed = !!user && ownerCoordinateUser === user && ownerCoordinateClient === db && ownerCoordinateSummary;
       const rows = ownerCoordinateSeries.map(([key,label]) =>
@@ -5924,13 +5930,13 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       $("owner-total-parts").textContent = `パーツ総所持数 ${partsReady ? confirmed.partQuantity.toLocaleString("ja-JP") : "—"} 点`;
       const grid = $("owner-series-grid"), html = rows.join("");
       if (grid.innerHTML !== html) grid.innerHTML = html;
-      $("owner-total-quantity").textContent = confirmed ? confirmed.quantity.toLocaleString("ja-JP") : "—";
+      setOwnerTotalQuantity(confirmed ? confirmed.quantity.toLocaleString("ja-JP") : "—");
       $("owner-total-types").textContent = confirmed ? `${confirmed.types.toLocaleString("ja-JP")}種類のコーデ` :
         ownerCoordinateError ? "所持状況を確認できませんでした" : "所持状況を確認中";
       $("owner-profile-status").textContent = ownerCoordinateError ?
         confirmed ? "コーデ集計を更新できませんでした。前回確認時の数値を表示しています。" :
           ownerCoordinateError === "classification" ? "分類を確認できないコーデがあります。集計を再確認してください。" : "コーデ集計を確認できませんでした。" :
-        ownerCoordinateFlight ? "コーデ集計を確認しています…" :
+        ownerCoordinateFlight ? "" :
           confirmed && !partsReady ? "パーツの所持状況を確認できませんでした。" : "";
       $("owner-profile-retry").hidden = !ownerCoordinateError && !(confirmed && !partsReady);
       $("owner-profile-retry").disabled = !!ownerCoordinateFlight;
@@ -6013,7 +6019,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       const html = rows.join("");
       if (grid.innerHTML !== html) grid.innerHTML = html;
       const complete = mainReady && archiveReady;
-      $("owner-total-quantity").textContent = complete ? quantity.toLocaleString("ja-JP") : "—";
+      setOwnerTotalQuantity(complete ? quantity.toLocaleString("ja-JP") : "—");
       $("owner-total-types").textContent = complete ? `${types.toLocaleString("ja-JP")}種類のカード` :
         mainReady || archiveReady ? `取得できた分：${quantity.toLocaleString("ja-JP")}枚` : "所持状況を確認中";
       $("owner-profile-status").textContent = ownerSummaryError ? "一部の所持状況を確認できませんでした。" : "";
