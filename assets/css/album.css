@@ -14159,6 +14159,10 @@ body.invitation-route #login-catalog-series:where(.style-album, .style-album *) 
 .auth-checking #auth:where(.style-album, .style-album *) {
   display: none !important;
 }
+/* A shard handoff keeps the same signup panel instead of the generic album loader. */
+body.auth-checking.signup-shard-handoff #auth:where(.style-album, .style-album *) {
+  display: grid !important;
+}
 #all-filtered-count:where(.style-album, .style-album *),
 #verse-found:where(.style-album, .style-album *) {
   font-size: 20px;
@@ -20439,7 +20443,7 @@ body #verse-cards .verse-card {
 #selection .owner-summary-toggle:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
 #selection .owner-total.is-switching .owner-summary-toggle svg {animation:owner-summary-spin .5s ease-in-out;}
 #selection .owner-total.is-switching :is(.owner-total-value,#owner-total-types) {animation:owner-summary-flip .5s ease-in-out;}
-@keyframes owner-summary-spin {to {transform:rotate(360deg);}}
+@keyframes owner-summary-spin {to {transform:rotate(-360deg);}}
 @keyframes owner-summary-flip {0% {transform:perspective(250px) rotateY(-25deg);opacity:.55;} 100% {transform:perspective(250px) rotateY(0deg);opacity:1;}}
 @media(prefers-reduced-motion:reduce) {
   #selection .owner-total.is-switching :is(.owner-summary-toggle svg,.owner-total-value,#owner-total-types) {animation:none;}
@@ -20459,11 +20463,16 @@ body #verse-cards .verse-card {
 #selection .owner-series-item:last-child {border-bottom:0;}
 #selection .owner-series-name {display:flex;align-items:center;gap:8px;min-width:0;font-size:11px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere;}
 #selection .owner-series-name::before {content:"";flex:0 0 7px;height:7px;border-radius:50%;background:var(--series-dot,var(--accent));}
-#selection .owner-series-item[data-owner-series="encore"] {--series-dot:#a97436;}
-#selection .owner-series-item[data-owner-series="onegai"] {--series-dot:#49899b;}
-#selection .owner-series-item[data-owner-series="himitsu"] {--series-dot:#80628f;}
-#selection .owner-series-item[data-owner-series="primagi"] {--series-dot:#8b6500;}
-#selection .owner-series-item:is([data-owner-series="cardlist"],[data-owner-series="stars"],[data-owner-series="friends"],[data-owner-series="onparade"],[data-owner-series="planet"],[data-owner-series="academy"]) {--series-dot:#d63e84;}
+#selection .owner-series-item[data-owner-series="encore"] {--series-dot:#d63e84;}
+#selection .owner-series-item[data-owner-series="onegai"] {--series-dot:#247ca4;}
+#selection .owner-series-item[data-owner-series="himitsu"] {--series-dot:#8060ac;}
+#selection .owner-series-item[data-owner-series="primagi"] {--series-dot:#b88b2d;}
+#selection .owner-series-item[data-owner-series="cardlist"] {--series-dot:#ed79ab;}
+#selection .owner-series-item[data-owner-series="stars"] {--series-dot:#e2a21b;}
+#selection .owner-series-item[data-owner-series="friends"] {--series-dot:#36a9d7;}
+#selection .owner-series-item[data-owner-series="onparade"] {--series-dot:#e76e3e;}
+#selection .owner-series-item[data-owner-series="planet"] {--series-dot:#47a78e;}
+#selection .owner-series-item[data-owner-series="academy"] {--series-dot:#7856be;}
 #selection .owner-series-item[data-owner-series="other"] {--series-dot:var(--muted);}
 #selection .owner-series-count {display:flex;align-items:baseline;justify-content:flex-end;gap:3px;color:var(--muted);font-size:10px;text-align:right;white-space:nowrap;}
 #selection .owner-series-count strong {font-size:17px;font-weight:650;line-height:1.2;color:var(--accent);font-variant-numeric:tabular-nums;}

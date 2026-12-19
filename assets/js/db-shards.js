@@ -503,6 +503,16 @@ if (typeof window !== "undefined")
     function navigate(next, signup = false) {
       if (!core || !core.entries.find((row) => row.key === next && row.enabled))
         throw Error("登録先DBは準備中です。");
+      // UI-only, same-tab hint: no session, recovery key, or personal data.
+      if (signup) {
+        try {
+          sessionStorage.setItem("card-album-signup-handoff-v1", JSON.stringify({
+            target: next,
+            blue: document.body.classList.contains("game-aipri"),
+            at: Date.now(),
+          }));
+        } catch {}
+      }
       persist(next);
       navigating = true;
       location.replace(core.route(location.href, next, signup));

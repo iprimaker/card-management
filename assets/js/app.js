@@ -353,7 +353,7 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "v182r1",
-    "album.js": "v182r7",
+    "album.js": "v182r8",
     "menu-motion.js": "v182r1",
     "archive.js": "v182r7",
     "common.js": "v182r7",
@@ -367,10 +367,10 @@ window.APP_CONFIG = Object.freeze({
     "qr-tools.js": "v182r7",
     "qr.js": "v182r1",
     "supabase.js": "v182r1",
-    "album.css": "v182r7",
+    "album.css": "v182r8",
     "contact.css": "v182r1",
     "shared.css": "v182r1",
-    "db-shards.js": "v182r7",
+    "db-shards.js": "v182r8",
   };
   const moduleFiles = {
     "menu-motion.js": "menu-motion.js",
@@ -1060,16 +1060,41 @@ window.APP_CONFIG = Object.freeze({
     document.body.className = template.dataset.bodyClass;
     if (page === "browse") document.body.classList.add("guest-browse");
     document.body.replaceChildren(template.content.cloneNode(true));
+    let signupHandoff = null;
+    if (page === "album" && !invitationRoute && location.hash === "#signup") {
+      try {
+        const key = "card-album-signup-handoff-v1";
+        const raw = sessionStorage.getItem(key);
+        sessionStorage.removeItem(key);
+        const hint = JSON.parse(raw || "null");
+        const age = Date.now() - hint?.at;
+        if (hint?.target === (params.get("db") || "main") &&
+            typeof hint.blue === "boolean" && age >= 0 && age < 120000)
+          signupHandoff = hint;
+      } catch {}
+    }
     if (page === "album" && !invitationRoute) {
       document.body.classList.add("auth-checking");
-      const status = document.createElement("section");
-      status.id = "auth-checking-status";
-      status.className = "auth-checking-status";
-      status.setAttribute("role", "status");
-      status.setAttribute("aria-live", "polite");
-      status.innerHTML =
-        '<div class="album-loading-cards" aria-hidden="true"><span class="album-loading-card"></span><span class="album-loading-card"></span><span class="album-loading-card"><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L2.9 9.6l6.3-.9Z"/></svg></span></div><h1 class="album-loading-title">アルバムを確認しています</h1><p class="album-loading-note">もう少しだけお待ちください</p><span class="album-loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
-      document.querySelector("main").prepend(status);
+      if (signupHandoff) {
+        document.body.classList.add("signup-shard-handoff");
+        document.body.classList.toggle("game-aipri", signupHandoff.blue);
+        const auth = document.getElementById("auth");
+        auth.inert = true;
+        document.getElementById("auth-form").hidden = true;
+        document.getElementById("signup-flow").hidden = false;
+        document.getElementById("login-tab").classList.remove("active");
+        document.getElementById("signup-tab").classList.add("active");
+        document.querySelector('[data-signup-marker="id"]').classList.add("active");
+      } else {
+        const status = document.createElement("section");
+        status.id = "auth-checking-status";
+        status.className = "auth-checking-status";
+        status.setAttribute("role", "status");
+        status.setAttribute("aria-live", "polite");
+        status.innerHTML =
+          '<div class="album-loading-cards" aria-hidden="true"><span class="album-loading-card"></span><span class="album-loading-card"></span><span class="album-loading-card"><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L2.9 9.6l6.3-.9Z"/></svg></span></div><h1 class="album-loading-title">アルバムを確認しています</h1><p class="album-loading-note">もう少しだけお待ちください</p><span class="album-loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+        document.querySelector("main").prepend(status);
+      }
     }
     if (page === "browse") {
       document.getElementById("public-status").textContent =
@@ -1469,8 +1494,15 @@ window.APP_CONFIG = Object.freeze({
           );
           return;
         }
-        document.body.classList.remove("auth-checking");
+        document.body.classList.remove("auth-checking", "signup-shard-handoff");
         document.getElementById("auth-checking-status")?.remove();
+        if (signupHandoff) {
+          const auth = document.getElementById("auth");
+          auth.inert = false;
+          const status = document.getElementById("signup-registration-status");
+          status.dataset.checking = "false";
+          status.textContent = "受付状況を確認できませんでした。ページを再読み込みしてください。";
+        }
         document.body.style.visibility = initialVisibility;
         if (invitationRoute) {
           const status = document.getElementById("signup-registration-status");

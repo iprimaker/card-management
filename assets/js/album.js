@@ -981,6 +981,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       );
     }
     function randomizeAuthTheme() {
+      if (document.body.classList.contains("signup-shard-handoff")) return;
       document.body.classList.remove("game-primagi");
       document.body.classList.toggle(
         "game-aipri",
@@ -988,8 +989,13 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       );
     }
     function finishAuthCheck() {
-      document.body.classList.remove("auth-checking");
+      const handoff = document.body.classList.contains("signup-shard-handoff");
+      document.body.classList.remove("auth-checking", "signup-shard-handoff");
       document.getElementById("auth-checking-status")?.remove();
+      if (handoff) {
+        $("auth").inert = false;
+        if (mode === "signup") renderSignupRegistrationAvailability();
+      }
     }
     function screen(id, options = {}) {
       queueMicrotask(() => document.dispatchEvent(new Event("card-album-view-changed")));
@@ -1321,6 +1327,15 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       if (status.textContent.trim() !== message) status.textContent = message;
     }
     function renderSignupRegistrationAvailability() {
+      if (document.body.classList.contains("signup-shard-handoff") ||
+          (mode === "signup" && window.CARD_DB.isNavigating())) {
+        $("signup-registration-status").hidden = false;
+        setSignupRegistrationStatus("受付状況を確認しています…", true);
+        $("issue-album-id").hidden = true;
+        $("signup-issue-notice").hidden = true;
+        $("signup-issue-recheck").hidden = true;
+        return;
+      }
       renderSignupCapacityNotice();
       const inviteOnly =
         !invitationPage &&
@@ -1433,7 +1448,8 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
             applySignupIssueState(recovered);
             if (recovered.state === "unissued") {
               const target = await window.CARD_DB.registrationTarget();
-              if (target.key && target.key !== window.CARD_DB.key) {
+              if (mode === "signup" && !session && !signupReservation &&
+                  target.key && target.key !== window.CARD_DB.key) {
                 window.CARD_DB.navigate(target.key, true);
                 return;
               }
