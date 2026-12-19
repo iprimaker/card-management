@@ -369,7 +369,7 @@
       const nativeFetch = window.fetch.bind(window);
       let enabled = false,
         flight = null,
-        checkedAt = 0;
+        checkedAt = 0, retryAt = 0, failures = 0;
       const link = document.getElementById("guest-browse-link");
       function updateLink() {
         if (link)
@@ -378,6 +378,7 @@
       }
       async function refresh() {
         if (flight) return flight;
+        if (Date.now() < retryAt) throw Error("閲覧設定を確認できませんでした。");
         if (Date.now() - checkedAt < 60000) return enabled;
         flight = (async () => {
           const result = await window.CARD_READ_RETRY(async () => {
@@ -416,12 +417,13 @@
           if (typeof data?.enabled !== "boolean")
             throw Error("閲覧設定を確認できませんでした。");
           enabled = data.enabled;
-          checkedAt = Date.now();
+          checkedAt = Date.now(); failures = 0; retryAt = 0;
           updateLink();
           return enabled;
         })()
           .catch((error) => {
             enabled = false;
+            retryAt = Date.now() + Math.min(60000, 10000 * 2 ** Math.min(failures++,3));
             updateLink();
             throw error;
           })

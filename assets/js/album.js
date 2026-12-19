@@ -562,7 +562,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     let favoritesCheckedAt = 0;
     let favoritesLoadedUser = null;
     let favoritesRequest = null;
-    const favoriteSaving = new Set();
+    const favoriteSaving = new Set(), favoriteUnconfirmed = new Set();
     const favoriteStar =
       '<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false"><path d="m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L2.9 9.6l6.3-.9Z"/></svg>';
     const emptyMessage = $("empty");
@@ -605,13 +605,13 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       favoritesCheckedAt = 0;
       favoritesLoadedUser = null;
       favoritesRequest = null;
-      favoriteSaving.clear();
+      favoriteSaving.clear(); favoriteUnconfirmed.clear();
       updateModalFavorite();
     }
     function favoriteButton(card) {
       const active = favoritesReady && favorites.has(card.id);
       const label = active ? "お気に入りを解除" : "お気に入りに登録";
-      return `<button type="button" class="favorite-button ${active ? "is-favorite" : ""}" data-favorite="${esc(card.id)}" aria-label="${esc(name(card) + "：" + label)}" aria-pressed="${active}" title="${label}" ${!session || !favoritesReady ? "disabled" : ""}>${favoriteStar}</button>`;
+      return `<button type="button" class="favorite-button ${active ? "is-favorite" : ""}" data-favorite="${esc(card.id)}" aria-label="${esc(name(card) + "：" + label)}" aria-pressed="${active}" title="${label}" ${!session || !favoritesReady || favoriteUnconfirmed.has(card.id) ? "disabled" : ""}>${favoriteStar}</button>`;
     }
     function favoriteFilterMarkup() {
       return `<label class="favorite-filter"><span class="filter-label">お気に入り<button type="button" class="filter-clear" data-clear-favorites aria-label="お気に入りの絞り込みを解除" ${favoriteFilter ? "" : "disabled"}>解除</button></span><select id="favorite-filter" data-favorite-filter ${favoritesReady ? "" : "disabled"}><option value="all" ${favoriteFilter ? "" : "selected"}>すべて</option><option value="only" ${favoriteFilter ? "selected" : ""}>☆ お気に入りのみ</option></select></label>`;
@@ -653,7 +653,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       if (!button) return;
       const active = selected && favoritesReady && favorites.has(selected.id);
       button.hidden = !session || !selected || !$("auth").hidden;
-      button.disabled = !favoritesReady;
+      button.disabled = !favoritesReady || favoriteUnconfirmed.has(selected?.id);
       button.setAttribute(
         "aria-disabled",
         String(favoriteSaving.has(selected?.id)),
@@ -670,6 +670,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       if (!uid || !db) return Promise.resolve();
       if (document.hidden || navigator.onLine === false) { favoritesNeedsRetry = true; return Promise.resolve(); }
       if (favoritesRequest?.uid === uid) return favoritesRequest.promise;
+      if (favoriteSaving.size) return Promise.resolve();
       if (
         !force &&
         (favoriteSaving.size ||
@@ -703,7 +704,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
             uid !== session?.user.id
           )
             return;
-          favorites = new Set(rows.map((row) => row.card_id));
+          favorites = new Set(rows.map((row) => row.card_id)); favoriteUnconfirmed.clear();
           favoritesNeedsRetry = false;
           favoritesReady = true;
           favoritesLoadedUser = uid;
@@ -740,7 +741,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           (card ? name(card) + "：" : "") + label,
         );
         button.title = label;
-        button.disabled = !session || !favoritesReady;
+        button.disabled = !session || !favoritesReady || favoriteUnconfirmed.has(id);
         button.setAttribute("aria-disabled", String(favoriteSaving.has(id)));
       }
       updateModalFavorite();
@@ -752,7 +753,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       if (
         !session ||
         !favoritesReady ||
-        favoriteSaving.has(id) ||
+        favoriteSaving.has(id) || favoriteUnconfirmed.has(id) ||
         maintenanceActive
       )
         return;
@@ -797,24 +798,28 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         if (wasEnabled) favorites.add(id);
         else favorites.delete(id);
         refreshFavoriteUI(id);
-        toast(caughtError, "error");
-
+        favoritesNeedsRetry = true; favoritesCheckedAt = 0; favoriteUnconfirmed.add(id);
+        const client = db;
+        const current = () => generation === favoritesGeneration && uid === session?.user.id && db === client;
         try {
-          const check = await db
+          const check = await window.CARD_NETWORK.readResult(() => client
             .from("card_favorites")
             .select("card_id")
             .eq("user_id", uid)
             .eq("card_id", id)
-            .maybeSingle();
+            .maybeSingle(), current);
           if (
             !check.error &&
             generation === favoritesGeneration &&
             uid === session?.user.id
           ) {
+            favoriteUnconfirmed.delete(id);
             if (check.data) favorites.add(id);
             else favorites.delete(id);
+            if (Boolean(check.data) === enabled) return;
           }
         } catch {}
+        if (current()) toast("お気に入りの保存結果を確認できません。通信復旧後に再取得します。", "warning");
       } finally {
         if (generation === favoritesGeneration && uid === session?.user.id) {
           favoritesMutation++;
@@ -851,7 +856,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     const adminOverrides = new Map();
     let marqueePaused = false;
     const saving = new Set();
-    const uncertainOwnership = new Set();
+    const uncertainOwnership = new Map();
     let pageSize = 20;
     let aipriFamily = "おねがい",
       headerImageKey = "";
@@ -1104,13 +1109,12 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       const timeout = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 12000 })), 12000);
           window.CARD_NETWORK?.trackDeadline(controller.signal, 12000);
       try {
-        let request = anonymousReservationClient().rpc("card_album_reservation_v1", {
-          p_key: key,
-          p_issue: issue,
-        });
-        if (typeof request.abortSignal === "function")
-          request = request.abortSignal(controller.signal);
-        const { data, error } = await request;
+        const client = anonymousReservationClient();
+        const make = () => client.rpc("card_album_reservation_v1", {p_key:key,p_issue:issue});
+        let response;
+        if (!issue) response = await window.CARD_NETWORK.readResult(make, () => mode === "signup" && !session && !window.CARD_DB.isNavigating());
+        else { let request = make(); if (typeof request.abortSignal === "function") request = request.abortSignal(controller.signal); response = await request; }
+        const { data, error } = response;
         if (
           error ||
           !["unissued", "issued", "completed"].includes(data?.state) ||
@@ -1230,6 +1234,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
             : "しばらく時間をおいて、受付状況を更新してください。";
         const refresh = signupCapacityNotice.querySelector("button");
         refresh.disabled = signupBusy || !!signupRegistrationFlight;
+        refresh.setAttribute("aria-busy", String(!!signupRegistrationFlight));
         refresh.querySelector("span").textContent = signupRegistrationFlight
           ? "確認しています…"
           : "受付状況を更新";
@@ -1309,6 +1314,12 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         : "受付状況を更新";
       return true;
     }
+    // Keep the live status text independent of the decorative CSS spinner.
+    function setSignupRegistrationStatus(message, checking = false) {
+      const status = $("signup-registration-status");
+      status.dataset.checking = String(checking);
+      if (status.textContent.trim() !== message) status.textContent = message;
+    }
     function renderSignupRegistrationAvailability() {
       renderSignupCapacityNotice();
       const inviteOnly =
@@ -1340,6 +1351,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       notice.hidden = !showIssue;
       retry.hidden = !canIssue || signupIssueState !== "unavailable";
       retry.disabled = !!signupIssueFlight;
+      retry.setAttribute("aria-busy", String(!!signupIssueFlight));
       issue.disabled = signupBusy || !!signupIssueFlight;
       issue.setAttribute("aria-busy", String(signupIssueBusy));
       issue.textContent = signupIssueBusy
@@ -1348,9 +1360,12 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       if (invitationPage) {
         const status = $("signup-registration-status");
         status.hidden = !!signupReservation;
-        status.textContent = invitationEnded
-          ? "登録手続きは終了しました。この招待URLでは再開できません。"
-          : "招待URLを確認し、アルバムIDを割り当てています…";
+        setSignupRegistrationStatus(
+          invitationEnded
+            ? "登録手続きは終了しました。この招待URLでは再開できません。"
+            : "招待URLを確認し、アルバムIDを割り当てています…",
+          !invitationEnded && !signupReservation,
+        );
         return;
       }
       const status = $("signup-registration-status");
@@ -1361,14 +1376,21 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         inviteOnly ||
         paused ||
         signupCapacityLimited;
-      status.textContent =
+      const checkingRegistration = !status.hidden && signupIssueState !== "completed" &&
+        signupRegistrationAllowed !== true && !!signupRegistrationFlight &&
+        !signupStatusUnavailable;
+      const checkingIssue = !status.hidden && signupIssueState !== "completed" &&
+        signupRegistrationAllowed === true && !!signupIssueFlight;
+      setSignupRegistrationStatus(
         signupIssueState === "completed"
           ? "登録済みです。発行されたアルバムIDでログインしてください。"
           : signupRegistrationAllowed !== true
             ? signupRegistrationMessage
-            : signupIssueState === "unavailable"
+            : signupIssueState === "unavailable" && !checkingIssue
               ? "発行状況を確認できませんでした。通信環境をご確認ください。"
-              : "発行状況を確認しています…";
+              : "発行状況を確認しています…",
+        checkingRegistration || checkingIssue,
+      );
     }
     function scheduleSignupRegistrationCheck() {
       clearTimeout(signupRegistrationTimer);
@@ -1459,6 +1481,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         signupRegistrationFlight = null;
         renderSignupRegistrationAvailability();
       });
+      renderSignupRegistrationAvailability();
       return signupRegistrationFlight;
     }
     document.addEventListener("visibilitychange", () => {
@@ -1543,7 +1566,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       } catch (error) {
         invitationEnded = true;
         renderSignupStep("id");
-        $("signup-registration-status").textContent = error.message;
+        setSignupRegistrationStatus(error.message);
       }
     }
     function authMode(m) {
@@ -1642,10 +1665,11 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     document.addEventListener("card-album-quantity-reconciled", event => {
       if (event.detail?.userId !== session?.user.id || event.detail?.database !== window.CARD_DB.key) return;
       ownershipCheckedAt = 0; ownershipNeedsRetry = true;
+      if (event.detail.results?.some(r=>r.state==="expired")) toast("保存結果の確認期限が切れました。現在の所持数を再取得します。", "warning");
       void loadOwnership(true);
     });
     document.addEventListener("card-album-operation-finished", () => {
-      if (ownershipNeedsRetry && !saving.size) resumeFailedReads();
+      if ((ownershipNeedsRetry || favoritesNeedsRetry) && !saving.size) resumeFailedReads();
     });
     function resumeFailedReads() {
       if (document.hidden || navigator.onLine === false || !session?.user.id) return;
@@ -1685,7 +1709,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           all.map((r) => [r.card_id, Number(r.quantity) || 1]),
         );
         owned = new Set(ownedCounts.keys());
-        uncertainOwnership.clear();
+        for (const [target, op] of uncertainOwnership) if (!window.CARD_QUANTITY_RECOVERY.pending(uid,op)) uncertainOwnership.delete(target);
         ownershipReady = true;
         renderAlbumOwnerSummary();
         if (game) render();
@@ -1814,17 +1838,17 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       if (
         !session ||
         !db ||
-        document.hidden ||
+        document.hidden || navigator.onLine === false ||
         Date.now() - lastActivityTouch < 3600000
       )
         return;
       lastActivityTouch = Date.now();
+      const client = db, uid = session.user.id;
+      const retry = () => { if (client === db && uid === session?.user?.id) lastActivityTouch = Date.now() - 3300000; };
       try {
-        const { error } = await db.rpc("card_album_touch_activity");
-        if (error) lastActivityTouch = 0;
-      } catch {
-        lastActivityTouch = 0;
-      }
+        const { error } = await client.rpc("card_album_touch_activity");
+        if (error) retry();
+      } catch { retry(); }
     }
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden) {
@@ -2852,21 +2876,21 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         if (session?.user.id !== uid || generation !== loadGeneration) return;
         if (caughtError?.quantityUnconfirmed || !caughtError?.status || caughtError.status === 408 || caughtError.status >= 500 || caughtError.code === "57014" ||
             ["TimeoutError", "AbortError"].includes(caughtError.name))
-          uncertainOwnership.add(id);
+          uncertainOwnership.set(id, operationID);
         setLocalQuantity(id, before);
         render(true);
-        toast(caughtError, "error");
+        if (!uncertainOwnership.has(id)) toast(caughtError, "error");
 
         try {
           const count = await readQuantity(uid, id);
           if (current() && Number.isInteger(count) && count >= 0 && count <= 1000000) {
             setLocalQuantity(id, count);
-            uncertainOwnership.delete(id);
+            if (!window.CARD_QUANTITY_RECOVERY.pending(uid,operationID)) uncertainOwnership.delete(id);
           }
         } catch {}
         if (uncertainOwnership.has(id)) {
           ownershipCheckedAt = 0;
-          toast("保存結果を確認できません。画面先頭を下に引くか、画面を開き直して所持状況を更新してください。", "error");
+          toast("保存結果を確認中です。通信復旧後に照合します。同じカードの操作は一時保留します。", "warning");
         }
       } finally {
         if (session?.user.id === uid && generation === loadGeneration) {
@@ -3075,7 +3099,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       albumSessionRecovery = recovery;
       void Promise.resolve().then(async () => {
         if (!isCurrent()) return;
-        const { data, error } = await window.CARD_NETWORK.refreshSession(client, window.APP_CONFIG.supabaseUrl);
+        const { data, error } = await window.CARD_NETWORK.refreshSession(client, window.APP_CONFIG.supabaseUrl, session, () => storedAlbumSession(albumAuthOptions), isCurrent);
         if (!isCurrent()) return;
         if (error || !data?.session) {
           if (terminalRefreshCodes.has(error?.code) ||
@@ -3086,6 +3110,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           throw error || new Error("Session refresh returned no session");
         }
         if (data.session.user?.id !== uid) return;
+        if (data.session.access_token !== session?.access_token) await authChanged("TOKEN_REFRESHED",data.session);
         albumSessionRecoveryCooldown = 0;
         if (recovery.interactive && isCurrent()) toast("接続を更新しました。もう一度操作してください。");
       }).catch(() => {
@@ -3315,6 +3340,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     );
 
     let albumAuthSubscription = null;
+    let albumAuthOptions = null;
     let albumRememberSession = albumSessionStorage.remembered();
     function configureAlbumAuth(remember = albumRememberSession) {
       albumAuthSubscription?.unsubscribe();
@@ -3331,6 +3357,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         detectSessionInUrl: true,
         flowType: "implicit",
       };
+      albumAuthOptions = authOptions;
       let client;
       client = window.CARD_DB.createClient(c.supabaseUrl, c.supabaseKey, {
         auth: authOptions,
@@ -3566,8 +3593,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         if (invitationPage) {
           invitationEnded = true;
           $("signup-registration-status").hidden = false;
-          $("signup-registration-status").textContent =
-            "招待登録を開始できませんでした。" + translatedError(e);
+          setSignupRegistrationStatus("招待登録を開始できませんでした。" + translatedError(e));
         } else if (confirmationCallback || callbackError)
           authResult(
             false,
@@ -5552,42 +5578,27 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       if (albumNewsFetchedAt && Date.now() - albumNewsFetchedAt < 300000)
         return;
       if (albumNewsFlight) return albumNewsFlight;
-      const flight = (async () => {
-        for (const id of ["album-notices", "album-updates"]) {
-          $(id).setAttribute("aria-busy", "true");
-          $(id).dataset.newsState = "loading";
-        }
-        reconcileAlbumNewsEmpty();
+      const client = window.CARD_DB.catalogClient();
+      const flight = Promise.all(["notice","update"].map(async kind => {
+        const id = kind === "notice" ? "album-notices" : "album-updates";
+        const box = $(id);
+        if (box.dataset.newsState === "ready" && Date.now() - Number(box.dataset.fetchedAt || 0) < 300000) return;
+        box.setAttribute("aria-busy","true");
+        box.dataset.newsState = "loading";
         try {
-          const results = await Promise.all(
-            ["notice", "update"].map((kind) =>
-              window.CARD_DB.catalogClient()
-                .from("card_announcements")
-                .select("id,title,body,posted_at,important")
-                .eq("published", true)
-                .eq("kind", kind)
-                .order("posted_at", { ascending: false })
-                .order("id", { ascending: false })
-                .limit(6),
-            ),
-          );
-          if (results.some((r) => r.error))
-            throw results.find((r) => r.error).error;
-          renderAlbumNews(results[0].data || [], "album-notices");
-          renderAlbumNews(results[1].data || [], "album-updates");
-          albumNewsFetchedAt = Date.now();
+          const r = await window.CARD_NETWORK.readResult(() => client.from("card_announcements")
+            .select("id,title,body,posted_at,important").eq("published",true).eq("kind",kind)
+            .order("posted_at",{ascending:false}).order("id",{ascending:false}).limit(5));
+          if (r.error) throw r.error;
+          renderAlbumNews(r.data || [],id);
+          box.dataset.fetchedAt = String(Date.now());
         } catch {
-          for (const id of ["album-notices", "album-updates"]) {
-            $(id).dataset.newsState = "error";
-            if (!$(id).querySelector(".album-news-item"))
-              $(id).textContent = "現在、掲載情報を読み込めません。";
-          }
-          reconcileAlbumNewsEmpty();
-        } finally {
-          for (const id of ["album-notices", "album-updates"])
-            $(id).removeAttribute("aria-busy");
-        }
-      })();
+          box.dataset.newsState = "error";
+          if (!box.querySelector(".album-news-item")) box.textContent = "現在、掲載情報を読み込めません。";
+        } finally { box.removeAttribute("aria-busy"); reconcileAlbumNewsEmpty(); }
+      })).then(() => {
+        if (["album-notices","album-updates"].every(id=>$(id).dataset.newsState==="ready")) albumNewsFetchedAt = Date.now();
+      });
       albumNewsFlight = flight;
       try {
         await flight;
@@ -5613,16 +5624,21 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         return Promise.resolve();
       }
       const previous = loadContactReplyNews.state;
-      if (previous?.owner === user && previous.flight) return previous.flight;
+      const client = db;
+      if (document.hidden || navigator.onLine === false) return Promise.resolve();
+      if (previous?.owner === user && previous.client === client) {
+        if (previous.flight) return previous.flight;
+        if (Date.now() - previous.fetchedAt < 60000) return Promise.resolve();
+      }
       if (previous) previous.cancelled = true;
       box.dataset.noticeOwner = user;
       box.dataset.newsState = "loading";
-      const state = { owner: user, cancelled: false, flight: null };
+      const state = { owner: user, client, cancelled: false, flight: null, fetchedAt: 0 };
       loadContactReplyNews.state = state;
       const current = () =>
         !state.cancelled &&
         loadContactReplyNews.state === state &&
-        session?.user.id === user &&
+        session?.user.id === user && db === client &&
         !maintenanceActive;
       const list = document.createElement("div");
       const more = document.createElement("button");
@@ -5634,6 +5650,8 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       status.className = "album-news-empty";
       status.setAttribute("role", "status");
       status.textContent = "返信を確認中…";
+      if (previous?.owner === user && previous.client === client && previous.list) list.append(...[...previous.list.children].map(n=>n.cloneNode(true)));
+      state.list = list;
       box.replaceChildren(list, status, more);
       let cursor = null,
         busy = false;
@@ -5643,21 +5661,25 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         more.disabled = true;
         status.textContent = "返信を確認中…";
         try {
-          let query = db
+          const { data, error } = await window.CARD_NETWORK.readResult(() => {
+          let query = client
             .from("card_contact_replies")
             .select("contact_id,body,created_at,updated_at")
             .eq("recipient_id", user)
             .order("created_at", { ascending: false })
             .order("contact_id", { ascending: false })
-            .limit(21);
+            .limit(5);
           if (cursor)
             query = query.or(
               `created_at.lt.${cursor.created_at},and(created_at.eq.${cursor.created_at},contact_id.lt.${cursor.contact_id})`,
             );
-          const { data, error } = await query;
+          return query;
+          }, current);
           if (!current()) return;
           if (error) throw error;
-          const rows = (data || []).slice(0, 20);
+          if (!cursor) list.replaceChildren();
+          const rows = (data || []).slice(0, 5);
+          state.fetchedAt = Date.now();
           list.insertAdjacentHTML(
             "beforeend",
             albumNewsHTML(
@@ -5671,7 +5693,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
             ),
           );
           if (rows.length) cursor = rows[rows.length - 1];
-          more.hidden = (data || []).length <= 20;
+          more.hidden = true;
           status.textContent = "";
           box.dataset.newsState = "ready";
         } catch {
@@ -5695,8 +5717,10 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     }
     document.addEventListener("visibilitychange", () => {
       if (!document.hidden && !document.getElementById("selection")?.hidden)
-        void loadContactReplyNews();
+        void loadAlbumNews();
     });
+    window.addEventListener("online", () => { void loadAlbumNews(); });
+    window.CARD_PAGE_LIFECYCLE.repeat(() => loadAlbumNews(),60000);
 
     let ownerPreviewUser = null, ownerPreviewId = "", ownerPreviewSequence = 0;
     let ownerPreviewFlight = null, ownerPreviewDrawn = "", ownerPreviewResolved = null, ownerPreviewFailures = new Set();
@@ -5822,12 +5846,30 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       ["planet", "アイカツプラネット！"],
       ["academy", "アイカツアカデミー！"],
     ];
+    const ownerCoordinateSeries = [
+      ["onegai", "おねがいアイプリバース"],
+      ["himitsu", "ひみつのアイプリバース"],
+      ["primagi", "ワッチャプリマジ！"],
+    ];
+    let ownerMode = "card", ownerToggleUntil = 0, ownerToggleTimer = null;
+    const lastOwnerRetry = {card:0, coordinate:0};
+    let ownerCoordinateSummary = null, ownerCoordinateUser = null, ownerCoordinateClient = null;
+    let ownerCoordinateFlight = null, ownerCoordinateError = false, ownerCoordinateRetryAt = 0;
     let ownerSummary = null, ownerSummaryUser = null, ownerSummaryAt = 0;
     let ownerSummaryFlight = null, ownerSummaryEpoch = 0, ownerSummaryError = false;
     let ownerSummaryRetryAt = 0;
     function resetAlbumOwnerSummary() {
       resetOwnerCardPreview();
       ownerSummaryEpoch++;
+      ownerMode = "card";
+      ownerToggleUntil = 0;
+      clearTimeout(ownerToggleTimer);
+      $("owner-summary-toggle").removeAttribute("aria-disabled");
+      $("owner-summary-toggle").closest(".owner-total").classList.remove("is-switching");
+      ownerCoordinateSummary = ownerCoordinateUser = ownerCoordinateClient = ownerCoordinateFlight = null;
+      ownerCoordinateError = false;
+      ownerCoordinateRetryAt = 0;
+      lastOwnerRetry.card = lastOwnerRetry.coordinate = 0;
       ownerSummaryFlight?.controller.abort(new DOMException("CardAlbumSuperseded", "AbortError"));
       ownerSummaryFlight = null;
       ownerSummary = null;
@@ -5852,6 +5894,57 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       }
       return totals;
     }
+    function ownerSeriesRow(key, label, value, ready, unit) {
+      return `<div class="owner-series-item" data-owner-series="${esc(key)}"><span class="owner-series-name">${esc(label)}</span><div class="owner-series-count"><strong>${ready ? value.quantity.toLocaleString("ja-JP") : "—"}</strong><span>${unit}</span><small>${ready ? value.types.toLocaleString("ja-JP") + "種類" : "未取得"}</small></div></div>`;
+    }
+    function renderOwnerCoordinateSummary(profile, user) {
+      const confirmed = !!user && ownerCoordinateUser === user && ownerCoordinateClient === db && ownerCoordinateSummary;
+      const rows = ownerCoordinateSeries.map(([key,label]) =>
+        ownerSeriesRow(key, label, confirmed?.systems?.[key], !!confirmed, "着"));
+      const grid = $("owner-series-grid"), html = rows.join("");
+      if (grid.innerHTML !== html) grid.innerHTML = html;
+      $("owner-total-quantity").textContent = confirmed ? confirmed.quantity.toLocaleString("ja-JP") : "—";
+      $("owner-total-types").textContent = confirmed ? `${confirmed.types.toLocaleString("ja-JP")}種類のコーデ` :
+        ownerCoordinateError ? "所持状況を確認できませんでした" : "所持状況を確認中";
+      $("owner-profile-status").textContent = ownerCoordinateError ?
+        confirmed ? "コーデ集計を更新できませんでした。前回確認時の数値を表示しています。" :
+          ownerCoordinateError === "classification" ? "分類を確認できないコーデがあります。集計を再確認してください。" : "コーデ集計を確認できませんでした。" :
+        ownerCoordinateFlight ? "コーデ集計を確認しています…" : "";
+      $("owner-profile-retry").hidden = !ownerCoordinateError;
+      $("owner-profile-retry").disabled = !!ownerCoordinateFlight;
+      profile.setAttribute("aria-busy", String(!!ownerCoordinateFlight));
+    }
+    function refreshOwnerCoordinateSummary(force = false) {
+      const user = session?.user?.id, client = db, epoch = ownerSummaryEpoch;
+      if (!user || !client || maintenanceActive || document.hidden || $("selection").hidden) return Promise.resolve();
+      if (ownerCoordinateFlight?.user === user && ownerCoordinateFlight.client === client) return ownerCoordinateFlight.promise;
+      if (!force && Date.now() < ownerCoordinateRetryAt) return Promise.resolve();
+      const current = () => user === session?.user?.id && db === client && epoch === ownerSummaryEpoch;
+      const task = {user, client, promise:null};
+      ownerCoordinateFlight = task;
+      task.promise = Promise.resolve().then(async () => {
+        try {
+          if (!current()) return;
+          const snapshot = await window.CARD_VERSE.ownerTotals(force);
+          if (!current()) return;
+          ownerCoordinateSummary = snapshot;
+          ownerCoordinateUser = user;
+          ownerCoordinateClient = client;
+          ownerCoordinateError = false;
+          ownerCoordinateRetryAt = 0;
+        } catch (error) {
+          if (current()) {
+            ownerCoordinateError = error?.code === "OWNER_COORDINATE_CLASSIFICATION" ? "classification" : true;
+            ownerCoordinateRetryAt = Date.now() + 15000;
+          }
+        } finally {
+          if (ownerCoordinateFlight === task) ownerCoordinateFlight = null;
+          if (current()) renderAlbumOwnerSummary();
+        }
+      });
+      renderAlbumOwnerSummary();
+      return task.promise;
+    }
     function renderAlbumOwnerSummary() {
       const profile = $("album-owner-profile");
       if (!profile || $("selection").hidden) return;
@@ -5859,6 +5952,20 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       const name = user ? nickname() : "あなた";
       $("owner-profile-name").textContent = name;
       renderOwnerCardPreview();
+      const coordinate = ownerMode === "coordinate";
+      const toggle = $("owner-summary-toggle");
+      toggle.disabled = !user || !!maintenanceActive;
+      toggle.setAttribute("aria-pressed", String(coordinate));
+      toggle.title = coordinate ? "カード集計に切り替え" : "コーデ集計に切り替え";
+      $("owner-total-label").textContent = coordinate ? "コーデ総所持数" : "カード総所持数";
+      $("owner-total-unit").textContent = coordinate ? "着" : "枚";
+      $("owner-count-note").textContent = coordinate ?
+        "フルコーデの登録数（重複分を含む）を集計しています。パーツのみの所持は、全パーツが揃っていても含みません。" :
+        "枚数は重複分を含みます。カードの所持記録を集計しています。";
+      if (coordinate) {
+        renderOwnerCoordinateSummary(profile, user);
+        return;
+      }
       const mainReady = !!user && ownershipReady && ownershipLoadedUser === user;
       const archiveReady = !!user && ownerSummaryUser === user && !!ownerSummary;
       const totals = ownerCardTotals(catalog.cards, mainReady ? ownedCounts : new Map());
@@ -5871,13 +5978,13 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         const ready = regular ? mainReady : archiveReady;
         const value = (regular ? totals[key] : archive[key]) || {quantity:0, types:0};
         if (ready) { quantity += value.quantity; types += value.types; }
-        rows.push(`<div class="owner-series-item"><span class="owner-series-name">${esc(label)}</span><div class="owner-series-count"><strong>${ready ? value.quantity.toLocaleString("ja-JP") : "—"}</strong><span>枚</span><small>${ready ? value.types.toLocaleString("ja-JP") + "種類" : "未取得"}</small></div></div>`);
+        rows.push(ownerSeriesRow(key, label, value, ready, "枚"));
       }
       const other = { quantity: totals.other.quantity + (archive.other?.quantity || 0),
         types: totals.other.types + (archive.other?.types || 0) };
       if (other.quantity) {
         quantity += other.quantity; types += other.types;
-        rows.push(`<div class="owner-series-item"><span class="owner-series-name">その他・分類確認中</span><div class="owner-series-count"><strong>${other.quantity.toLocaleString("ja-JP")}</strong><span>枚</span><small>${other.types.toLocaleString("ja-JP")}種類</small></div></div>`);
+        rows.push(ownerSeriesRow("other", "その他・分類確認中", other, true, "枚"));
       }
       const html = rows.join("");
       if (grid.innerHTML !== html) grid.innerHTML = html;
@@ -5893,6 +6000,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     function refreshAlbumOwnerSummary(force = false) {
       const user = session?.user?.id;
       if (!user || !db || maintenanceActive || document.hidden || $("selection").hidden) return Promise.resolve();
+      if (ownerMode === "coordinate") void refreshOwnerCoordinateSummary(force);
       if (navigator.onLine === false) {
         ownerSummaryError = true;
         renderAlbumOwnerSummary();
@@ -5980,12 +6088,53 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       revealedOwnerAlbumId = albumIdentity;
       renderOwnerAlbumId();
     };
-    let lastOwnerRetry = 0;
-    $("owner-profile-retry").onclick = () => {
-      if (Date.now() - lastOwnerRetry < 10000) return;
-      lastOwnerRetry = Date.now();
-      void refreshAlbumOwnerSummary(true);
+    $("owner-summary-toggle").onclick = () => {
+      const toggle = $("owner-summary-toggle");
+      if (toggle.disabled || Date.now() < ownerToggleUntil) return;
+      const total = toggle.closest(".owner-total");
+      ownerMode = ownerMode === "card" ? "coordinate" : "card";
+      if (!window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        ownerToggleUntil = Date.now() + 500;
+        toggle.setAttribute("aria-disabled", "true");
+        total.classList.add("is-switching");
+        clearTimeout(ownerToggleTimer);
+        ownerToggleTimer = setTimeout(() => {
+          total.classList.remove("is-switching");
+          toggle.removeAttribute("aria-disabled");
+          ownerToggleUntil = 0;
+        }, 500);
+      }
+      if (ownerMode === "coordinate") void refreshOwnerCoordinateSummary();
+      renderAlbumOwnerSummary();
     };
+    $("owner-profile-retry").onclick = () => {
+      if (Date.now() - lastOwnerRetry[ownerMode] < 10000) return;
+      lastOwnerRetry[ownerMode] = Date.now();
+      if (ownerMode === "coordinate") void refreshOwnerCoordinateSummary(true);
+      else void refreshAlbumOwnerSummary(true);
+    };
+    document.addEventListener("card-verse-owner-inventory-updated", () => {
+      if (ownerMode !== "coordinate" || $("selection").hidden || ownerCoordinateFlight) return;
+      try {
+        const snapshot = window.CARD_VERSE?.peekOwnerTotals();
+        if (!snapshot) {
+          void refreshOwnerCoordinateSummary();
+          return;
+        }
+        ownerCoordinateSummary = snapshot;
+        ownerCoordinateUser = session?.user?.id;
+        ownerCoordinateClient = db;
+        ownerCoordinateError = false;
+        ownerCoordinateRetryAt = 0;
+      } catch (error) { ownerCoordinateError = error?.code === "OWNER_COORDINATE_CLASSIFICATION" ? "classification" : true; }
+      renderAlbumOwnerSummary();
+    });
+    function refreshVisibleOwnerCoordinates() {
+      if (ownerMode === "coordinate" && !$("selection").hidden)
+        void refreshOwnerCoordinateSummary();
+    }
+    window.addEventListener("online", refreshVisibleOwnerCoordinates);
+    document.addEventListener("card-visibility-updated", refreshVisibleOwnerCoordinates);
     document.addEventListener("card-album-archive-changed", event => {
       if (event.detail?.userId !== session?.user?.id) return;
       ownerSummaryAt = -Infinity;
@@ -6247,7 +6396,9 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
             location.reload();
           } else if (pull.view === "selection") {
             albumNewsFetchedAt = 0;
-            await Promise.all([loadAlbumNews(), refreshAlbumOwnerSummary(true)]);
+            for (const id of ["album-notices","album-updates"]) delete $(id).dataset.fetchedAt;
+            await Promise.all([loadAlbumNews(), refreshAlbumOwnerSummary(true),
+              ownerMode === "coordinate" ? refreshOwnerCoordinateSummary(true) : Promise.resolve()]);
           } else if (pull.view === "all-collection") await window.CARD_ALL.pullRefresh();
           else if (pull.view === "verse") await window.CARD_VERSE.pullRefresh();
           else {
@@ -6510,7 +6661,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       base: () => siteBase.href,
     };
 
-    window.CARD_NOTICE_CONTEXT = () => ({ ready: !document.body.classList.contains("auth-checking"), signedIn: !!session?.user?.id, busy: saving.size > 0 || favoriteSaving.size > 0 || accountActionBusy || signupBusy || signupIssueBusy, database: window.CARD_DB?.key, series: document.querySelector("#verse:not([hidden])") ? "verse-" + window.CARD_VERSE?.family?.() : document.querySelector("#all-collection:not([hidden])") ? "all" : document.querySelector("#collection:not([hidden])") ? game === "aikatsu" ? "encore" : game === "aipri" ? aipriFamily === "おねがい" ? "onegai" : "aipri" : game : null });
+    window.CARD_NOTICE_CONTEXT = () => ({ ready: !document.body.classList.contains("auth-checking"), signedIn: !!session?.user?.id, busy: saving.size > 0 || favoriteSaving.size > 0 || accountActionBusy || signupBusy || signupIssueBusy || window.CARD_UI_SETTINGS?.busy?.() || window.CARD_ADVANCED_SETTINGS?.busy?.(), database: window.CARD_DB?.key, series: document.querySelector("#verse:not([hidden])") ? "verse-" + window.CARD_VERSE?.family?.() : document.querySelector("#all-collection:not([hidden])") ? "all" : document.querySelector("#collection:not([hidden])") ? game === "aikatsu" ? "encore" : game === "aipri" ? aipriFamily === "おねがい" ? "onegai" : "aipri" : game : null });
     init();
 
     /* dropdowns.js */
@@ -6615,135 +6766,137 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       let loading = null,
         saving = false,
         saveTimer = null;
-      let pending = {};
-      const currentUser = () =>
-        window.CARD_SHARE_HOST?.session()?.user.id || null;
+      let pending = {}, unresolved = {}, unresolvedErrors={}, loadedGroups = new Set(), settingsClient = null;
+      const currentUser = () => window.CARD_SHARE_HOST?.session()?.user.id || null;
       const client = () => window.CARD_SHARE_HOST.client();
-      const localKey = (user) => key + ":" + user;
+      const localKey = (user) => key + ":" + (window.CARD_DB?.key || "main") + ":" + user;
       function storeLocal() {
-        if (!owner) return;
-        try {
-          localStorage.setItem(localKey(owner), JSON.stringify(prefs));
-        } catch {}
+        if (!owner || loadedGroups.size!==2 || Object.keys(pending).length || Object.keys(unresolved).length) return;
+        try { localStorage.setItem(localKey(owner), JSON.stringify(prefs)); } catch {}
       }
       function initialFor(user) {
         try {
-          const cached = localStorage.getItem(localKey(user));
+          const cached = localStorage.getItem(localKey(user)) || localStorage.getItem(key + ":" + user);
           if (cached) return normalize(JSON.parse(cached));
           const migrated = localStorage.getItem(key + ":migrated-user");
-          if (!migrated || migrated === user)
-            return normalize(JSON.parse(localStorage.getItem(key) || "{}"));
+          if (!migrated || migrated === user) return normalize(JSON.parse(localStorage.getItem(key) || "{}"));
         } catch {}
         return normalize({});
       }
-      async function flushSettings() {
-        clearTimeout(saveTimer);
-        saveTimer = null;
-        if (
-          saving ||
-          !ready ||
-          !owner ||
-          owner !== currentUser() ||
-          !Object.keys(pending).length
-        )
-          return;
-        const user = owner,
-          g = generation,
-          patch = pending;
-        pending = {};
-        saving = true;
-        try {
-          const basePatch = Object.fromEntries(
-            Object.entries(patch).filter(([id]) => !textKeys.has(id)),
-          );
-          const textPatch = Object.fromEntries(
-            textOptions.map(([id]) => [id, prefs[id] !== false]),
-          );
-          const results = await Promise.all([
-            Object.keys(basePatch).length
-              ? client().rpc("card_album_display_save", { p_patch: basePatch })
-              : Promise.resolve({ data: prefs, error: null }),
-            client()
-              .from("card_album_list_text_preferences")
-              .upsert(
-                { user_id: user, settings: textPatch },
-                { onConflict: "user_id" },
-              ),
-          ]);
-          const { data, error } = results[0];
-          if (results[1].error) throw results[1].error;
-          if (error || !data) throw error || Error("response");
-          if (g !== generation || user !== currentUser()) return;
-          prefs = { ...normalize(data), ...textPatch, ...pending };
-          storeLocal();
-          apply();
-          $("display-settings-status").textContent = "";
-          if (!Object.keys(pending).length) window.CARD_UI_MOTION?.saved($("display-settings-status"));
-        } catch {
-          if (g === generation && user === currentUser()) {
-            pending = { ...patch, ...pending };
-            $("display-settings-status").textContent =
-              "設定をDBに保存できませんでした。この端末には保持しています。詳細設定を開き直すと再試行します。";
-            window.CARD_SHARE_HOST.toast?.(
-              "表示設定をDBに保存できませんでした。",
-              "error",
-            );
-            return;
-          }
-        } finally {
-          if (g === generation) saving = false;
-        }
-        if (g === generation && Object.keys(pending).length) flushSettings();
+      const groupOf = id => textKeys.has(id) ? "text" : "base";
+      const pick = (obj, group) => Object.fromEntries(Object.entries(obj).filter(([id])=>groupOf(id)===group));
+      const message = text => { $("display-settings-status").textContent = text; };
+      async function readTextSnapshot(c,user,current,initial) {
+        const r=await window.CARD_NETWORK.readResult(()=>c.from("card_album_list_text_preferences").select("settings").eq("user_id",user).maybeSingle(),current);
+        if(r.error)throw r.error;
+        const raw=r.data?.settings ?? null;
+        if(r.data && (!raw || typeof raw!=="object" || Array.isArray(raw)))throw Error("Invalid display settings");
+        return {raw,values:pick(normalize(raw||initial),"text")};
       }
-      async function loadSettings() {
-        if (!owner || loading || currentUser() !== owner) return;
-        const user = owner,
-          g = generation;
-        const task = (async () => {
-          try {
-            const initial = initialFor(user);
-            const results = await Promise.all([
-              client().rpc("card_album_display_load", {
-                p_initial: Object.fromEntries(
-                  options.map(([id]) => [id, initial[id]]),
-                ),
-              }),
-              client()
-                .from("card_album_list_text_preferences")
-                .select("settings")
-                .eq("user_id", user)
-                .maybeSingle(),
-            ]);
-            const { data, error } = results[0];
-            if (results[1].error) throw results[1].error;
-            if (error || !data) throw error || Error("response");
-            if (g !== generation || user !== currentUser()) return;
-            prefs = normalize({
-              ...data,
-              ...(results[1].data?.settings ||
-                Object.fromEntries(
-                  textOptions.map(([id]) => [id, initial[id]]),
-                )),
-            });
-            ready = true;
-            storeLocal();
-            try {
-              localStorage.setItem(key + ":migrated-user", user);
-            } catch {}
-            $("display-settings-status").textContent = "";
-          } catch {
-            if (g === generation && user === currentUser())
-              $("display-settings-status").textContent =
-                "表示設定をDBから取得できませんでした。詳細設定を開き直して再試行してください。";
-          } finally {
-            if (g === generation) {
-              loading = null;
-              apply();
+      async function readGroup(group,c,user,current,initial) {
+        if(group==="base"){
+          const r=await window.CARD_NETWORK.readResult(()=>c.rpc("card_album_display_load",{p_initial:pick(initial,"base")}),current);
+          if(r.error||!r.data)throw r.error||Error("response");
+          return pick(normalize(r.data),"base");
+        }
+        return (await readTextSnapshot(c,user,current,initial)).values;
+      }
+      async function writeTextPatch(c,user,snapshot,patch) {
+        const table=c.from("card_album_list_text_preferences");
+        const settings={...(snapshot.raw||snapshot.values),...patch};
+        // Compare the entire original JSONB value atomically. A concurrent
+        // update returns no row; the caller rereads instead of overwriting.
+        const query=snapshot.raw===null
+          ? table.insert({user_id:user,settings})
+          : table.update({settings}).eq("user_id",user).eq("settings",JSON.stringify(snapshot.raw));
+        const result=await query.select("settings").maybeSingle();
+        if(result.error||!result.data?.settings)throw result.error||Error("Display settings changed");
+        return result;
+      }
+      async function flushSettings() {
+        clearTimeout(saveTimer); saveTimer=null;
+        if(saving||!owner||owner!==currentUser()||document.hidden||navigator.onLine===false||
+          (!Object.keys(pending).length&&!Object.keys(unresolved).length))return;
+        const user=owner,g=generation,c=settingsClient;
+        const current=()=>g===generation&&user===currentUser()&&c===client();
+        saving=true;
+        let conflict=false,failed=false;
+        const adopt=(group,remote)=>{prefs={...prefs,...remote,...pending};loadedGroups.add(group);};
+        try {
+          for(const group of ["base","text"]){
+            if(!current()||!loadedGroups.has(group))continue;
+            const old=pick(unresolved,group);
+            if(Object.keys(old).length){
+              try{
+                const remote=await readGroup(group,c,user,current,initialFor(user));
+                if(!current())return;
+                const matched=Object.entries(old).every(([k,v])=>remote[k]===v);
+                conflict ||= !matched;
+                if(matched)window.CARD_DIAGNOSTICS?.saveOutcome?.(unresolvedErrors[group],"saved");delete unresolvedErrors[group];
+                for(const k of Object.keys(old))delete unresolved[k];
+                adopt(group,remote);
+              }catch{failed=true;continue;}
+            }
+            const patch=pick(pending,group);
+            if(!Object.keys(patch).length)continue;
+            let snapshot;
+            try{
+              if(group==="text"){
+                // Snapshot the original JSONB, including fields from newer clients.
+                snapshot=await readTextSnapshot(c,user,current,initialFor(user));
+                if(!current())return;
+              }
+              for(const k of Object.keys(patch))if(pending[k]===patch[k])delete pending[k];
+              Object.assign(unresolved,patch);
+              const r=group==="base" ? await c.rpc("card_album_display_save",{p_patch:patch}) :
+                await writeTextPatch(c,user,snapshot,patch);
+              if(!current())return;
+              if(r.error||(group==="base"&&!r.data))throw r.error||Error("response");
+              for(const k of Object.keys(patch))delete unresolved[k];
+              adopt(group,pick(normalize(group==="base"?r.data:r.data.settings),group));
+            }catch(error){
+              if(!current())return;
+              if(!Object.keys(pick(unresolved,group)).length){failed=true;continue;}
+              unresolvedErrors[group]=error;
+              try{
+                const confirmed=await readGroup(group,c,user,current,initialFor(user));
+                if(!current())return;
+                const matched=Object.entries(patch).every(([k,v])=>confirmed[k]===v);
+                conflict ||= !matched;
+                if(matched)window.CARD_DIAGNOSTICS?.saveOutcome?.(error,"saved");delete unresolvedErrors[group];
+                for(const k of Object.keys(patch))delete unresolved[k];
+                adopt(group,confirmed);
+              }catch{failed=true;}
             }
           }
-        })();
-        loading = task;
-        return task;
+          if(!current())return;
+          storeLocal();apply();
+          if(failed)message("設定の保存結果を確認できません。再接続時に確認します。");
+          else if(conflict)message("サーバーの最新設定を反映しました。必要に応じて設定し直してください。");
+          else if(!Object.keys(pending).length&&!Object.keys(unresolved).length){message("");window.CARD_UI_MOTION?.saved($("display-settings-status"));}
+        }finally{if(g===generation)saving=false;}
+        if(current()&&!failed&&Object.keys(pending).some(k=>loadedGroups.has(groupOf(k))))void flushSettings();
+      }
+      async function loadSettings() {
+        if(!owner||loading||currentUser()!==owner||document.hidden||navigator.onLine===false)return;
+        const user=owner,g=generation,c=settingsClient,initial=initialFor(user);
+        const current=()=>g===generation&&user===currentUser()&&c===client();
+        const task=(async()=>{
+          const results=await Promise.allSettled(["base","text"].map(async group=>{
+            if(loadedGroups.has(group))return;
+            const remote=await readGroup(group,c,user,current,initial);
+            if(!current())return;
+            prefs={...prefs,...remote,...pending};loadedGroups.add(group);
+          }));
+          if(!current())return;
+          ready=loadedGroups.size===2;
+          if(ready){
+            storeLocal();
+            try{localStorage.setItem(key+":migrated-user",user);}catch{}
+          }
+          message(results.some(r=>r.status==="rejected")?"一部の表示設定を取得できませんでした。再接続時に確認します。":"");
+        })().finally(()=>{if(g===generation){loading=null;apply();}});
+        loading=task;return task;
       }
       let appliedPartsAsOwned = true;
       function compactListText() {
@@ -6807,7 +6960,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
             `[data-text-setting="${id}"]`,
           );
           input.checked = prefs[id] !== false;
-          input.disabled = !ready;
+          input.disabled = !loadedGroups.has("text");
         }
         const includeParts = prefs.versePartsAsOwned !== false;
         if (includeParts !== appliedPartsAsOwned) {
@@ -6820,7 +6973,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
             .querySelector(`[data-display-setting="${id}"]`)
             .setAttribute("aria-checked", String(prefs[id] === true));
           dialog.querySelector(`[data-display-setting="${id}"]`).disabled =
-            !ready;
+            !loadedGroups.has("base");
         }
         compactListText();
         document.dispatchEvent(new Event("card-ui-settings-changed"));
@@ -6828,7 +6981,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       dialog.addEventListener("click", (event) => {
         const button = event.target.closest("[data-display-setting]");
         if (!button) return;
-        if (!ready || owner !== currentUser()) return;
+        if (!loadedGroups.has("base") || owner !== currentUser()) return;
         const setting = button.dataset.displaySetting;
         prefs[setting] = !prefs[setting];
         pending[setting] = prefs[setting];
@@ -6839,7 +6992,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       });
       textSettings.addEventListener("change", (event) => {
         const input = event.target.closest("[data-text-setting]");
-        if (!input || !ready || owner !== currentUser()) return;
+        if (!input || !loadedGroups.has("text") || owner !== currentUser()) return;
         prefs[input.dataset.textSetting] = input.checked;
         pending[input.dataset.textSetting] = input.checked;
         apply();
@@ -6854,15 +7007,19 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         )
           return;
         if (!ready) loadSettings();
-        else if (Object.keys(pending).length) flushSettings();
+        if (Object.keys(pending).length || Object.keys(unresolved).length) flushSettings();
         dialog.showModal();
         $("display-settings-close").focus({ preventScroll: true });
       };
       dialog.addEventListener("close", () => {
-        if (ready) flushSettings();
+        flushSettings();
       });
       $("display-settings-close").onclick = () => dialog.close();
+      const resumeSettings=()=>{if(!document.hidden&&owner){if(!ready)void loadSettings();void flushSettings();}};
+      window.addEventListener("online",resumeSettings);
+      document.addEventListener("visibilitychange",resumeSettings);
       window.CARD_UI_SETTINGS = {
+        busy:()=>saving||Object.keys(pending).length>0,
         get(id) {
           return id === "versePartsAsOwned"
             ? prefs[id] !== false
@@ -6870,10 +7027,10 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         },
         sync() {
           const user = currentUser();
-          if (user !== owner) {
+          if (user !== owner || (user && settingsClient!==client())) {
             generation++;
             clearTimeout(saveTimer);
-            owner = user;
+            owner = user; settingsClient=user?client():null; loadedGroups.clear(); unresolved={};unresolvedErrors={};
             ready = false;
             loading = null;
             saving = false;
@@ -8286,6 +8443,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         parts = new Map(),
         owned = new Set(),
         owner = null;
+      let inventoryOwnerClient = null;
       let partQuantities = new Map(),
         fullQuantities = new Map();
       const quantityQueues = new Map();
@@ -8336,7 +8494,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         favoriteOnly = false,
         duplicateOnly = false;
       let favorites = new Set();
-      const favoriteBusy = new Set();
+      const favoriteBusy = new Set(), favoriteUnconfirmed = new Set();
       let page = 1,
         maxPage = 1,
         columns = "3",
@@ -9305,7 +9463,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           !ready ||
           !currentUser() ||
           host.maintenance() ||
-          favoriteBusy.has(id)
+          (favoriteBusy.has(id) || favoriteUnconfirmed.has(id))
         )
           return;
         const uid = currentUser(),
@@ -9330,25 +9488,24 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           if (before) favorites.add(id);
           else favorites.delete(id);
           patchFavorite(id);
-          host.toast(caughtError, "error");
+          ownedCheckedAt = 0; recoveryInventoryPending = true; favoriteUnconfirmed.add(id);
+          const client = host.client();
+          const current = () => uid === currentUser() && g === generation && client === host.client();
           try {
-            const r = await host
-              .client()
-              .from("card_verse_favorites")
-              .select("coordinate_id")
-              .eq("user_id", uid)
-              .eq("coordinate_id", id)
-              .maybeSingle();
-            if (!r.error && uid === currentUser() && g === generation) {
-              if (r.data) favorites.add(id);
-              else favorites.delete(id);
+            const r = await window.CARD_NETWORK.readResult(() => client.from("card_verse_favorites").select("coordinate_id").eq("user_id",uid).eq("coordinate_id",id).maybeSingle(), current);
+            if (!r.error && current()) {
+              favoriteUnconfirmed.delete(id);
+              if (r.data) favorites.add(id); else favorites.delete(id);
               patchFavorite(id);
+              if (Boolean(r.data) === enabled) return;
             }
           } catch {}
+          if (current()) host.toast("お気に入りの保存結果を確認できませんでした。再取得します。", "error");
         } finally {
           if (uid === currentUser() && g === generation) {
             markInventoryChange("favorite:" + id);
             favoriteBusy.delete(id);
+            void refreshRecoveredInventory();
           }
         }
       }
@@ -9405,6 +9562,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         else map.delete(id);
         refreshEffectiveOwnership();
         if (catalog && !panel.hidden) patchOwnership();
+        if (queue.partID === null) document.dispatchEvent(new Event("card-verse-owner-inventory-updated"));
       }
       async function reconcileQuantity(queue) {
         const full = queue.partID === null;
@@ -9446,7 +9604,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         } catch {} finally { recoveryInventoryBusy = false; }
       }
       document.addEventListener("card-album-quantity-reconciled", e => {
-        if (e.detail?.userId !== currentUser()) return;
+        if (e.detail?.userId !== currentUser() || e.detail?.database !== window.CARD_DB.key) return;
         ownedCheckedAt = 0; recoveryInventoryPending = true;
         void refreshRecoveredInventory();
       });
@@ -9463,11 +9621,12 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         try {
           while (current()) {
             if (queue.unconfirmed) {
+              if (queue.pendingOperation && window.CARD_QUANTITY_RECOVERY.pending(queue.uid,queue.pendingOperation)) return;
               try {
                 const value = await reconcileQuantity(queue);
                 if (!current()) return;
                 queue.base = value;
-                queue.unconfirmed = false;
+                queue.unconfirmed = false; queue.pendingOperation = null;
                 markInventoryChange(queue.key);
                 showQueuedQuantity(queue);
               } catch {
@@ -9497,8 +9656,13 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
               ownedCheckedAt = Date.now();
             } catch (caughtError) {
               if (!current()) return;
-              host.toast(caughtError, "error");
+              queue.pendingOperation = operation.id;
               queue.unconfirmed = true;
+              if (window.CARD_QUANTITY_RECOVERY.pending(queue.uid,operation.id)) {
+                if (queue.operations.length > 1) host.toast("確認できない操作があるため、未送信の追加操作を取り消しました。", "warning");
+                queue.operations.splice(1);
+                host.toast("保存結果を確認中です。通信復旧後に照合します。", "warning");
+              } else host.toast(caughtError, "error");
             }
             // A sent operation always leaves the queue, including when its response is lost.
             queue.operations.shift();
@@ -9535,24 +9699,26 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       function ensureCatalog(targetFamily = family) {
         return readCatalog(false, targetFamily);
       }
-      function ensureInventory() {
+      function ensureInventory(force = false) {
         const uid = currentUser(),
           g = generation;
         if (!uid || host.maintenance()) return Promise.resolve();
         if (
           owner === uid &&
+          inventoryOwnerClient === host.client() &&
           ready &&
           (busy.size ||
             favoriteBusy.size ||
-            Date.now() - ownedCheckedAt < 300000)
+            (!force && Date.now() - ownedCheckedAt < 300000))
         )
           return Promise.resolve();
-        if (inventoryLoading?.uid === uid && inventoryLoading.g === g)
+        const c = host.client();
+        if (inventoryLoading?.uid === uid && inventoryLoading.g === g && inventoryLoading.client === c)
           return inventoryLoading.promise;
-        const task = { uid, g, revision: inventoryRevision, promise: null };
+        const task = { uid, g, client:c, revision: inventoryRevision, promise: null };
         task.promise = (async () => {
-          const result = await host.client().rpc("card_verse_my_inventory", {});
-          if (uid !== currentUser() || g !== generation) return;
+          const result = await window.CARD_NETWORK.readResult(()=>c.rpc("card_verse_my_inventory",{}),()=>uid===currentUser()&&g===generation&&c===host.client());
+          if (uid !== currentUser() || g !== generation || c !== host.client()) return;
           if (result.error) throw result.error;
           if (
             !Array.isArray(result.data?.parts) ||
@@ -9576,11 +9742,13 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           );
           partQuantities = nextParts;
           fullQuantities = nextFull;
-          favorites = nextFavorites;
+          favorites = nextFavorites; if(task.revision===inventoryRevision&&!favoriteBusy.size)favoriteUnconfirmed.clear();
           refreshEffectiveOwnership();
           owner = uid;
+          inventoryOwnerClient = c;
           ready = true;
           ownedCheckedAt = Date.now();
+          document.dispatchEvent(new Event("card-verse-owner-inventory-updated"));
         })();
         inventoryLoading = task;
         task.promise
@@ -9716,6 +9884,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         inventoryLoading = null;
         lastWarmAt = 0;
         owner = null;
+        inventoryOwnerClient = null;
         ready = false;
         owned.clear();
         partQuantities.clear();
@@ -9724,7 +9893,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         inventoryChanges.clear();
         inventoryRevision = 0;
         favorites.clear();
-        favoriteBusy.clear();
+        favoriteBusy.clear(); favoriteUnconfirmed.clear();
         busy.clear();
         selected = null;
         if (dialog.open) dialog.close();
@@ -10106,7 +10275,69 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
             visibilityPictureFlight = null;
           });
       });
+      // Owner overview counts confirmed full-coordinate registrations only, not parts.
+      const ownerFamilies = ["onegai", "himitsu", "primagi"];
+      function aggregateOwnerCoordinates(snapshots) {
+        const systems = Object.fromEntries(ownerFamilies.map(key => [key, {quantity:0, types:0}]));
+        const index = new Map();
+        for (const snapshot of snapshots) {
+          for (const row of snapshot.coordinates) {
+            if (index.has(row.id) && index.get(row.id) !== row.family) throw Object.assign(Error("コーデの分類を確認できませんでした。"), {code:"OWNER_COORDINATE_CLASSIFICATION"});
+            index.set(row.id, row.family);
+          }
+        }
+        // Queues contain optimistic edits; the confirmed base is authoritative.
+        const quantities = new Map(fullQuantities);
+        for (const queue of quantityQueues.values()) {
+          if (queue.partID !== null) continue;
+          if (queue.unconfirmed) throw Error("コーデの保存結果を確認できませんでした。");
+          quantities.set(queue.coordinateID, queue.base);
+        }
+        let quantity = 0, types = 0;
+        for (const [id, value] of quantities) {
+          const n = value;
+          if (!Number.isSafeInteger(n) || n < 0) throw Error("コーデの所持数を確認できませんでした。");
+          if (!n) continue;
+          const key = index.get(id);
+          if (!Object.hasOwn(systems, key)) throw Object.assign(Error("コーデの分類を確認できませんでした。"), {code:"OWNER_COORDINATE_CLASSIFICATION"});
+          systems[key].quantity += n;
+          systems[key].types++;
+          quantity += n;
+          types++;
+        }
+        if (!Number.isSafeInteger(quantity)) throw Error("コーデの所持数を確認できませんでした。");
+        return {quantity, types, systems};
+      }
+      function peekOwnerTotals() {
+        if (!currentUser() || owner !== currentUser() || inventoryOwnerClient !== host.client() || !ready) return null;
+        const snapshots = ownerFamilies.map(key => window.CARD_VERSE_CATALOG.peek(key));
+        if (snapshots.some(value => !value) || new Set(snapshots.map(value => value.version)).size !== 1) return null;
+        return aggregateOwnerCoordinates(snapshots);
+      }
+      async function ownerTotals(force = false) {
+        const uid = currentUser(), g = generation, client = host.client();
+        const current = () => uid && uid === currentUser() && g === generation && client === host.client() && !host.maintenance();
+        if (!current()) throw Error("コーデの所持状況を確認できませんでした。");
+        // Reuse the existing public, versioned family cache and account inventory flight.
+        const inventory = ensureInventory(force);
+        const catalogs = (async () => {
+          for (let attempt = 0; attempt < 3; attempt++) {
+            const snapshots = [];
+            for (const key of ownerFamilies) {
+              if (!current()) throw Error("コーデの所持状況を確認できませんでした。");
+              snapshots.push(await window.CARD_VERSE_CATALOG.load(client, {family:key}));
+            }
+            if (new Set(snapshots.map(value => value.version)).size === 1) return snapshots;
+          }
+          throw Error("コーデ情報が更新されています。もう一度お試しください。");
+        })();
+        const [, snapshots] = await Promise.all([inventory, catalogs]);
+        if (!current() || owner !== uid || inventoryOwnerClient !== client || !ready) throw Error("コーデの所持状況を確認できませんでした。");
+        return aggregateOwnerCoordinates(snapshots);
+      }
       window.CARD_VERSE = {
+        ownerTotals,
+        peekOwnerTotals,
         reloadState() {
           return {family, page, size};
         },

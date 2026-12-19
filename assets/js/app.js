@@ -72,7 +72,7 @@ window.CARD_QUANTITY_OPERATION = {
       if (error?.code === "CARD_CATALOG_NOT_FOUND")
         window.CARD_DIAGNOSTICS?.quantityOutcome(id, "not_saved");
       if (!isTransient(error)) { window.CARD_QUANTITY_RECOVERY?.done(user, id); throw error; }
-      if (!canCheck()) throw error;
+      if (!canCheck()) throw { ...error, quantityUnconfirmed: true };
       try {
         const operation = await confirm();
         if (!current()) throw error;
@@ -224,6 +224,12 @@ window.CARD_QUANTITY_RECOVERY = (() => {
       if (!installed) {
         installed = true;
         window.addEventListener('online', kick);
+        window.addEventListener('storage', event => {
+          const c=provider?.();
+          if (!c?.allowed() || !event.key?.startsWith(entryPrefix(scope(c.user)))) return;
+          if (event.newValue === null) document.dispatchEvent(new CustomEvent('card-album-quantity-reconciled',{detail:{userId:c.user,database:window.CARD_DB?.key || 'main',results:[]}}));
+          kick();
+        });
         document.addEventListener('visibilitychange', () => { if (document.hidden) { clearTimeout(timer); timer = null; } else kick(); });
         window.addEventListener('pagehide', () => { clearTimeout(timer); timer = null; });
         window.addEventListener('pageshow', kick);
@@ -232,6 +238,8 @@ window.CARD_QUANTITY_RECOVERY = (() => {
       kick();
     },
     reconcile,
+    busy() { const c=provider?.(); return active.size > 0 || !!(c?.allowed() && read(scope(c.user)).length); },
+    pending(user, id) { return !!user && validID(id) && (active.has(id) || read(scope(user)).some(row => row.id === id)); },
   });
 })();
 window.CARD_MODAL_QUANTITY = (() => {
@@ -345,24 +353,24 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "v182r1",
-    "album.js": "v182r5",
+    "album.js": "v182r7",
     "menu-motion.js": "v182r1",
-    "archive.js": "v182r5",
-    "common.js": "v182r5",
+    "archive.js": "v182r7",
+    "common.js": "v182r7",
     "contact.js": "v182r1",
-    "image-export.js": "v182r3",
-    "image-share.js": "v182r3",
+    "image-export.js": "v182r7",
+    "image-share.js": "v182r7",
     "list.js": "v182r1",
     "login.js": "v182r1",
     "public.js": "v182r1",
     "qr-encoder.js": "v182r1",
-    "qr-tools.js": "v182r1",
+    "qr-tools.js": "v182r7",
     "qr.js": "v182r1",
     "supabase.js": "v182r1",
-    "album.css": "v182r1",
+    "album.css": "v182r7",
     "contact.css": "v182r1",
     "shared.css": "v182r1",
-    "db-shards.js": "v182r1",
+    "db-shards.js": "v182r7",
   };
   const moduleFiles = {
     "menu-motion.js": "menu-motion.js",
@@ -410,7 +418,16 @@ window.APP_CONFIG = Object.freeze({
           reject(error);
         }
         node.onload = () => finish(true);
-        node.onerror = () => finish(false);
+        node.onerror = () => {
+          // A third-party @import (font) can fail even when our own CSS is loaded.
+          // Accept only a readable, nonempty local sheet; a missing CSS file still fails.
+          if (node.tagName === "LINK") {
+            try {
+              if (node.sheet?.cssRules?.length) return finish(true);
+            } catch {}
+          }
+          finish(false);
+        };
         document.head.append(node);
       });
     }
@@ -439,7 +456,7 @@ window.APP_CONFIG = Object.freeze({
         return node;
       }, "機能を読み込めませんでした。通信状態を確認して、もう一度お試しください。")
         .catch((error) => {
-          if (!error.assetTimeout) files.delete(file);
+          if (!error.assetTimeout && !error.assetExecution) files.delete(file);
           throw error;
         });
       files.set(file, pending);
@@ -468,11 +485,12 @@ window.APP_CONFIG = Object.freeze({
       const ready = Promise.all([vendorReady, loadFile(moduleFiles[name])])
         .then(() => {
           if (!Object.hasOwn(modules, name))
-            throw Error("機能を読み込めませんでした。再読み込みしてください。");
-          return modules[name].call(window, new URL(name, bundleURL).href);
+            throw Object.assign(Error("機能を読み込めませんでした。再読み込みしてください。"), {assetExecution:true});
+          try { return modules[name].call(window, new URL(name, bundleURL).href); }
+          catch (error) { throw Object.assign(Error("機能を初期化できませんでした。ページを再読み込みしてください。"), {assetExecution:true, cause:error}); }
         })
         .catch((error) => {
-          loaded.delete(name);
+          if (!error.assetExecution && !error.assetTimeout) loaded.delete(name);
           throw error;
         });
       loaded.set(name, ready);
@@ -1099,7 +1117,17 @@ window.APP_CONFIG = Object.freeze({
         if (page !== "card-registration")
           document.body.style.visibility = initialVisibility;
       },
-      () => {},
+      () => {
+        // These two routes return before the general startup error handler.
+        // A failed stylesheet must not leave their content permanently hidden.
+        if (!["news", "faq"].includes(page)) return;
+        document.body.style.visibility = initialVisibility;
+        const warning = document.createElement("p");
+        warning.setAttribute("role", "alert");
+        warning.id = "route-style-failure";
+        warning.textContent = "表示ファイルを読み込めませんでした。内容は表示しています。通信状態を確認して再読み込みしてください。";
+        document.body.prepend(warning);
+      },
     );
     if (page === "news") {
       const list = document.getElementById("news-history-list");
@@ -1145,6 +1173,19 @@ window.APP_CONFIG = Object.freeze({
         const storageKey = area === "localStorage" ? savedKey : savedKey+"-history-"+crypto.randomUUID();
         const mapKey = key => savedKey+key.slice(storageKey.length);
         const client = window.CARD_DB.createClient(window.APP_CONFIG.supabaseUrl,window.APP_CONFIG.supabaseKey,{
+          global:{fetch:async (input,options={})=>{
+            const url=new URL(typeof input==="string" || input instanceof URL ? input : input.url,location.href);
+            if (url.origin!==new URL(window.APP_CONFIG.supabaseUrl).origin || url.pathname!=="/auth/v1/token" || url.searchParams.get("grant_type")!=="refresh_token") return window.fetch(input,options);
+            const original=read(area,savedKey);
+            const unavailable=()=>Response.json({message:"Session refresh temporarily unavailable"},{status:503});
+            let token; try { token=JSON.parse(original)?.refresh_token; } catch {}
+            if (!token || token!==JSON.parse(options.body||"{}").refresh_token) return unavailable();
+            const response=await window.fetch(input,options);
+            if (read(area,savedKey)!==original || sessionStorageInfo().area!==area) return unavailable();
+            if (response.ok || [502,503,504].includes(response.status)) return response;
+            const body=await response.clone().json().catch(()=>null);
+            return ["session_expired","session_not_found","refresh_token_not_found","user_not_found"].includes(body?.code||body?.error_code)?response:unavailable();
+          }},
           auth:{persistSession:true,autoRefreshToken:false,detectSessionInUrl:false,storageKey,
             storage:{
               getItem:key=>read(area,mapKey(key)),
@@ -1160,7 +1201,7 @@ window.APP_CONFIG = Object.freeze({
         return client;
       }
       function newState(kind) {
-        return {kind,rows:[],seen:new Set(),cursors:new Map(),owner:undefined,busy:false,done:false,started:false,error:false};
+        return {kind,rows:[],seen:new Set(),cursors:new Map(),pages:new Map(),owner:undefined,busy:false,done:false,started:false,error:false};
       }
       function checkNoticeOwner() {
         const previous = states.get("notice");
@@ -1176,7 +1217,8 @@ window.APP_CONFIG = Object.freeze({
       }
       window.addEventListener("storage",checkNoticeOwner);
       window.addEventListener("pageshow",checkNoticeOwner);
-      document.addEventListener("visibilitychange",()=>{ if (!document.hidden) checkNoticeOwner(); });
+      window.addEventListener("online",()=>{ if (active?.error) void load(active); });
+      document.addEventListener("visibilitychange",()=>{ if (!document.hidden) { checkNoticeOwner(); if (active?.error) void load(active); } });
       function render(row) {
         const article = document.createElement("article");
         article.className = "news-history-item";
@@ -1211,7 +1253,7 @@ window.APP_CONFIG = Object.freeze({
         more.disabled = state.busy;
         more.hidden = state.done || (!state.started && !state.error);
         more.textContent = state.error ? "再試行" : "さらに読み込む";
-        status.textContent = state.busy ? "読み込み中…" : state.error ? "情報を読み込めませんでした。通信状態を確認して再度お試しください。" : state.started && !state.rows.length ? "現在、掲載情報はありません。" : "";
+        status.textContent = state.busy ? "読み込み中…" : state.error ? "一部の情報を読み込めませんでした。表示順が確定していない場合があります。再試行してください。" : state.started && !state.rows.length ? "現在、掲載情報はありません。" : "";
       }
       async function load(state) {
         if (!state || state.busy || state.done) return;
@@ -1220,54 +1262,58 @@ window.APP_CONFIG = Object.freeze({
         sync(state);
         try {
           await vendorReady;
-          let client = null, uid = null;
+          let client = null, uid = null, authFailed = false;
           if (state.kind === "notice") {
-            if (storedOwner()) {
-              client = makePersonalClient();
-              const {data,error} = await client.auth.getSession();
-              if (error) throw error;
-              uid = data.session?.user?.id || null;
+            uid = storedOwner();
+            if (state.owner !== undefined && state.owner !== uid) { checkNoticeOwner(); return; }
+            state.owner = uid;
+            if (uid) {
+              try {
+                client = makePersonalClient();
+                const {data,error} = await window.CARD_NETWORK.sessionLock(window.APP_CONFIG.supabaseUrl, () => client.auth.getSession());
+                authFailed = !!error || data?.session?.user?.id !== uid;
+              } catch { authFailed = true; }
             }
             if (states.get(state.kind) !== state) return;
-            if (uid !== storedOwner()) {
-              state.owner = uid;
-              checkNoticeOwner();
-              return;
-            }
-            if (state.owner !== undefined && state.owner !== uid) {
-              checkNoticeOwner();
-              return;
-            }
-            state.owner = uid;
+            if (uid !== storedOwner()) { checkNoticeOwner(); return; }
           }
-          const available = uid ? sources : sources.slice(0,1);
+          const available = uid && !authFailed ? sources : sources.slice(0,1);
           const results = await Promise.allSettled(available.map(async source => {
+            if (state.pages.has(source.key)) return state.pages.get(source.key);
             const db = source.key === "public" ? window.CARD_DB.catalogClient() : client;
+            const current = () => states.get(state.kind) === state && (state.kind !== "notice" || uid === storedOwner());
+            const {data,error} = await window.CARD_NETWORK.readResult(() => {
             let query = db.from(source.table).select(source.columns);
             if (source.key === "public") query = query.eq("published",true).eq("kind",state.kind);
             else query = query.eq("recipient_id",uid);
             query = query.order(source.date,{ascending:false}).order(source.id,{ascending:false}).limit(21);
             const cursor = state.cursors.get(source.key);
             if (cursor) query = query.or(`${source.date}.lt.${cursor.date},and(${source.date}.eq.${cursor.date},${source.id}.lt.${cursor.id})`);
-            const {data,error} = await query;
-            if (error) throw error;
-            return (data || []).map(row=>({
+            return query;
+            }, current);
+            if (error || !current()) throw error || Error("Notice owner changed");
+            const page = (data || []).map(row=>({
               ...row, source:source.key, id:row[source.id], posted_at:row[source.date],
               title:source.key === "reply" ? "お問い合わせへの返信" : row.title,
               body:source.key === "reply" ? "受付番号："+row.contact_id+"\n\n"+row.body : row.body,
             }));
+            state.pages.set(source.key,page);
+            return page;
           }));
           if (states.get(state.kind) !== state) return;
           if (state.kind === "notice" && uid !== storedOwner()) { checkNoticeOwner(); return; }
-          if (results.some(result=>result.status === "rejected")) {
-            // Keep the public list usable on an initial personal-notice failure.
-            // Do not advance any cursor until every source succeeds.
-            if (!state.started && active === state && results[0].status === "fulfilled")
-              list.replaceChildren(...results[0].value.slice(0,20).map(render));
-            throw results.find(result=>result.status === "rejected").reason;
+          if (authFailed || results.some(result=>result.status === "rejected")) {
+            // Keep successfully fetched pages until the unsuccessful source recovers.
+            // Preview all available first-page items without advancing the cursors.
+            if (!state.started && active === state) {
+              const preview = [...state.pages.values()].flat().sort((a,b)=>Date.parse(b.posted_at)-Date.parse(a.posted_at)||a.source.localeCompare(b.source));
+              list.replaceChildren(...preview.slice(0,20).map(render));
+            }
+            throw results.find(result=>result.status === "rejected")?.reason || Error("Session unavailable");
           }
           if (!state.started && active === state) list.replaceChildren();
-          const pages = results.map(result=>result.value);
+          const pages = results.map(result=>result.value.slice());
+          state.pages.clear();
           // Advance each source only for rows actually rendered, so no item is
           // skipped when one source has more recent rows than the others.
           const compare = (a,b) => Date.parse(b.posted_at)-Date.parse(a.posted_at) ||

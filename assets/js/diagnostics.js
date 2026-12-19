@@ -72,6 +72,11 @@ const CARD_ERROR_OPERATIONS_V180 = [
   "card_album_delete_self",
   "card_album_display_load",
   "card_album_display_save",
+  "card_album_extra_save",
+  "card_album_extra_preferences",
+  "card_album_preset_save",
+  "card_album_preset_delete",
+  "card_album_filter_presets",
   "card_album_ids",
   "card_album_invitation_claim",
   "card_album_list_text_preferences",
@@ -80,6 +85,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
   "card_album_my_id",
   "card_album_ownership_image_settings",
   "card_album_registration_feed",
+  "card_album_registration_notices_v182",
   "card_album_registration_status_v3",
   "card_album_reservation_v1",
   "card_album_reset_records",
@@ -164,7 +170,10 @@ const CARD_ERROR_OPERATIONS_V180 = [
   if (window.CARD_DIAGNOSTICS) return;
   const operations = new Set(CARD_ERROR_OPERATIONS_V180);
   const readRPCs = new Set([
+    "card_album_display_load", "card_qr_registered_list", "card_qr_list", "card_qr_status", "card_save_code_list",
+    "card_visibility_public_status", "card_guest_browse_status", "card_album_site_status",
     "card_album_registration_feed",
+    "card_album_registration_notices_v182",
     "card_qr_limit_notices",
     "card_contact_replies",
     "card_qr_priority_load",
@@ -183,6 +192,10 @@ const CARD_ERROR_OPERATIONS_V180 = [
   "card_visibility_admin_state",
   "is_card_admin",
 ]);
+  function isReadRequest(method,rpcName="",reservationRead=false){
+    return reservationRead||["GET","HEAD"].includes(method)||!!(rpcName&&(readRPCs.has(rpcName)||
+      /(?:_list|_status|_load|_count|_counts|_cached|_my_inventory|_my_id|_ownership|_favorites|_trade_requests)$/.test(rpcName)));
+  }
   let leavingPage = false;
   window.addEventListener("pagehide", () => { leavingPage = true; });
   window.addEventListener("pageshow", () => { leavingPage = false; });
@@ -194,6 +207,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
   ]);
   const nativeFetch = window.fetch.bind(window),
     seen = new Map(),
+    byReceipt = new Map(),
+    transportReceipts = new WeakMap(),
     recent = [];
   const names = new Set([
     "Error",
@@ -238,6 +253,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
     "42P01",
     "42703",
     "57014",
+    "42883",
+    "55P03",
     "PT503",
     "53300",
     "57P01",
@@ -346,7 +363,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
     const [url, key] = relay;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 22000);
-    void nativeFetch(url + "/functions/v1/error-report-relay", {
+    return nativeFetch(url + "/functions/v1/error-report-relay", {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -370,7 +387,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
     entry.flushAt = 0;
     if (!entry.dirty) return;
     entry.dirty = false;
-    sendReport(entry.record, entry.who);
+    entry.delivery=Promise.resolve(entry.delivery).catch(()=>{}).then(()=>sendReport(entry.record,entry.who));
   }
   function changed(entry, delay = 60000) {
     entry.dirty = true;
@@ -383,13 +400,13 @@ const CARD_ERROR_OPERATIONS_V180 = [
   }
   function retryOutcome(receipt, count, outcome) {
     if (!["recovered", "failed"].includes(outcome)) return;
-    const entry = [...seen.values()].find(item => item.receipt === receipt);
+    const entry=byReceipt.get(receipt);
     if (!entry) return;
     entry.record.telemetry.retry_count = Math.max(0, Math.min(3, count | 0));
     entry.record.telemetry.retry_outcome = outcome;
     changed(entry, 1500);
   }
-  window.addEventListener("pagehide", () => { for (const entry of seen.values()) flush(entry); });
+  window.addEventListener("pagehide", () => { for (const entry of byReceipt.values()) flush(entry); });
   function report(error, context = {}) {
     try {
       if (
@@ -453,8 +470,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
           Number.isInteger(status) && status >= 0 && status <= 599 ? status : 0,
         upstream: up,
         exception,
-        version: /^v[0-9]{1,5}(?:-?r[0-9]{1,5})?$/.test(window.CARD_BUILD || "")
-          ? window.CARD_BUILD : window.CARD_BUILD,
+        version: /^v[0-9]{1,5}(?:-?r[0-9]{1,5})?$/.test(window.CARD_BUILD || "") ? window.CARD_BUILD : "v0",
         target_database: context.target || "unknown",
       };
       // Timing and network state must not split the same failure into separate groups.
@@ -463,7 +479,9 @@ const CARD_ERROR_OPERATIONS_V180 = [
       const dedup = JSON.stringify([who.database, who.scope, record, operationID, telemetry.operation_kind || "unknown"]);
       record.telemetry = {
         duration_ms: Math.max(0, Math.min(3600000, Math.round(Number(telemetry.duration_ms) || 0))),
-        timeout_ms: Math.max(0, Math.min(3600000, Number(telemetry.timeout_ms) || 0)),
+        timeout_ms: Math.max(0, Math.min(3600000, Math.round(Number(telemetry.timeout_ms) || 0))),
+        duration_known: Number.isFinite(telemetry.duration_ms)&&telemetry.duration_ms>=0,
+        timeout_known: Number.isFinite(telemetry.timeout_ms)&&telemetry.timeout_ms>0,
         online: navigator.onLine !== false,
         visibility: document.hidden ? "hidden" : "visible",
         operation_kind: ["read", "write", "auth", "static"].includes(telemetry.operation_kind) ? telemetry.operation_kind : stage === "resource" ? "static" : "unknown",
@@ -476,15 +494,18 @@ const CARD_ERROR_OPERATIONS_V180 = [
         first_seen: new Date().toISOString(), last_seen: new Date().toISOString(),
         occurrences: 1, retry_count: 0, retry_outcome: "not_retried",
       };
-      if (context.stage === "response" && !status) {
-        const request = [...recent].reverse().find(r => Date.now() - r.time < 10000 &&
-          r.scope === who.scope && r.database === who.database && r.operation === operation &&
-          r.target_database === record.target_database && r.stage === "request" &&
-          (r.telemetry?.operation_id || "") === operationID);
-        if (request) return request.receipt;
+      if(context.stage==="response"&&!status){
+        const transport=context.signal&&transportReceipts.get(context.signal);
+        if(transport&&transport.operation===operation&&transport.target===record.target_database&&transport.scope===who.scope)return transport.receipt;
+        // Without a shared signal, only pair a unique, very recent request
+        // failure with the same account, shard, operation and operation ID.
+        const matches=[...new Set(recent.filter(r=>Date.now()-r.time<2000&&r.scope===who.scope&&r.database===who.database&&r.operation===operation&&r.target_database===record.target_database&&r.stage==="request"&&(r.telemetry?.operation_id||"")===operationID).map(r=>r.receipt))];
+        if(matches.length===1)return matches[0];
       }
-      const previous = seen.get(dedup);
-      if (previous && Date.now() - previous.time < 60000) {
+      const previous = telemetry.operation_kind==="write"&&!operationID ? null : seen.get(dedup);
+      if (previous && Date.now() - previous.time < 60000 &&
+          previous.record.telemetry.retry_outcome==="not_retried" &&
+          !["saved","not_saved"].includes(previous.record.telemetry.save_outcome)) {
         previous.record.telemetry.occurrences = Math.min(10000, previous.record.telemetry.occurrences + 1);
         previous.record.telemetry.last_seen = new Date().toISOString();
         // Preserve a matched pair when an earlier occurrence had no server request ID.
@@ -497,8 +518,10 @@ const CARD_ERROR_OPERATIONS_V180 = [
       }
       const receipt = getReceipt();
       record.receipt = receipt;
-      seen.set(dedup, { receipt, time: Date.now(), record, who, dirty: false, timer: null });
-      if (seen.size > 100) seen.delete(seen.keys().next().value);
+      const created={receipt,time:Date.now(),record,who,dirty:false,timer:null,delivery:null};
+      seen.set(dedup,created);byReceipt.set(receipt,created);
+      if(seen.size>100)seen.delete(seen.keys().next().value);
+      if(byReceipt.size>200){const oldest=byReceipt.keys().next().value;flush(byReceipt.get(oldest));byReceipt.delete(oldest);}
       recent.push({
         ...record,
         scope: who.scope,
@@ -509,7 +532,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
       const entry = seen.get(dedup);
       entry.record = record;
       entry.who = who;
-      sendReport(record, who);
+      entry.delivery=sendReport(record,who);
       return receipt;
     } catch {
       return null;
@@ -532,7 +555,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
         : /localStorage|sessionStorage|保存機能/.test(text)
           ? "storage"
           : "feedback";
-    return report(error, { stage });
+    return report(error, { stage, operation:stage==="image"?"image_export":stage==="camera"?"camera":stage==="storage"?"storage":undefined });
   }
   async function smallError(response) {
     const clone = response.clone(),
@@ -611,9 +634,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
     const method = (options.method || (input instanceof Request ? input.method : "GET")).toUpperCase();
     let reservationRead = false;
     try { reservationRead = operation === "card_album_reservation_v1" && typeof options.body === "string" && JSON.parse(options.body).p_issue === false; } catch {}
-    const isRead = reservationRead || method === "GET" || method === "HEAD" ||
-      (url.pathname.startsWith("/rest/v1/rpc/") && (readRPCs.has(url.pathname.split("/").at(-1)) ||
-        /(?:_list|_status|_load|_count|_counts|_cached|_my_inventory|_my_id|_ownership|_favorites|_trade_requests)$/.test(url.pathname.split("/").at(-1))));
+    const isRead=isReadRequest(method,url.pathname.startsWith("/rest/v1/rpc/")?url.pathname.split("/").at(-1):"",reservationRead);
     const signal = options.signal ?? (input instanceof Request ? input.signal : null);
     const telemetry = (response) => ({
       duration_ms: performance.now() - began,
@@ -627,6 +648,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
     });
     try {
       const response = await nativeFetch(input, options);
+      try{recordMetric(operation,telemetry(response).operation_kind,response.ok,performance.now()-began);}catch{}
       try {
         if (!response.ok) {
           const data = await smallError(response);
@@ -683,6 +705,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
       return response;
     } catch (error) {
       const name = transportException(error, signal) || error?.name;
+      if(name!=="AbortError")try{recordMetric(operation,telemetry().operation_kind,false,performance.now()-began);}catch{}
       if (name !== "AbortError" && (!leavingPage || name === "TimeoutError")) {
         const receipt = report({ name, code: error?.code }, {
           operation,
@@ -692,7 +715,10 @@ const CARD_ERROR_OPERATIONS_V180 = [
           signal,
           telemetry: telemetry(),
         });
-        try { if (receipt && error) error.card_receipt = receipt; } catch {}
+        try {
+          if(receipt&&error)error.card_receipt=receipt;
+          if(receipt&&signal){const who=identity({bearer,target:target(url)});transportReceipts.set(signal,{receipt,operation,target:target(url),scope:who.scope});}
+        }catch{}
       }
       throw error;
     }
@@ -718,6 +744,13 @@ const CARD_ERROR_OPERATIONS_V180 = [
     },
     true,
   );
+  const aggregate=new Map();
+  function recordMetric(operation,kind,ok,ms){
+    const key=operation+"|"+kind;
+    if(!aggregate.has(key)&&aggregate.size>=200)aggregate.delete(aggregate.keys().next().value);
+    const m=aggregate.get(key)||{operation,kind,success:0,failure:0,total_ms:0};
+    m[ok?"success":"failure"]++;m.total_ms+=Math.round(Math.max(0,ms));aggregate.set(key,m);
+  }
   const clients = new WeakMap(),
     queries = new WeakMap();
   function wrapQuery(query, operation, origin, operationID = "", rpcName = "", reservationRead = false) {
@@ -748,11 +781,11 @@ const CARD_ERROR_OPERATIONS_V180 = [
           target: target(new URL(query.url || origin)),
           telemetry: {
             duration_ms: performance.now() - began,
-            timeout_ms: window.CARD_NETWORK?.timeoutFor(query.signal) || 0,
+            timeout_ms: window.CARD_NETWORK?.timeoutFor(query.signal) || Number(query.signal?.reason?.timeoutMs) || 0,
+            abort_reason:query.signal?.aborted?(query.signal.reason?.name==="TimeoutError"?"timeout":query.signal.reason?.message==="CardAlbumSuperseded"?"superseded":"cancelled"):"none",
             client_request_id: clientRequestID,
             operation_id: operationID,
-            operation_kind: reservationRead || ["GET", "HEAD"].includes(query.method) || rpcName && (readRPCs.has(rpcName) ||
-              /(?:_list|_status|_load|_count|_counts|_cached|_my_inventory|_my_id|_ownership|_favorites|_trade_requests)$/.test(rpcName)) ? "read" : "write",
+            operation_kind: isReadRequest(query.method,rpcName,reservationRead)?"read":"write",
           },
         });
         if (!receipt) return result;
@@ -825,9 +858,16 @@ const CARD_ERROR_OPERATIONS_V180 = [
     clients.set(client, proxy);
     return proxy;
   }
+  function saveOutcome(error,outcome){
+    if(!["saved","not_saved","unconfirmed"].includes(outcome))return;
+    const receipt=receiptPattern.exec(error?.card_receipt||error?.message||"")?.[0];
+    const entry=byReceipt.get(receipt);
+    if(entry?.record.telemetry.operation_kind!=="write")return;
+    entry.record.telemetry.save_outcome=outcome;changed(entry,1500);
+  }
   function quantityOutcome(id, outcome) {
     if (!["saved", "not_saved", "unconfirmed"].includes(outcome)) return;
-    for (const entry of seen.values()) {
+    for (const entry of byReceipt.values()) {
       if (entry.record.telemetry.operation_id !== id ||
           entry.record.telemetry.operation_kind !== "write") continue;
       entry.record.telemetry.save_outcome = outcome;
@@ -847,5 +887,5 @@ const CARD_ERROR_OPERATIONS_V180 = [
       ...(upstreams.has(data?.code) ? {code: data.code} : {}),
       ...(receipt ? {card_receipt: receipt} : {})};
   }
-  window.CARD_DIAGNOSTICS = Object.freeze({ report, feedback, wrapClient, retryOutcome, quantityOutcome, assetFailure, responseError });
+  window.CARD_DIAGNOSTICS = Object.freeze({ report, feedback, wrapClient, retryOutcome, quantityOutcome, saveOutcome, assetFailure, responseError, localMetrics:()=>[...aggregate.values()].map(v=>({...v})) });
 })();

@@ -2,7 +2,8 @@
 window.CARD_PAGE_LIFECYCLE ||= (() => {
   const jobs = new Set(), watchers = new Set();
   let parked = false, queued = false;
-  const active = () => !parked && !document.hidden;
+  const active = () => !parked && !document.hidden && navigator.onLine !== false;
+  const lastResumeAt = new WeakMap();
   const report = error => window.CARD_DIAGNOSTICS?.report?.(error);
   function notify() {
     if (!active() || queued) return;
@@ -29,7 +30,13 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
       finally { job.running = false; arm(); }
     }
     job.pause = () => { clearTimeout(job.timer); job.timer = null; };
-    job.resume = run;
+    job.resume = () => {
+      const now = Date.now();
+      if (delay >= 10000 && now - (lastResumeAt.get(job) || 0) < Math.min(delay, 10000)) { arm(); return; }
+      lastResumeAt.set(job, now);
+      if (delay >= 10000) { clearTimeout(job.timer); job.timer = setTimeout(run, 100 + Math.random()*700); }
+      else void run();
+    };
     jobs.add(job); arm();
     return () => { job.stopped = true; job.pause(); jobs.delete(job); };
   }
@@ -39,6 +46,8 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
     notify();
   }
   document.addEventListener('visibilitychange', changed);
+  window.addEventListener('online', changed);
+  window.addEventListener('offline', changed);
   window.addEventListener('pagehide', () => { parked = true; changed(); });
   window.addEventListener('pageshow', () => { if (!parked) return; parked = false; changed(); });
   for (const event of ['card-album-session-changed', 'card-album-view-changed', 'card-ui-settings-changed'])
@@ -49,15 +58,44 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
 (() => {
   "use strict";
   if (window.CARD_NETWORK) return;
-  window.CARD_BUILD = "v182r5";
+  window.CARD_BUILD = "v182r7";
   const nativeFetch = window.fetch.bind(window);
   const cache = new Map();
   const flights = new Map();
   const deadlines = new WeakMap();
   const controllers = new Set();
   const refreshes = new WeakMap();
+  const locks = new Map();
+  const retryable = result => result?.error?.name !== "AbortError" && ([0,408,429,500,502,503,504,520].includes(result?.status ?? 0) || /^(57014|40001|55P03|PGRST00[012]|08[0-9A-Z]{3})$/.test(result?.error?.code || ""));
+  function sessionLock(project, callback) {
+    if (navigator.locks) return navigator.locks.request("card-album-refresh:" + new URL(project).origin, callback);
+    const key = new URL(project).origin, prev = locks.get(key) || Promise.resolve();
+    const task = prev.catch(()=>{}).then(callback);
+    locks.set(key, task);
+    task.finally(()=>{ if (locks.get(key) === task) locks.delete(key); }).catch(()=>{});
+    return task;
+  }
+  async function readResult(makeRequest, current = () => true) {
+    let result; const receipts = new Map();
+    function finish(attempt,outcome) { for (const [id,first] of receipts) window.CARD_DIAGNOSTICS?.retryOutcome?.(id,Math.max(0,attempt-first),outcome); return result; }
+    for (let i=0;i<3;i++) {
+      if (i) await new Promise(r=>setTimeout(r,400*2**(i-1)+Math.random()*250));
+      if (!current() || document.hidden || navigator.onLine === false) { result={error:{name:"AbortError",message:"Read interrupted"},status:0}; return finish(i,"failed"); }
+      const c = new AbortController(), timer = setTimeout(()=>c.abort(Object.assign(new DOMException("CardAlbumDeadline","TimeoutError"),{timeoutMs:10000})),10000);
+      deadlines.set(c.signal,10000);
+      try { let request=makeRequest(); if (typeof request?.abortSignal==="function") request=request.abortSignal(c.signal); result=await request; }
+      catch (e) { result={error:e,status:0}; } finally { clearTimeout(timer); }
+      if (!current()) { result={error:{name:"AbortError",message:"Read interrupted"},status:0}; return finish(i,"failed"); }
+      if (result?.error?.card_receipt && !receipts.has(result.error.card_receipt)) receipts.set(result.error.card_receipt,i);
+      if (result && !result.error) return finish(i,"recovered");
+      if (!result) result={error:{name:"TypeError"},status:0};
+      if (!retryable(result)) return finish(i,"failed");
+    }
+    return finish(2,"failed");
+  }
   const policies = new Map([
     ["card_visibility_public_status", 60000],
+    ["card_album_site_status", 0],
     ["card_guest_browse_status", 60000],
     ["card_album_maintenance_warning_schedule", 60000],
   ]);
@@ -168,7 +206,7 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
         if (update.disabled || compareBuild(latestBuild, window.CARD_BUILD) !== 1) return;
         const visibleBusy = [...document.querySelectorAll('[aria-busy="true"]')]
           .some(node => !box.contains(node) && node.getClientRects().length && !node.closest("[hidden]"));
-        if (pendingSaves || window.CARD_NOTICE_CONTEXT?.().busy || visibleBusy) {
+        if (pendingSaves || window.CARD_QUANTITY_RECOVERY?.busy?.() || window.CARD_NOTICE_CONTEXT?.().busy || visibleBusy) {
           message.textContent = "保存中の処理があります。完了してから、もう一度お試しください。";
           return;
         }
@@ -312,12 +350,23 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
       if (Date.now() - lastResume < 3000)
         await new Promise(resolve => setTimeout(resolve, 150 + Math.random() * 900));
     },
-    refreshSession(client, project) {
+    readResult, sessionLock,
+    refreshSession(client, project, before, stored, current = () => true) {
       if (refreshes.has(client)) return refreshes.get(client);
-      const refresh = () => client.auth.refreshSession();
-      const promise = navigator.locks
-        ? navigator.locks.request("card-album-refresh:" + project, refresh)
-        : Promise.resolve().then(refresh);
+      const refresh = async () => {
+        if (!current()) return {data:{session:null},error:{name:"AbortError"}};
+        const latest = stored?.();
+        if (before && latest?.user?.id === before.user?.id && latest.access_token !== before.access_token && latest.expires_at*1000 > Date.now()+30000) return client.auth.getSession();
+        if (stored && (!latest || latest.user?.id !== before?.user?.id)) return {data:{session:null},error:{name:"AbortError"}};
+        const result = await client.auth.refreshSession();
+        if (!current()) return {data:{session:null},error:{name:"AbortError"}};
+        if (result?.error) {
+          const after = stored?.();
+          if (after?.user?.id === before?.user?.id && after?.access_token !== before?.access_token && after?.expires_at*1000 > Date.now()+30000) return client.auth.getSession();
+        }
+        return result;
+      };
+      const promise = sessionLock(project, refresh);
       refreshes.set(client, promise);
       promise.finally(() => { if (refreshes.get(client) === promise) refreshes.delete(client); }).catch(() => {});
       return promise;

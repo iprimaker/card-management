@@ -229,8 +229,9 @@
               const url = urls[next++];
               try {
                 images.set(url, await loader.loadPublicImage(url, current));
-              } catch {
-                // The image request has failed or reached its own timeout.
+              } catch (error) {
+                if(!current()||error?.name==="AbortError")return;
+                // Missing images are counted and named in the generated preview.
               }
               completed++;
               if (current()) onProgress(completed, urls.length);
@@ -390,7 +391,7 @@
         const canvas = document.createElement("canvas");
         canvas.width = width;
         const ctx = canvas.getContext("2d");
-        if (!ctx) throw Error("共有用画像を作成できませんでした。");
+        if (!ctx) {canvas.width=canvas.height=1;throw Error("共有用画像を作成できませんでした。");}
         try {
           const filterX = 660;
           const filterWidth = width - left - filterX;
@@ -440,7 +441,9 @@
             return { ...section, y };
           });
           const footer = nextRowY + 4;
-          canvas.height = footer + 210;
+          const height=footer+210;
+          if(height>8192||width*height>16777216)throw Error("画像のサイズが大きすぎます。表示件数を減らしてください。");
+          canvas.height=height;
           const box = (color, x, y, w, h, radius = 0) => {
             ctx.fillStyle = color;
             if (radius && ctx.roundRect) {
@@ -759,6 +762,7 @@
           const png = items.length >= 80 ? null : await encode("image/png");
           if (!current()) return null;
           const blob = png && png.size <= 4718592 ? png : await encode("image/jpeg", 0.88);
+          if(!current())return null;
           return {
             blob,
             height: canvas.height,
@@ -844,7 +848,8 @@
           current,
           progress,
         );
-        if (!current() || !result) throw Error("画像の作成を中止しました。");
+        if (!current() || !result) throw Object.assign(Error("画像の作成を中止しました。"),{name:"AbortError"});
+        if(result.retryable)throw Error("一部の画像を読み込めませんでした。再試行してください。");
         return result.blob;
       }
 
@@ -1145,7 +1150,7 @@
       }
 
       const generatedPages = new Map();
-      let batchActive = false;
+      let batchActive = false, generationDate = "";
 
       function resetGeneratedPages() {
         generatedPages.clear();
@@ -1173,13 +1178,16 @@
         }
       }
 
-      function update({ resetPage = true, delay = 0, targetPage } = {}) {
+      function update({ resetPage = true, delay = 0, targetPage, retry = false } = {}) {
         if (settingsState?.loading) return;
         clearTimeout(previewTimer);
         request++;
         const selected = selection();
         const { caption, edition, pages, display } = selected;
-        if (targetPage === undefined) resetGeneratedPages();
+        const today=issueDateFormat.format(new Date());
+        if(generationDate!==today||(!retry&&targetPage===undefined))resetGeneratedPages();
+        else if(retry){for(const [i,page] of generatedPages)if(page.retryable)generatedPages.delete(i);}
+        generationDate=today;
         batchActive = pages > 1 && !display.currentOnly;
         const pageRow = dialog.querySelector("[data-page-row]");
         const requested = targetPage ?? (resetPage ? 0 : Number(pageRow.dataset.selectedPage ?? 0));
@@ -1387,7 +1395,7 @@
               retryable ||= output.retryable;
             }
           }
-          status.textContent = missing ? "読み込めなかった画像は名称で表示しています。" : "";
+          status.textContent = missing ? `${missing}件は画像の代わりに名称を表示しています。` : "";
           dialog.querySelector("[data-retry]").hidden = !retryable;
           const data = { files, title: "カードアルバム所持率", text };
           save.title = `全${pages}枚をZIPで保存`;
@@ -1573,7 +1581,7 @@
           dialog.querySelector("[data-retry]").hidden = !result.retryable;
           if (batch) {
             keepSettingsPosition(() => {
-              status.textContent = missing ? "一部の画像は名称で表示しています。" : "";
+              status.textContent = missing ? `${missing}件は画像の代わりに名称を表示しています。` : "";
             });
             await prepareBatch({
               page,
@@ -1591,7 +1599,7 @@
           keepSettingsPosition(() => {
             completeProgress(current, { image: page + 1, pages });
             status.textContent = [
-              missing ? "読み込めなかった画像は名称で表示しています。" : "",
+              missing ? `${missing}件は画像の代わりに名称を表示しています。` : "",
               canShare || (!desktopSave() && display.currentOnly && pages > 1)
                 ? ""
                 : "この端末では画像の共有メニューを利用できません。",
@@ -1810,7 +1818,7 @@
           dialog.querySelector("[data-hide-shared-page]").onchange = () =>
             update({ resetPage: false, delay: 0 });
           dialog.querySelector("[data-retry]").onclick = () =>
-            update({ resetPage: false, delay: 0 });
+            update({ resetPage: false, delay: 0, retry:true });
           const settings = dialog.querySelector("[data-image-settings]");
           const reverse = settings.querySelector('[data-image-display="reverse"]');
           const allColor = settings.querySelector('[data-image-display="allColor"]');

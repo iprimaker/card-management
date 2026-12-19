@@ -48,7 +48,7 @@
       const playFilters = { card: false, coordinate: false };
       let owner = null,
         rows = new Map(),
-        loading = null,
+        loading = null, qrRevision = 0, qrReady = false,
         stream = null,
         scanToken = 0,
         targets = [],
@@ -113,21 +113,21 @@
         const u = uid();
         if (u !== owner) {
           owner = u;
-          rows.clear();
+          rows.clear(); qrRevision++; qrReady=false; loading=null;
           playFilters.card = playFilters.coordinate = window.CARD_OWNERSHIP_MODE?.current() === "play";
           filters.card = filters.coordinate = playFilters.card ? "yes" : "all";
         }
         sync();
         const client = db();
-        if (!u || !client) return;
+        if (!u || !client) return false;
         if (loading?.user === u && loading.client === client) return loading.promise;
-        const task = { user: u, client, promise: null };
+        const task = { user: u, client, revision:qrRevision, promise: null };
         loading = task;
         task.promise = (async () => {
           const all = [];
-          const current = () => loading === task && uid() === u && db() === client;
+          const current = () => loading === task && uid() === u && db() === client && task.revision===qrRevision;
           for (let offset = 0; ; offset += 500) {
-            if (!current()) return;
+            if (!current()) return false;
             const r = await window.CARD_READ_RETRY(
               () => client.rpc("card_qr_list", { p_offset: offset }),
               current,
@@ -137,14 +137,25 @@
             all.push(...r.data);
             if (r.data.length < 500) break;
           }
-          if (!current()) return;
+          if (!current()) return false;
+          qrReady=true;
           rows = new Map(all.map((r) => [r.kind + ":" + r.target_id, r.payload]));
           sync();
           document.dispatchEvent(new Event("private-qr-changed"));
-        })().finally(() => {
+          return true;
+        })().catch(e=>{if(loading===task)qrReady=false;throw e;}).finally(() => {
           if (loading === task) loading = null;
         });
         return task.promise;
+      }
+      function invalidateQrRead(){qrRevision++;loading=null;qrReady=false;}
+      function knownWriteRejection(error){return Number(error?.status)>=400&&Number(error?.status)<500&&![408,429].includes(Number(error.status));}
+      async function reconcileQrWrite(client,user,t,desired){
+        if(uid()!==user||db()!==client)return false;
+        try{
+          const complete=await load();
+          return complete===true&&uid()===user&&db()===client&&(desired===null?!rows.has(key(t)):rows.get(key(t))===desired);
+        }catch{return false;}
       }
       function button(kind, id, name, group = [], family = "") {
         const t = { kind, id: String(id), name, group, family };
@@ -280,25 +291,30 @@
         );
         document.dispatchEvent(new CustomEvent("card-qr-shown", {detail:t}));
         content.querySelector("[data-delete]").onclick = async (e) => {
-          e.target.disabled = true;
+          const user=uid(),client=db(),ticket=scanToken;
+          if(!user||owner!==user)return;
+          const currentDialog=()=>uid()===user&&db()===client&&dialog.open&&ticket===scanToken;
+          e.target.disabled=true;
+          if(!qrReady){try{if(await load()!==true||!currentDialog()){e.target.disabled=false;return;}}catch(error){if(currentDialog()){content.querySelector("[role=status]").textContent=err(error);e.target.disabled=false;}return;}}
+          invalidateQrRead();
           try {
-            const r = await db().rpc("card_qr_delete", {
-              p_kind: t.kind,
-              p_target: t.id,
-            });
-            if (r.error) throw r.error;
-            rows.delete(key(t));
-            sync();
-            document.dispatchEvent(new Event("private-qr-changed"));
-            targets = targets.filter((x) => key(x) !== key(t));
-            if (!targets.length) dialog.close();
-            else {
-              current = Math.min(current, targets.length - 1);
-              draw();
-            }
-          } catch (error) {
-            content.querySelector("[role=status]").textContent = err(error);
-            e.target.disabled = false;
+            let confirmed=false;
+            try{
+              const r=await client.rpc("card_qr_delete",{p_kind:t.kind,p_target:t.id});
+              if(r.error)throw {...r.error,status:r.status};
+              confirmed=true;
+            }catch(error){if(knownWriteRejection(error)){void load().catch(()=>{});throw error;}confirmed=await reconcileQrWrite(client,user,t,null);if(confirmed)window.CARD_DIAGNOSTICS?.saveOutcome?.(error,"saved");}
+            if(uid()!==user||db()!==client)return;
+            if(!confirmed)throw Error("削除結果を確認できません。登録状況を読み直してください。");
+            invalidateQrRead();rows.delete(key(t));
+            // A later read re-enables deletion for other targets.
+            void load().catch(()=>{});
+            sync();document.dispatchEvent(new Event("private-qr-changed"));
+            if(!currentDialog())return;
+            targets=targets.filter(x=>key(x)!==key(t));
+            if(!targets.length)dialog.close();else{current=Math.min(current,targets.length-1);draw();}
+          }catch(error){
+            if(currentDialog()){content.querySelector("[role=status]").textContent=err(error);e.target.disabled=false;}
           }
         };
       }
@@ -307,7 +323,8 @@
           token = ++scanToken;
         if (!u || !dialog.open || document.hidden) return;
         updateCompatibilityNote(onRead ? null : t);
-        const status = await db().rpc("card_qr_status");
+        const c=db();
+        const status=await window.CARD_NETWORK.readResult(()=>c.rpc("card_qr_status"),()=>uid()===u&&db()===c&&token===scanToken&&dialog.open);
         if (uid() !== u || token !== scanToken || !dialog.open || document.hidden) return;
         if (status.error) throw status.error;
         if (status.data?.limit != null && status.data.count >= status.data.limit) {
@@ -363,30 +380,32 @@
             if (binaryScan ? result?.binaryData?.length : result?.data) {
               captureFooter.replaceChildren();
               stop();
+              const writeTicket=scanToken,writeClient=db();
               message("QRコードを保存しています…");
               try {
                 if (uid() !== u) throw Error("ログイン");
                 if (onRead) {
                   await onRead(result.data);
-                  if (uid() === u) dialog.close();
+                  if(uid()===u&&db()===writeClient&&scanToken===writeTicket&&dialog.open)dialog.close();
                   return;
                 }
                 const payload = binaryScan ? encodePrimagiScan(result) : result.data;
                 if (!payload) throw Error("このQRコードは保存できません");
-                const r = await db().rpc("card_qr_save", {
-                  p_kind: t.kind,
-                  p_target: t.id,
-                  p_payload: payload,
-                });
-                if (r.error) throw r.error;
-                if (uid() !== u) return;
-                window.CARD_UI_MOTION?.expectRows(manager.querySelector("[data-entries]"), managedRows.map(row => row.kind + ":" + row.target_id));
-                rows.set(key(t), payload);
-                sync();
-                document.dispatchEvent(new Event("private-qr-changed"));
-                show(t);
+                const c=writeClient;invalidateQrRead();
+                let confirmed=false;
+                try {
+                  const r=await c.rpc("card_qr_save",{p_kind:t.kind,p_target:t.id,p_payload:payload});
+                  if(r.error)throw {...r.error,status:r.status};
+                  confirmed=true;
+                }catch(error){if(knownWriteRejection(error)){void load().catch(()=>{});throw error;}confirmed=await reconcileQrWrite(c,u,t,payload);if(confirmed)window.CARD_DIAGNOSTICS?.saveOutcome?.(error,"saved");}
+                if(uid()!==u||db()!==c)return;
+                if(!confirmed)throw Error("保存結果を確認できません。登録状況を読み直してください。");
+                invalidateQrRead();rows.set(key(t),payload);
+                sync();document.dispatchEvent(new Event("private-qr-changed"));
+                void load().catch(()=>{});
+                if(dialog.open&&uid()===u&&scanToken===writeTicket)show(t);
               } catch (e) {
-                showError(e);
+                if(uid()===u&&db()===writeClient&&scanToken===writeTicket&&dialog.open)showError(e);
               }
               return;
             }
@@ -407,19 +426,21 @@
         const b = e.target.closest("[data-private-qr]");
         if (!b) return;
         e.preventDefault();
-        if (!uid()) return;
+        const user=uid(),c=db();
+        if (!user) return;
         const t = JSON.parse(b.dataset.privateQr);
         dialog.showModal();
         message("確認しています…");
         try {
           await ensureLibraries();
-          await load();
+          if(await load()!==true||uid()!==user||db()!==c||!dialog.open)return;
           if (rows.has(key(t))) show(t);
           else await scan(t);
         } catch (error) {
-          showError(error);
+          if(uid()===user&&db()===c&&dialog.open)showError(error);
         }
       });
+      window.addEventListener("online",()=>{if(uid()&&!qrReady)void load().catch(()=>{});});
       new MutationObserver(sync).observe(document.body, {
         childList: true,
         subtree: true,
@@ -650,7 +671,7 @@
       }
       async function openInformation(row) {
         const user = uid();
-        if (!user || user !== managerOwner || managing) return;
+        if (!user || user !== managerOwner || managing || !managerReady) return;
         informationRow = row;
         const request = ++informationRequest;
         const current = () =>
@@ -822,7 +843,7 @@
         if (quotaFlight?.user === user && quotaFlight.client === client) return quotaFlight.promise;
         const flight = { user, client, promise: null };
         flight.promise = (async () => {
-          const result = await client.rpc("card_qr_status");
+          const result = await window.CARD_NETWORK.readResult(()=>client.rpc("card_qr_status"),()=>uid()===user&&db()===client);
           if (result.error) throw result.error;
           const value = result.data;
           if (
@@ -872,7 +893,7 @@
       async function refreshManagerQuota(user, request, quiet = false) {
         const quotaRequest = ++managerQuotaRequest;
         const root = manager.querySelector(".qr-manager-summary");
-        if (!quiet || !root.querySelector(".qr-quota-meter")) root.textContent = "登録数を確認しています…";
+        if (!root.querySelector(".qr-quota-meter")) root.textContent = "登録数を確認しています…";
         try {
           const value = await quotaStatus();
           if (
@@ -883,7 +904,7 @@
             !manager.open
           )
             return;
-          root.replaceChildren();
+          root.replaceChildren();root.removeAttribute("title");
           const n = (v) => v.toLocaleString("ja-JP");
           const heading = document.createElement("p");
           heading.className = "qr-quota-heading";
@@ -923,37 +944,46 @@
           }
         } catch (error) {
           if (user === uid() && request === managerRequest && quotaRequest === managerQuotaRequest && manager.open)
-            root.textContent = window.CARD_ERROR.message(error);
+            {if(root.querySelector(".qr-quota-meter")){root.title="最新の登録数を確認できません。";const note=document.createElement("small");note.textContent="最新の登録数を確認できません。";root.querySelector("[data-quota-stale]")?.remove();note.dataset.quotaStale="";root.append(note);}else root.textContent=window.CARD_ERROR.message(error);}
         }
       }
       async function removeManaged(row) {
-        const user = uid();
-        if (!user || user !== managerOwner || managing) return false;
-        if (!(await confirmRemoval(row.name)) || uid() !== user) return false;
-        managing = true;
+        const user = uid(), c=db();
+        if (!user || user !== managerOwner || managing || !managerReady) return false;
+        if (!(await confirmRemoval(row.name)) || uid() !== user || db()!==c || !managerReady) return false;
+        managing = true;invalidateQrRead();
         try {
           const result =
             row.kind === "save"
-              ? await db().rpc("card_save_code_delete", { p_id: row.target_id })
-              : await db().rpc("card_qr_delete", {
+              ? await c.rpc("card_save_code_delete", { p_id: row.target_id })
+              : await c.rpc("card_qr_delete", {
                   p_kind: row.kind,
                   p_target: row.target_id,
                 });
           if (result.error) throw result.error;
-          if (uid() !== user) return false;
+          if (uid() !== user || db()!==c) return false;
           const node = [...manager.querySelectorAll("[data-motion-row]")].find(n => n.dataset.motionRow === row.kind + ":" + row.target_id);
           const restoreRow = await window.CARD_UI_MOTION?.depart(node, true);
           try {
-            if (uid() !== user) return false;
+            if (uid() !== user || db()!==c) return false;
             await load();
             await reloadManager();
           } finally { restoreRow?.(); }
           return true;
+        } catch(error) {
+          if(uid()!==user||db()!==c)return false;
+          invalidateQrRead();
+          // Never resend a deletion whose response was lost.
+          const ok=await reloadManager();
+          if(ok===true&&!managedRows.some(r=>r.kind===row.kind&&String(r.target_id)===String(row.target_id))){
+            void load().catch(()=>{});return true;
+          }
+          throw error;
         } finally {
           managing = false;
         }
       }
-      let managerFilter = "all";
+      let managerFilter = "all", managerReady=false;
       function tagKey(row) {
         if (row.kind === "save")
           return row.series === "friend"
@@ -1061,31 +1091,31 @@
           empty.textContent = managerFilter === "all" ? "QRコードはまだ登録されていません。" : "このシリーズのQRコードはありません。";
           root.append(empty);
         }
-        manager.querySelector("[data-delete-all]").disabled = !managedRows.some(
+        manager.querySelector("[data-delete-all]").disabled = !managerReady || !managedRows.some(
           (r) => r.kind !== "save",
         );
       }
       async function reloadManager() {
         const user = uid(),
           request = ++managerRequest;
-        if (!user || !manager.open) return;
+        if (!user || !manager.open) return false;
+        const c=db(),current=()=>uid()===user&&db()===c&&request===managerRequest&&manager.open;
+        managerReady=false;
         managerStatus.textContent = "読み込んでいます…";
         manager.querySelector("[data-delete-all]").disabled = true;
         try {
           const all = [];
           for (let offset = 0; ; offset += 500) {
-            const r = await db().rpc("card_qr_registered_list", {
-              p_offset: offset,
-            });
+            const r=await window.CARD_NETWORK.readResult(()=>c.rpc("card_qr_registered_list",{p_offset:offset}),current);
             if (r.error || !Array.isArray(r.data)) throw r.error || Error();
             all.push(...r.data);
-            if (uid() !== user || request !== managerRequest || !manager.open) return;
+            if(!current())return false;
             if (r.data.length < 500) break;
           }
-          if (uid() !== user || request !== managerRequest || !manager.open) return;
+          if(!current())return false;
           const resolved = window.CARD_ALL ? await window.CARD_ALL.enrichQrRows(all) : all;
-          if (uid() !== user || request !== managerRequest || !manager.open) return;
-          managerOwner = user;
+          if(!current())return false;
+          managerOwner = user;managerReady=true;
           managedRows = resolved.map((row) => {
             if (row.kind !== "card" || !window.CARD_VISIBILITY?.mask) return row;
             const masked = window.CARD_VISIBILITY.mask([{ id: row.target_id, name: row.name }])[0];
@@ -1104,45 +1134,51 @@
             information.close();
           void refreshManagerQuota(user, request);
           managerStatus.textContent = "";
+          return true;
         } catch (e) {
-          if (uid() === user && request === managerRequest) {
-            managedRows = [];
-            managerOwner = null;
-            manager.querySelector("[data-entries]").replaceChildren();
-            managerStatus.textContent = err(e);
+          if (current()) {
+            managerReady=false;
+            if(managerOwner!==user){managedRows=[];managerOwner=null;manager.querySelector("[data-entries]").replaceChildren();}
+            managerStatus.textContent = "最新の登録状況を確認できません。表示内容は前回取得時のものです。";
+            manager.querySelector("[data-delete-all]").disabled=true;
           }
+          return false;
         }
       }
       manager.addEventListener("close", () => {
         if (information.open) information.close();
         manager.querySelector(".qr-manager-summary").replaceChildren();
         managerRequest++;
-        managerFilter = "all";
+        managerFilter = "all";managerReady=false;
         managedRows = [];
         managerOwner = null;
         manager.querySelector("[data-entries]").replaceChildren();
       });
       manager.querySelector("[data-delete-all]").onclick = async (event) => {
-        const user = uid();
-        if (!user || user !== managerOwner || managing) return;
+        const user = uid(),c=db();
+        if (!user || user !== managerOwner || managing || !managerReady) return;
         if (
           !(await confirmRemoval(
             "セーブコード・フレカを除く、すべての登録済みQRコードを削除します。絞り込みに関係なく削除します。所持記録・セーブコード・フレカは残ります。",
           )) ||
-          uid() !== user
+          uid() !== user || db()!==c
         )
           return;
-        managing = true;
+        managing = true;invalidateQrRead();
         event.target.disabled = true;
         try {
-          const result = await db().rpc("card_qr_delete_all");
+          const result = await c.rpc("card_qr_delete_all");
           if (result.error) throw result.error;
-          if (uid() !== user) return;
+          if (uid() !== user || db()!==c) return;
           await load();
           await reloadManager();
           managerStatus.textContent = "セーブコード・フレカを除くQRコードを削除しました。";
         } catch (e) {
-          if (uid() === user) managerStatus.textContent = err(e);
+          if(uid()===user&&db()===c){
+            invalidateQrRead();const ok=await reloadManager();
+            if(uid()===user&&db()===c)managerStatus.textContent=ok===true&&!managedRows.some(r=>r.kind!=="save")?"削除済みであることを確認しました。":"削除結果を確認できません。再取得してから操作してください。";
+            void load().catch(()=>{});
+          }
         } finally {
           managing = false;
           if (uid() === managerOwner) renderManager();
@@ -1194,7 +1230,7 @@
           p.textContent = "QRコード登録数　ログインしてください";
           return;
         }
-        if (!quiet || !p.querySelector(".qr-quota-meter")) p.textContent = "QRコード登録数　確認中…";
+        if (!p.querySelector(".qr-quota-meter")) p.textContent = "QRコード登録数　確認中…";
         try {
           const value = await quotaStatus();
           if (request !== remainingRequest || user !== uid() || !settings.open) return;
@@ -1213,8 +1249,10 @@
           hint.textContent = (value.limit === null ? "上限なし" : "あと" + n(Math.max(0, value.limit - value.count)) + "件登録できます") + " · 登録一覧を見る";
           p.append(heading, quotaMeter(value), hint);
         } catch (error) {
-          if (request === remainingRequest && user === uid() && settings.open)
-            p.textContent = "QRコード登録数　" + err(error);
+          if (request === remainingRequest && user === uid() && settings.open){
+            if(p.querySelector(".qr-quota-meter")){p.querySelector("[data-quota-stale]")?.remove();const note=document.createElement("small");note.dataset.quotaStale="";note.textContent="最新の登録数を確認できません。";p.append(note);}
+            else p.textContent="QRコード登録数　"+err(error);
+          }
         }
       }
 
@@ -1262,7 +1300,7 @@
         if (information.open) information.close();
         remainingRequest++;
         managerRequest++;
-        managerFilter = "all";
+        managerFilter = "all";managerReady=false;
         managedRows = [];
         managerOwner = null;
         manager.querySelector("[data-entries]").replaceChildren();
@@ -1552,21 +1590,14 @@
         box.dataset.newsState = "loading";
         const request = ++token;
         try {
-          const all = [];
-          for (let offset = 0; ; offset += 100) {
-            const r = await host()
-              .client()
-              .from("card_qr_limit_notices")
-              .select("id,title,body,created_at")
-              .eq("recipient_id", user)
-              .order("created_at", { ascending: false })
-              .order("id", { ascending: false })
-              .range(offset, offset + 99);
-            if (request !== token || user !== host()?.session()?.user?.id) return;
-            if (r.error) throw r.error;
-            all.push(...r.data);
-            if (r.data.length < 100) break;
-          }
+          const client = host().client();
+          const current = () => request === token && user === host()?.session()?.user?.id && client === host()?.client() && !host()?.maintenance();
+          const r = await window.CARD_NETWORK.readResult(() => client.from("card_qr_limit_notices")
+            .select("id,title,body,created_at").eq("recipient_id",user)
+            .order("created_at",{ascending:false}).order("id",{ascending:false}).limit(5),current);
+          if (!current()) return;
+          if (r.error) throw r.error;
+          const all = r.data || [];
           box.replaceChildren();
           for (const row of all) {
             const item = document.createElement("details");
@@ -1603,10 +1634,11 @@
           if (request === token) loading = false;
         }
       }
+      window.addEventListener("online", () => refresh(true));
       window.CARD_PAGE_LIFECYCLE.repeat(() => refresh(), 60000);
       window.CARD_PAGE_LIFECYCLE.watch(() => refresh());
       document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) refresh(true);
+        if (!document.hidden) refresh();
       });
     })();
 
@@ -1880,28 +1912,28 @@
       async function reload() {
         const u = uid(),
           version = ++request;
-        rows = [];
-        list.querySelector("[data-list]").replaceChildren();
+        if(rowsOwner!==u){rows=[];rowsOwner=null;list.querySelector("[data-list]").replaceChildren();}
         status.textContent = "読み込んでいます…";
-        if (!u) return;
+        if (!u) return false;
+        const c=db(),current=()=>uid()===u&&db()===c&&version===request;
         try {
           const all = [];
           for (let offset = 0; ; offset += 500) {
-            const r = await db().rpc("card_save_code_list", {
-              p_offset: offset,
-            });
+            const r=await window.CARD_NETWORK.readResult(()=>c.rpc("card_save_code_list",{p_offset:offset}),current);
             if (r.error) throw r.error;
             if (!Array.isArray(r.data)) throw Error("登録情報を読み込めませんでした");
+            if(!current())return false;
             all.push(...r.data);
             if (r.data.length < 500) break;
           }
-          if (u !== uid() || version !== request) return;
+          if(!current())return false;
           rowsOwner = u;
           rows = all;
           status.textContent = "";
-          render();
+          render();return true;
         } catch (e) {
-          if (u === uid() && version === request) status.textContent = error(e);
+          if(current())status.textContent="最新の登録情報を読み込めませんでした。再度お試しください。";
+          return false;
         }
       }
       async function copy(value, button) {
@@ -1915,16 +1947,15 @@
         }
       }
       async function remove(row) {
-        const u = uid();
+        const u = uid(),c=db();
         if (!u || u !== rowsOwner || busy) throw Error("ログインしてください");
         busy = true;
         try {
-          const r = await db().rpc("card_save_code_delete", { p_id: row.id });
-          if (r.error) throw r.error;
-          if (uid() !== u) return;
+          try{const r=await c.rpc("card_save_code_delete",{p_id:row.id});if(r.error)throw r.error;}catch(e){if(uid()!==u||db()!==c)return;if(await reload()!==true||rows.some(x=>String(x.id)===String(row.id)))throw Error("削除結果を確認できません。登録状況をご確認ください。");}
+          if (uid() !== u || db()!==c) return;
           const node = [...list.querySelectorAll("[data-motion-row]")].find(n => n.dataset.motionRow === String(row.id));
           await window.CARD_UI_MOTION?.depart(node, true);
-          if (uid() !== u) return;
+          if (uid() !== u || db()!==c) return;
           rows = rows.filter((x) => x.id !== row.id);
           render();
           document.dispatchEvent(new Event("private-qr-changed"));
@@ -2114,7 +2145,7 @@
       form.onsubmit = async (e) => {
         e.preventDefault();
         if (busy || !uid() || !f.qr_terms_consent.checked || !form.reportValidity()) return;
-        const u = uid(),
+        const u = uid(), c=db(),
           name = f.character_name.value.trim();
         if (!name || (f.series.value === "aipri" && !validBirthday(f))) return;
         const details = {
@@ -2127,23 +2158,26 @@
         busy = true;
         const submit = form.querySelector("[type=submit]");
         submit.disabled = true;
-        let saved = false;
+        let saved = false, uncertainAdd=false;
         try {
           await window.CARD_QR.capture(
             async (payload) => {
-              if (uid() !== u) throw Error("ログインしてください");
+              if (uid() !== u||db()!==c) throw Error("ログインしてください");
+              if(uncertainAdd)throw Error("保存結果が未確認です。この画面を閉じ、登録一覧をご確認ください。");
               if (!f.qr_terms_consent.checked) throw Error("QRコード登録規約への同意が必要です");
-              const r = await db().rpc("card_save_code_add", {
-                ...details,
-                p_payload: payload,
-              });
-              if (r.error) throw r.error;
+              let r;
+              try{r=await c.rpc("card_save_code_add",{...details,p_payload:payload});}catch(e){r={error:e,status:0};}
+              if(r.error){
+                if(r.status>=400&&r.status<500&&![408,429].includes(r.status))throw r.error;
+                uncertainAdd=true;await reload();
+                throw Error("保存結果を確認できません。この画面を閉じ、重複登録を避けるため一覧をご確認ください。");
+              }
               saved = true;
               document.dispatchEvent(new Event("private-qr-changed"));
             },
             { allowManualURL: true },
           );
-          if (saved && uid() === u) {
+          if (saved && uid() === u && db()===c) {
             window.CARD_UI_MOTION?.expectRows(list.querySelector("[data-list]"), rows.map(row => String(row.id)));
             selectedType = details.p_series;
             formDialog.close();
@@ -2217,23 +2251,23 @@
         if (busy || !editing || uid() !== rowsOwner || !validBirthday(birthdayForm.elements))
           return;
         const row = editing,
-          u = uid(),
+          u = uid(), c=db(),
           birthday = readBirthday(birthdayForm.elements);
         busy = true;
         const submit = birthdayForm.querySelector('[type="submit"]');
         submit.disabled = true;
         try {
-          const result = await db().rpc("card_save_code_birthday", {
+          const result = await c.rpc("card_save_code_birthday", {
             p_id: row.id,
             p_birthday: birthday,
           });
           if (result.error) throw result.error;
-          if (uid() !== u || editing !== row) return;
+          if (uid() !== u || db()!==c || editing !== row) return;
           row.birthday = birthday;
           render();
           birthdayDialog.close();
         } catch (e) {
-          if (uid() === u) birthdayForm.querySelector("[data-status]").textContent = error(e);
+          if(uid()===u&&db()===c){const ok=await reload();if(ok&&rows.some(x=>String(x.id)===String(row.id)&&(x.birthday||null)===birthday)){birthdayDialog.close();}else{birthdayForm.querySelector("[data-status]").textContent="保存結果を確認できません。登録状況をご確認ください。";}}
         } finally {
           busy = false;
           submit.disabled = false;

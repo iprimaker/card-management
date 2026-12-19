@@ -34,6 +34,7 @@
             card.kind,
             card.quantity,
             card.code,
+            card.name,
             card.priority,
           ]),
         ]);
@@ -66,11 +67,13 @@
       function loadImage(url, timeout = 25000) {
         return new Promise((resolve, reject) => {
           const image = new Image();
+          let settled=false;
           const timer = setTimeout(
-            () => finish(Error("画像の読み込みがタイムアウトしました。")),
+            () => finish(Object.assign(Error("画像の読み込みがタイムアウトしました。"),{name:"TimeoutError"})),
             timeout,
           );
           function finish(error) {
+            if(settled)return;settled=true;
             clearTimeout(timer);
             image.onload = image.onerror = null;
             if (error) {
@@ -147,13 +150,17 @@
             if (navigator.onLine === false) break;
           }
           try {
-            return await exportImage(source, attempt ? 10000 : 25000);
+            const image=await exportImage(source, attempt ? 10000 : 25000);
+            if(!current())throw Object.assign(Error("画像の作成を中止しました。"),{name:"AbortError"});
+            return image;
           } catch (error) {
             lastError = error;
             if (error.retryable === false || error.name === "AbortError" || error.name === "TypeError")
               throw error;
           }
         }
+        if(!current())throw Object.assign(Error("画像の作成を中止しました。"),{name:"AbortError"});
+        if(lastError)window.CARD_DIAGNOSTICS?.report({name:lastError.name},{operation:"image_export",stage:"image"});
         throw lastError || Error("画像を読み込めませんでした。通信状態を確認してください。");
       }
 
@@ -280,7 +287,9 @@
         const rows = Math.ceil(cards.length / COLS);
         const canvas = document.createElement("canvas");
         canvas.width = WIDTH;
-        canvas.height = HEADER + rows * CELL_HEIGHT + (rows - 1) * GAP + MARGIN + 38;
+        const height=HEADER+rows*CELL_HEIGHT+(rows-1)*GAP+MARGIN+38;
+        if(height>8192||WIDTH*height>16777216){canvas.width=canvas.height=1;throw Error("画像のサイズが大きすぎます。件数を減らしてください。");}
+        canvas.height=height;
         const context = canvas.getContext("2d", { alpha: false });
         if (!context)
           throw Error("画像を作成できません。このブラウザでは画像出力を利用できません。");

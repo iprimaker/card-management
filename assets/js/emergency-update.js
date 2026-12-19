@@ -10,7 +10,7 @@
   const required = p => p?.enabled===true&&version(p.min_build)&&older(window.CARD_BUILD,p.min_build);
   function busy(){
     const focus=document.activeElement;
-    return saves>0||document.hidden||navigator.onLine===false||window.CARD_SYSTEM_NOTICE?.busy?.()||window.CARD_NOTICE_CONTEXT?.().busy||
+    return saves>0||window.CARD_QUANTITY_RECOVERY?.busy?.()||document.hidden||navigator.onLine===false||window.CARD_SYSTEM_NOTICE?.busy?.()||window.CARD_NOTICE_CONTEXT?.().busy||
       !!document.querySelector('dialog[open]')||!!(focus?.matches('input,textarea,select,[contenteditable=true]')&&(focus.value||focus.isContentEditable));
   }
   async function json(url,options={}){const r=await fetch(url,{...options,cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('unavailable');return r.json();}

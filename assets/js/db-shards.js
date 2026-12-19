@@ -43,6 +43,7 @@
     "card_verse_catalog_related_count",
     "card_primagi_catalog_counts",
     "card_album_registration_feed",
+    "card_album_registration_notices_v182",
     "card_guest_browse_status",
     "card_album_maintenance_warning_schedule",
   ]);

@@ -5,7 +5,7 @@
   const refreshInterval = 5 * 60 * 1000;
   const scopes = new Set(['encore', 'onegai', 'aipri', 'verse-onegai', 'verse-himitsu', 'primagi', 'verse-primagi', 'all']);
   const memory = new Set(), queued = new Map();
-  let entries = [], flight, nextCheck = 0, failures = 0;
+  let entries = [], flight, nextCheck = 0, failures = 0, legacyUntil = 0;
   const seenKey = (entry, series) => 'card-registration-notice:' + entry.id + ':' + series;
   function seen(entry, series) {
     const key = seenKey(entry, series);
@@ -65,27 +65,59 @@
       onLocalAcknowledge: () => consume(items, series),
     });
   }
-  async function refresh() {
+  const lightRPC = 'card_album_registration_notices_v182';
+  const legacyRPC = 'card_album_registration_feed';
+  async function requestPage(rpc, cursor) {
+    if (document.hidden || navigator.onLine === false) throw Error('Registration refresh deferred');
+    const response = await fetch('https://dwhlljqfredkiijrimwe.supabase.co/rest/v1/rpc/' + rpc, {
+      method: 'POST', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(8000),
+      headers: { apikey: 'sb_publishable_DI0p9r9UnHDZXryphpWCxg_ZhO8Bc8u', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_before: cursor, p_limit: 50 }),
+    });
+    if (!response.ok) {
+      const error = await response.json().catch(() => null);
+      // Only an explicitly missing RPC permits legacy fallback. Never bypass a
+      // disabled catalog, an authorization failure or a temporary outage.
+      if (rpc === lightRPC && ((response.status === 404 && error?.code === 'PGRST202') ||
+          (response.status === 404 && error?.code === '42883'))) return null;
+      throw Object.assign(Error('Registration feed unavailable'), { status: response.status });
+    }
+    const data = await response.json();
+    if (!Array.isArray(data?.updates)) throw Error('Invalid registration feed');
+    return data;
+  }
+  async function collect(rpc) {
     const collected = [], cursors = new Set();
     let cursor = null;
     do {
-      if (document.hidden || navigator.onLine === false) throw new Error('Registration refresh deferred');
-      const response = await fetch('https://dwhlljqfredkiijrimwe.supabase.co/rest/v1/rpc/card_album_registration_feed', {
-        method: 'POST', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(8000),
-        headers: { apikey: 'sb_publishable_DI0p9r9UnHDZXryphpWCxg_ZhO8Bc8u', 'Content-Type': 'application/json' },
-        body: JSON.stringify({ p_before: cursor, p_limit: 50 }),
-      });
-      if (!response.ok) throw new Error('Registration feed unavailable');
-      const data = await response.json();
-      if (!Array.isArray(data?.updates)) throw new Error('Invalid registration feed');
-      const page = data.updates.filter(entry => entry && /^(?:\d+)$/.test(String(entry.id)));
+      const data = await requestPage(rpc, cursor);
+      if (data === null) return null;
+      const page = data.updates.filter(entry => entry && /^(?:\d+)$/.test(String(entry.id)) &&
+        Number.isFinite(Date.parse(entry.updated_on)) && typeof entry.summary === 'string');
+      if (page.length !== data.updates.length) throw Error('Invalid registration entry');
       collected.push(...page);
-      // The feed orders new additions by updated_on DESC, then historical snapshots.
-      if (!page.length || page.some(entry => /既存登録分/u.test(entry.summary || '') || Date.parse(entry.updated_on) + duration <= Date.now())) break;
+      // Legacy history is sorted by sort group, then date. The dedicated
+      // endpoint already excludes snapshots, future and expired entries.
+      if (!page.length || (rpc === legacyRPC && page.some(entry =>
+        /既存登録分/u.test(entry.summary || '') || Date.parse(entry.updated_on) + duration <= Date.now()))) break;
       cursor = data.next_before ?? null;
-      if (cursor !== null && cursors.has(String(cursor))) throw new Error('Repeated registration cursor');
+      if (cursor !== null && (!/^(?:\d+)$/.test(String(cursor)) || cursors.has(String(cursor))))
+        throw Error('Invalid registration cursor');
       cursors.add(String(cursor));
     } while (cursor !== null);
+    return collected;
+  }
+  async function refresh() {
+    let collected;
+    if (Date.now() < legacyUntil) collected = await collect(legacyRPC);
+    else {
+      collected = await collect(lightRPC);
+      if (collected === null) {
+        // Staged application and old database remain compatible during rollout.
+        legacyUntil = Date.now() + 30 * 60 * 1000;
+        collected = await collect(legacyRPC);
+      }
+    }
     entries = collected;
     const published = new Set(entries.map(entry => String(entry.id)));
     for (const [id, ids] of queued) {
@@ -105,7 +137,13 @@
       failures = 0;
       const current = window.CARD_NOTICE_CONTEXT?.();
       if (!document.hidden && current?.ready && scopes.has(current.series)) enqueue(current.series);
-    }).catch(() => {
+    }).catch(error => {
+      if (error?.status === 401 || error?.status === 403) {
+        // Permission or public-state rejection is distinct from a network error.
+        entries = [];
+        for (const id of queued.keys()) window.CARD_SYSTEM_NOTICE.remove(id);
+        queued.clear();
+      }
       // Optional announcement failures must not interrupt card viewing or saving.
       nextCheck = Date.now() + Math.min(30 * 60 * 1000, refreshInterval * 2 ** failures++);
     }).finally(() => { flight = null; });

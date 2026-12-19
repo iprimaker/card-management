@@ -5,19 +5,71 @@
  const choices={startup:['previous','edit','view','qr'],prefetch:['low','normal','high'],tap:['detail','qr'],qrSize:['small','normal','large','max'],delay:['500','800','1200'],initialSide:['front','previous'],qrInfo:['code','name','detail']};
  const device=new Set(['prefetch','qrSize','wake']);
  const normalize=raw=>{const input={...raw};if(!['20','50','100','all'].includes(input.pageSize)){const old=['pageOnegai','pageHimitsu','pageAikatsu','pageVerse','pagePrimagi'].map(k=>input[k]).filter(v=>['20','50','100','all'].includes(v));input.pageSize=old.find(v=>v!=='20')||old[0]||'20';}return Object.fromEntries(Object.entries(defaults).map(([k,v])=>[k,typeof v==='boolean'?typeof input?.[k]==='boolean'?input[k]:v:(choices[k]||['20','50','100','all']).includes(input?.[k])?input[k]:v]));};
- let saveFailed=false;
- let state={...defaults},owner='',client=null,generation=0,ready=false,pending={},loading=null,saving=false,groupsReady=false,startupApplied=false,lastPageScope='',presets=[],scheduled=false,wakeLock=null,wakeFlight=false,wakeRetryAt=0;
+ let uncertain=null, uncertainError=null;
+ let state={...defaults},owner='',client=null,generation=0,ready=false,pending={},loading=null,saving=null,groupsReady=false,startupApplied=false,lastPageScope='',presets=[],scheduled=false,wakeLock=null,wakeFlight=false,wakeRetryAt=0;
  const $=id=>document.getElementById(id), host=()=>window.CARD_SHARE_HOST, identity=()=>{const s=host()?.session?.();return s?.user?.id?String(window.CARD_DB?.key||'')+':'+s.user.id:'';};
  const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
  const notify=s=>host()?.toast?.(s);
  function status(s){const el=$('advanced-settings-status');if(el)el.textContent=s;}
- function cache(){if(!owner)return;try{localStorage.setItem('card-album-extra:'+owner,JSON.stringify(state));}catch{}}
+ function cache(){if(!owner||uncertain||Object.keys(pending).length)return;try{localStorage.setItem('card-album-extra:'+owner,JSON.stringify(state));}catch{}}
  function deviceSettings(){try{return JSON.parse(localStorage.getItem('card-album-device-settings')||'{}');}catch{return {};}}
  function apply(){document.body?.classList.toggle('album-hide-top-counts',state.hideTop);updateControls();document.dispatchEvent(new CustomEvent('card-advanced-settings-changed'));document.dispatchEvent(new CustomEvent('card-ui-settings-changed'));schedule();}
- async function flush(){if(saving||!ready||!owner||!Object.keys(pending).length)return;saving=true;saveFailed=false;const ticket=generation,patch={...pending};pending={};status('保存中…');try{const r=await client.rpc('card_album_extra_save',{p_patch:patch});if(ticket!==generation)return;if(r.error)throw r.error;state=normalize({...r.data,...deviceSettings(),...pending});cache();status(Object.keys(pending).length?'保存中…':'保存しました');apply();}catch{if(ticket===generation){saveFailed=true;pending={...patch,...pending};status('保存できませんでした。再接続時に再試行します。');}}finally{saving=false;if(Object.keys(pending).length&&!saveFailed)void flush();}}
+ async function readAccountSettings(c,user,current){
+  const r=await window.CARD_NETWORK.readResult(()=>c.from('card_album_extra_preferences').select('settings').eq('user_id',user).maybeSingle(),current);
+  if(r.error)throw r.error;return normalize(r.data?.settings||{});
+ }
+ async function flush(){
+  if(saving||!ready||!owner||document.hidden||navigator.onLine===false||(!uncertain&&!Object.keys(pending).length))return;
+  const job={ticket:generation,owner,client,user:host()?.session()?.user?.id};saving=job;
+  const current=()=>saving===job&&job.ticket===generation&&identity()===job.owner&&host()?.client?.()===job.client;
+  const reconcile=async()=>{
+   const attempted=uncertain;
+   const remote=await readAccountSettings(job.client,job.user,current);
+   if(!current())return;
+   const matched=Object.entries(attempted).every(([k,v])=>remote[k]===v);
+   if(matched)window.CARD_DIAGNOSTICS?.saveOutcome?.(uncertainError,"saved");
+   uncertain=null;uncertainError=null;state=normalize({...remote,...deviceSettings(),...pending});cache();apply();
+   status(matched?'保存を確認しました':'サーバーの最新設定を反映しました。必要に応じて設定し直してください。');
+  };
+  try{
+   if(uncertain)await reconcile();
+   if(!current()||!Object.keys(pending).length)return;
+   const patch={...pending};pending={};uncertain=patch;status('保存中…');
+   try{
+    const r=await job.client.rpc('card_album_extra_save',{p_patch:patch});
+    if(!current())return;
+    if(r.error||!r.data||typeof r.data!=='object')throw r.error||Error('Invalid settings response');
+    uncertain=null;state=normalize({...r.data,...deviceSettings(),...pending});cache();apply();
+    status(Object.keys(pending).length?'保存中…':'保存しました');
+   }catch(error){if(current()){uncertainError=error;await reconcile();}}
+  }catch{if(current())status('保存結果を確認できません。再接続時にサーバーの設定を確認します。');}
+  finally{if(saving===job){saving=null;if(!uncertain&&Object.keys(pending).length&&currentOwner(job))void flush();}}
+ }
+ const currentOwner=job=>job.ticket===generation&&identity()===job.owner&&host()?.client?.()===job.client;
  function statusText(){return $('advanced-settings-status')?.textContent||'';}
- function set(k,v){if(!(k in defaults))return;state=normalize({...state,[k]:v});if(device.has(k)){try{const d=deviceSettings();d[k]=state[k];localStorage.setItem('card-album-device-settings',JSON.stringify(d));status('この端末に保存しました');}catch{status('この端末に保存できませんでした');}}else{pending[k]=state[k];cache();void flush();}apply();if(k==='startup')startupApplied=true;if(k.startsWith('page'))lastPageScope='';}
- async function sync(force=false){const id=identity();if(id===owner&&!force)return;const previousPending=id===owner?{...pending}:{};if(loading)loading=null;generation++;presetDialog?.close();owner=id;client=host()?.client?.();ready=false;pending=previousPending;presets=[];managerSeries='';startupApplied=false;lastPageScope='';state=normalize(deviceSettings());releaseWake();if(!owner){apply();return;}try{state=normalize({...JSON.parse(localStorage.getItem('card-album-extra:'+owner)||'{}'),...deviceSettings(),...pending});}catch{}apply();const ticket=generation;loading=(async()=>{try{const r=await client.from('card_album_extra_preferences').select('settings').eq('user_id',host().session().user.id).maybeSingle();if(ticket!==generation)return;if(r.error)throw r.error;state=normalize({...r.data?.settings,...deviceSettings(),...pending});ready=true;cache();status('');apply();void flush();}catch{if(ticket===generation)status('追加設定を取得できませんでした。再接続時に再試行します。');}finally{if(ticket===generation)loading=null;}})();}
+ function set(k,v){if(!(k in defaults)||(!device.has(k)&&(!ready||identity()!==owner)))return;state=normalize({...state,[k]:v});if(device.has(k)){try{const d=deviceSettings();d[k]=state[k];localStorage.setItem('card-album-device-settings',JSON.stringify(d));status('この端末に保存しました');}catch{status('この端末に保存できませんでした');}}else{pending[k]=state[k];void flush();}apply();if(k==='startup')startupApplied=true;if(k.startsWith('page'))lastPageScope='';}
+ async function sync(force=false){
+  const id=identity(),nextClient=host()?.client?.(),same=id===owner&&client===nextClient;
+  if(same&&(!force||loading||saving))return;
+  if(!same){
+   generation++;presetDialog?.close();owner=id;client=nextClient;ready=false;
+   pending={};uncertain=null;uncertainError=null;saving=null;loading=null;presets=[];managerSeries='';startupApplied=false;lastPageScope='';
+   state=normalize(deviceSettings());releaseWake();
+   if(!owner){apply();return;}
+   try{state=normalize({...JSON.parse(localStorage.getItem('card-album-extra:'+owner)||'{}'),...deviceSettings()});}catch{}
+   apply();
+  }
+  if(!owner||!client)return;
+  const job={ticket:generation,owner,client,user:host()?.session()?.user?.id};
+  const current=()=>currentOwner(job);
+  loading=job;
+  try{
+   const remote=await readAccountSettings(job.client,job.user,current);
+   if(!current())return;
+   state=normalize({...remote,...deviceSettings(),...pending});ready=true;cache();status('');apply();void flush();
+  }catch{if(current())status('追加設定を取得できませんでした。再接続時に確認します。');}
+  finally{if(loading===job)loading=null;}
+ }
  const edition=c=>{const raw=c.series?.length?c.series:c.appearances?.map(a=>a.series)||c.details?.['弾数']||[];return (Array.isArray(raw)?raw:[raw]).filter(Boolean)[0]||'その他';};
  function order(rows,favorite=()=>false){if(!state.favoriteFirst&&!state.groupSeries)return rows;const positions=new Map();rows.forEach(c=>{const key=edition(c);if(!positions.has(key))positions.set(key,positions.size);});return rows.map((c,i)=>({c,i})).sort((a,b)=>(state.groupSeries?positions.get(edition(a.c))-positions.get(edition(b.c)):0)||(state.favoriteFirst?Number(favorite(b.c))-Number(favorite(a.c)):0)||a.i-b.i).map(x=>x.c);}
  function rateAllowed(c){const meta=[c.variant,c.rarity,c.group,c.category,window.CARD_VISIBILITY?.inferredRarity?.(c),c._visibility?.reason,...(Array.isArray(c.series)?c.series:[]),...(c.appearances||[]).map(a=>a.group),...Object.values(c.details||{}).flat()].filter(v=>typeof v==='string');const v=c._visibility||{};return !(!state.includeParallel&&(v.reason==='parallel'||meta.some(x=>/パラレル|^parallel$/i.test(x))))&&!(!state.includeSecret&&(v.reason==='secret'||meta.some(x=>/シークレット|^SEC$|^secret$/i.test(x))))&&!(!state.includePromo&&meta.some(x=>/プロモ|^promo(?:tional)?$/i.test(x)))&&!(!state.includeFuture&&(v.reason==='prerelease'||Date.parse(c.release_date||c.releaseDate||'')>Date.now()));}
@@ -27,7 +79,7 @@
  function prefetch(rows,image){if(document.hidden||state.prefetch==='low')return;const max=state.prefetch==='high'?24:8;let index=0,active=0;const ticket=generation;const next=()=>{while(active<2&&index<Math.min(rows.length,max)&&ticket===generation&&!document.hidden&&state.prefetch!=='low'){const src=image(rows[index++]);if(!src||!/^https?:\/\//.test(src)||prefetched.has(src))continue;prefetched.add(src);if(prefetched.size>300)prefetched.delete(prefetched.values().next().value);active++;const img=new Image();img.decoding='async';img.onload=img.onerror=()=>{active--;next();};img.src=src;}};next();}
  function initialSide(id,back){if(!back||state.initialSide!=='previous')return 0;try{return sessionStorage.getItem('card-album-side:'+owner+':'+id)==='1'?1:0;}catch{return 0;}}
  function rememberSide(id,side){try{sessionStorage.setItem('card-album-side:'+owner+':'+id,String(side));}catch{}}
- const api={initialSide,rememberSide,get:k=>state[k],set,normalize,order,rates,heading,prefetch,edition};window.CARD_ADVANCED_SETTINGS=Object.freeze(api);
+ const api={busy:()=>!!saving||Object.keys(pending).length>0,initialSide,rememberSide,get:k=>state[k],set,normalize,order,rates,heading,prefetch,edition};window.CARD_ADVANCED_SETTINGS=Object.freeze(api);
  const defs=[
  ['display','表示・一覧',[
  ['hideTop','トップの所持数を隠す','総所持数とシリーズ別の内訳を非表示にします。'],['favoriteFirst','お気に入りを先頭に表示する','選択中の並び順を区分内で維持します。'],['groupSeries','弾ごとの区切り見出しを表示する','弾単位でまとめ、その中で選択中の並び順を適用します。'],
@@ -44,7 +96,7 @@
  function groupIcon(i){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">'+['<rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/>','<path d="M8 13V5a2 2 0 0 1 4 0v7-2a2 2 0 0 1 4 0v2a2 2 0 0 1 4 0v4c0 4-3 6-6 6h-2c-2 0-3-1-4-3l-3-5a2 2 0 0 1 3-2l2 2"/>','<path d="M3 3h6v6H3zM15 3h6v6h-6zM3 15h6v6H3zM15 15h2v2h4v4h-6zM12 3v4M3 12h5M12 12v5"/>','<path d="M4 3v17h17M8 16v-5M13 16V7M18 16v-3"/>','<path d="M3 8a14 14 0 0 1 18 0M6 12a9 9 0 0 1 12 0M9 16a4 4 0 0 1 6 0"/><circle cx="12" cy="20" r="1"/>','<path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2zM3 10h18"/>'][i]+'</svg>';}
  function row(d){const[k,label,help,type,options]=d;return `<div class="advanced-setting-row"><div class="advanced-setting-head"><div><label for="advanced-${k}">${esc(label)}${device.has(k)?'<small>この端末</small>':''}</label>${help?'<p>'+esc(help)+'</p>':''}</div>${!type?`<button id="advanced-${k}" type="button" role="switch" data-advanced="${k}" aria-checked="false" aria-label="${esc(label)}"><span></span></button>`:''}</div>${type==='select'&&k!=='delay'?`<div id="advanced-${k}" class="advanced-segments" role="group" aria-label="${esc(label)}" style="--options:${options.length}">${options.map(([value,title])=>`<button type="button" data-advanced-choice="${k}" data-value="${value}" aria-pressed="false">${title}</button>`).join('')}</div>`:type?`<select id="advanced-${k}" data-advanced="${k}">${(type==='page'?[['20','20件'],['50','50件'],['100','100件'],['all','すべて']]:options).map(([v,t])=>`<option value="${v}">${t}</option>`).join('')}</select>`:''}</div>`;}
  function buildGroups(){const dialog=$('display-settings-dialog');if(groupsReady||!dialog||!window.CARD_UI_SETTINGS)return;const old=dialog.querySelector('.display-settings-options'),title=dialog.querySelector('.display-settings-section-title');if(!title&&!old)return;groupsReady=true;const wrap=document.createElement('div');wrap.id='advanced-setting-groups';wrap.innerHTML=defs.map(([id,title,rows],i)=>`<details class="advanced-setting-group" id="advanced-group-${id}" ${i===0?'open':''}><summary><span class="advanced-group-icon" aria-hidden="true">${groupIcon(i)}</span><span>${title}</span><span class="advanced-chevron" aria-hidden="true"></span></summary><div class="advanced-group-body">${rows.map(row).join('')}${id==='qr'?'<div class="advanced-qr-check"><p class="advanced-note">現在のサイズと情報量をサンプルで確認できます。</p><button type="button" id="advanced-qr-preview">QRの表示を確認</button></div>':''}${id==='rates'?'<p class="advanced-note">分母・分子・弾別内訳に適用します。所持記録は変更されません。</p>':''}${id==='presets'?'<p class="advanced-note">各シリーズ5件まで。シリーズを選んで保存済みの条件を管理できます。</p><button type="button" id="advanced-preset-manage">保存済みプリセットを管理</button>':''}</div></details>`).join('');(title||old).before(wrap);if(old){old.classList.remove('album-menu-modal-body');$('advanced-group-display').querySelector('.advanced-group-body').prepend(old);const play=old.querySelector('[data-display-setting="playQuantity"]')?.closest('div');if(play){const holder=document.createElement('div');holder.className='display-settings-options advanced-play-quantity';holder.append(play);$('advanced-group-operation').querySelector('.advanced-group-body').append(holder);}}title?.remove();const statusEl=document.createElement('p');statusEl.id='advanced-settings-status';statusEl.setAttribute('role','status');wrap.after(statusEl);const storageNote=dialog.querySelector('.display-settings-note');if(storageNote)storageNote.textContent='「この端末」と表示された項目以外は、アカウントに保存され、別の端末でも引き継がれます。';wrap.addEventListener('click',e=>{const choice=e.target.closest('[data-advanced-choice]');if(choice){set(choice.dataset.advancedChoice,choice.dataset.value);return;}const b=e.target.closest('button[data-advanced]');if(b)set(b.dataset.advanced,!state[b.dataset.advanced]);});wrap.addEventListener('change',e=>{if(e.target.matches('select[data-advanced]'))set(e.target.dataset.advanced,e.target.value);});$('advanced-qr-preview').onclick=async e=>{const button=e.currentTarget;button.disabled=true;try{if(!window.CARD_QR?.display)throw Error('QR機能を読み込めませんでした。');await window.CARD_QR.display('CARD-ALBUM-SETTINGS-PREVIEW-NOT-FOR-GAME','表示確認用カード',null,false,{kind:'preview',id:'settings-preview'});}catch{notify('QRの表示を確認できませんでした。もう一度お試しください。');}finally{button.disabled=false;}};$('advanced-preset-manage').onclick=()=>void openPresets(null,true);updateControls();}
- function updateControls(){document.querySelectorAll('[data-advanced-choice]').forEach(b=>b.setAttribute('aria-pressed',String(state[b.dataset.advancedChoice]===b.dataset.value)));document.querySelectorAll('[data-advanced]').forEach(el=>{if(el.tagName==='SELECT')el.value=state[el.dataset.advanced];else el.setAttribute('aria-checked',String(state[el.dataset.advanced]));});}
+ function updateControls(){document.querySelectorAll('[data-advanced-choice]').forEach(b=>{b.disabled=!device.has(b.dataset.advancedChoice)&&!ready;b.setAttribute('aria-pressed',String(state[b.dataset.advancedChoice]===b.dataset.value));});document.querySelectorAll('[data-advanced]').forEach(el=>{el.disabled=!device.has(el.dataset.advanced)&&!ready;if(el.tagName==='SELECT')el.value=state[el.dataset.advanced];else el.setAttribute('aria-checked',String(state[el.dataset.advanced]));});}
  function scope(){const current=window.CARD_NOTICE_CONTEXT?.()?.series||new URL(location.href).searchParams.get('type')||'encore';return current==='all'?'all:'+ (window.CARD_ALL?.reloadState?.()?.system||''):current;}
  function activePanel(){return ['trade-filter-panel','all-filter-panel','verse-filters','filter-panel'].map($).find(el=>el&&el.getClientRects().length&&!el.closest('[hidden]'));}
  function panelScope(panel){return panel.id+':'+scope();}
@@ -60,7 +112,7 @@
  }
  let presetDialog=null;
  function ensurePresetDialog(){if(presetDialog)return presetDialog;presetDialog=document.createElement('dialog');presetDialog.id='album-presets-dialog';presetDialog.className='advanced-presets-dialog';presetDialog.setAttribute('aria-labelledby','album-presets-title');presetDialog.innerHTML='<div class="modal-top"><span class="preset-title-icon" aria-hidden="true">'+groupIcon(5)+'</span><h2 id="album-presets-title">プリセット</h2><button type="button" data-close aria-label="閉じる">×</button></div><div class="advanced-presets-body"><p data-note></p><div data-list></div><div data-status role="status"></div></div>';document.body.append(presetDialog);presetDialog.querySelector('[data-close]').onclick=()=>presetDialog.close();return presetDialog;}
- async function listPresets(){const ticket=generation;if(!owner||!ready)throw Error('ログイン状態と追加設定の読み込みを確認してください。');const r=await client.from('card_album_filter_presets').select('id,scope,name,conditions,slot,series_key').order('slot');if(ticket!==generation)throw Error('ログイン状態が変わりました。');if(r.error)throw r.error;presets=r.data||[];return presets;}
+ async function listPresets(){const ticket=generation;if(!owner||!ready)throw Error('ログイン状態と追加設定の読み込みを確認してください。');const c=client,id=owner;const r=await window.CARD_NETWORK.readResult(()=>c.from('card_album_filter_presets').select('id,scope,name,conditions,slot,series_key').order('slot'),()=>ticket===generation&&identity()===id&&host()?.client?.()===c);if(ticket!==generation||identity()!==id||host()?.client?.()!==c)throw Error('ログイン状態が変わりました。');if(r.error)throw r.error;presets=r.data||[];return presets;}
  async function savePreset(p){const ticket=generation;const r=await client.rpc('card_album_preset_save',{p_id:p.id||null,p_scope:p.scope,p_name:p.name,p_conditions:p.conditions});if(ticket!==generation)throw Error('ログイン状態が変わりました。');if(r.error)throw Error(/PRESET_(?:SERIES_)?LIMIT/.test(r.error.message)?'このシリーズに保存できるプリセットは5件までです。':r.error.code==='23505'?'同じ名前が保存されています。別の名前を指定してください。':'プリセットを保存できませんでした。');return r.data;}
  function confirmation(dialog,message,action,options={}){const box=dialog.querySelector('[data-status]');box.replaceChildren();const section=document.createElement('section');section.className='preset-confirm';const p=document.createElement('p');p.textContent=message;section.append(p);if(options.conditions){const preview=document.createElement('div');preview.className='preset-confirm-conditions';preview.innerHTML=conditionsHTML(options.conditions);section.append(preview);}const actions=document.createElement('div');actions.className='preset-confirm-actions';const yes=document.createElement('button'),no=document.createElement('button');yes.textContent=options.label||'実行';no.textContent='キャンセル';no.onclick=()=>box.replaceChildren();yes.onclick=async()=>{yes.disabled=true;try{await action();box.replaceChildren();}catch(e){box.textContent=e.message||'処理できませんでした。';}};actions.append(no,yes);section.append(actions);box.append(section);section.scrollIntoView({block:'nearest'});}
 
@@ -104,7 +156,7 @@
  async function releaseWake(){const lock=wakeLock;wakeLock=null;try{await lock?.release();}catch{}}
  async function syncWake(){const visible=!!document.querySelector('.private-qr-dialog[open] [data-code] svg');if(!owner||!state.wake||document.hidden||!visible){void releaseWake();return;}if(wakeLock||wakeFlight||!navigator.wakeLock||Date.now()<wakeRetryAt)return;wakeFlight=true;const ticket=generation;try{const lock=await navigator.wakeLock.request('screen');if(ticket!==generation||document.hidden||!state.wake||!document.querySelector('.private-qr-dialog[open] [data-code] svg')){await lock.release();return;}wakeLock=lock;lock.addEventListener('release',()=>{if(wakeLock===lock)wakeLock=null;});}catch{wakeRetryAt=Date.now()+30000;}finally{wakeFlight=false;}}
  const reported=new Set();
- function report(stage,error){if(reported.has(stage))return;reported.add(stage);console.warn('[advanced-settings] '+stage,error);}
+ function report(stage,error){if(reported.has(stage))return;reported.add(stage);window.CARD_DIAGNOSTICS?.report({name:error?.name||'Error'},{operation:'card_album_extra_preferences',stage:'runtime'});}
  function isolate(stage,fn){try{const result=fn();if(result&&typeof result.catch==='function')result.catch(error=>report(stage,error));}catch(error){report(stage,error);}}
  function schedule(){if(scheduled||!document.body||window.CARD_BOOT_READY!==true)return;scheduled=true;requestAnimationFrame(()=>{scheduled=false;isolate('sync',sync);isolate('buildGroups',buildGroups);isolate('mountPresets',mountPresets);isolate('pageDefault',pageDefault);isolate('syncWake',syncWake);});}
  let holdTimeout=null,holdInterval=null,holdButton=null,held=false;
@@ -114,11 +166,11 @@
  document.addEventListener('click',e=>{const b=e.target.closest(quantitySelector);if(held&&b&&!b.dataset.albumRepeating){e.preventDefault();e.stopImmediatePropagation();held=false;}},true);
  for(const name of ['pointerup','pointercancel','lostpointercapture'])document.addEventListener(name,()=>{stopHold();setTimeout(()=>{held=false;},0);},true);
  document.addEventListener('pointermove',e=>{if(!holdButton)return;const r=holdButton.getBoundingClientRect();if(holdButton.isConnected&&(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom))stopHold();},true);
- window.addEventListener('blur',stopHold);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopHold();else schedule();void syncWake();});
+ window.addEventListener('blur',stopHold);document.addEventListener('visibilitychange',()=>{if(document.hidden)stopHold();else{schedule();if(!ready&&owner&&!loading)isolate("sync",()=>sync(true));else if(ready&&(uncertain||Object.keys(pending).length))void flush();}void syncWake();});
  document.addEventListener('card-album-session-changed',()=>{stopHold();presetDialog?.close();schedule();});document.addEventListener('card-album-view-changed',schedule);document.addEventListener('click',e=>{if(e.target.closest('#display-settings-open')&&!ready&&!loading&&identity())isolate('sync',()=>sync(true));});document.addEventListener('card-qr-shown',schedule);
  document.addEventListener('card-advanced-settings-changed',()=>isolate('verseRefresh',()=>window.CARD_VERSE?.refreshOwnershipFilter?.()));
  document.addEventListener('click',e=>{if(state.tap!=='qr'||window.CARD_OWNERSHIP_MODE?.current()==='play')return;const trigger=e.target.closest('[data-detail],[data-all-detail],[data-verse-detail]');if(trigger&&window.CARD_QR?.tryOpenFromCard(trigger)){e.preventDefault();e.stopImmediatePropagation();}},true);
- window.addEventListener('online',()=>{if(!ready&&owner)isolate('sync',()=>sync(true));else void flush();});window.addEventListener('focus',()=>{if(ready&&Object.keys(pending).length)void flush();});
+ window.addEventListener('online',()=>{if(!ready&&owner)isolate('sync',()=>sync(true));else void flush();});window.addEventListener('focus',()=>{if(ready&&(uncertain||Object.keys(pending).length))void flush();else if(!ready&&owner&&!loading)isolate('sync',()=>sync(true));});
  document.addEventListener('card-app-ready',schedule);
  document.addEventListener('DOMContentLoaded',()=>{new MutationObserver(schedule).observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['hidden','open']});schedule();},{once:true});
 })();

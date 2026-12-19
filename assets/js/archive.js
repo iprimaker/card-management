@@ -66,7 +66,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         side = 0,
         lastFocus = null;
       const saving = new Set();
-      const uncertain = new Set();
+      const uncertain = new Map();
       const quantityBlocked = id => saving.has(id) || uncertain.has(id);
       let favorites = new Set(),
         favoritesReady = false,
@@ -75,14 +75,14 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         favoritesChecked = 0,
         favoritesRevision = 0,
         favoriteFilter = false;
-      const favoriteSaving = new Set();
+      const favoriteSaving = new Set(), favoriteUnconfirmed = new Set();
       let inventoryNeedsRetry = false, favoritesNeedsRetry = false;
       const favoriteStar =
         '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 2.5 2.94 5.96 6.58.96-4.76 4.64 1.12 6.55L12 17.52l-5.88 3.09 1.12-6.55L2.48 9.42l6.58-.96Z"/></svg>';
       function favoriteButton(c, modal = false) {
         const enabled = favoritesReady && favoritesOwner === uid() && favorites.has(c.id);
         const label = enabled ? "お気に入りを解除" : "お気に入りに登録";
-        return `<button type="button" class="${modal ? "modal-favorite" : "favorite-button"}${enabled ? " is-favorite" : ""}" data-all-favorite="${esc(c.id)}" aria-label="${esc(c.name + "：" + label)}" aria-pressed="${enabled}" title="${label}" ${!favoritesReady || favoriteSaving.has(c.id) ? "disabled" : ""}>${favoriteStar}${modal ? `<span>${enabled ? "お気に入り登録済み" : label}</span>` : ""}</button>`;
+        return `<button type="button" class="${modal ? "modal-favorite" : "favorite-button"}${enabled ? " is-favorite" : ""}" data-all-favorite="${esc(c.id)}" aria-label="${esc(c.name + "：" + label)}" aria-pressed="${enabled}" title="${label}" ${!favoritesReady || (favoriteSaving.has(c.id) || favoriteUnconfirmed.has(c.id)) ? "disabled" : ""}>${favoriteStar}${modal ? `<span>${enabled ? "お気に入り登録済み" : label}</span>` : ""}</button>`;
       }
       async function loadFavorites() {
         const user = uid();
@@ -116,7 +116,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           }
           if (revision !== favoritesRevision || favoriteSaving.size) return;
           favoritesNeedsRetry = false;
-          favorites = new Set(rows.map((r) => r.card_id));
+          favorites = new Set(rows.map((r) => r.card_id)); favoriteUnconfirmed.clear();
           favoritesReady = true;
           favoritesChecked = Date.now();
         })();
@@ -132,7 +132,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           !uid() ||
           host.maintenance() ||
           !favoritesReady ||
-          favoriteSaving.has(id) ||
+          favoriteSaving.has(id) || favoriteUnconfirmed.has(id) ||
           !validId(id)
         )
           return;
@@ -159,7 +159,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           favoritesChecked = Date.now();
         } catch (e) {
           if (user !== uid() || g !== generation) return;
-          favoritesNeedsRetry = true;
+          favoritesNeedsRetry = true; favoriteUnconfirmed.add(id);
           favoritesChecked = 0;
           const client = host.client();
           const current = () => user === uid() && g === generation && client === host.client();
@@ -170,6 +170,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
             );
             if (!current()) return;
             if (!check.error) {
+              favoriteUnconfirmed.delete(id);
               if (check.data) favorites.add(id);
               else favorites.delete(id);
               if (Boolean(check.data) === enabled) return;
@@ -313,7 +314,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         favoritesRequest = null;
         favoritesChecked = 0;
         favoritesRevision++;
-        favoriteSaving.clear();
+        favoriteSaving.clear(); favoriteUnconfirmed.clear();
         favoriteFilter = false;
         selected = null;
         if (dialog.open) dialog.close();
@@ -356,7 +357,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           if (saving.size || revision !== inventoryRevision) return;
           inventoryNeedsRetry = false;
           inventory = new Map(all.map((r) => [r.card_id, Number(r.quantity)]));
-          uncertain.clear();
+          for (const [target, op] of uncertain) if (!window.CARD_QUANTITY_RECOVERY.pending(user,op)) uncertain.delete(target);
           inventoryReady = true;
           inventoryChecked = Date.now();
         })();
@@ -873,9 +874,9 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           inventoryChecked = Date.now();
         } catch (e) {
           if (user !== uid() || g !== generation) return;
-          uncertain.add(id);
+          uncertain.set(id,operationID);
           inventoryChecked = 0;
-          host.toast(e, "error");
+          host.toast(window.CARD_QUANTITY_RECOVERY.pending(user,operationID) ? "保存結果を確認中です。同じカードの操作は一時保留します。" : e, "error");
           try {
             const count = await readQuantity(user, id);
             if (!current()) return;
@@ -883,7 +884,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
               throw Error("Unexpected ownership quantity");
             if (count) inventory.set(id, count);
             else inventory.delete(id);
-            uncertain.delete(id);
+            if (!window.CARD_QUANTITY_RECOVERY.pending(user,operationID)) uncertain.delete(id);
           } catch {
             if (user === uid() && g === generation)
               host.toast("保存結果を確認できません。所持状況を更新するまで、このカードの操作を保留します。", "error");
@@ -1232,7 +1233,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       window.addEventListener("online", refreshOnReturn);
       document.addEventListener("visibilitychange", refreshOnReturn);
       document.addEventListener("card-album-quantity-reconciled", e => {
-        if (e.detail?.userId !== uid()) return;
+        if (e.detail?.userId !== uid() || e.detail?.database !== window.CARD_DB.key) return;
         inventoryChecked = 0; inventoryNeedsRetry = true;
         void refreshOnReturn();
       });
