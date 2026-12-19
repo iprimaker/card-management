@@ -367,7 +367,7 @@ window.APP_CONFIG = Object.freeze({
     "qr-tools.js": "v182r7",
     "qr.js": "v182r1",
     "supabase.js": "v182r1",
-    "album.css": "v182r12",
+    "album.css": "v182r13",
     "contact.css": "v182r1",
     "shared.css": "v182r1",
     "db-shards.js": "v182r8",

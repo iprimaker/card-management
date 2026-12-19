@@ -15502,13 +15502,13 @@ body.game-primagi
   :is(.verse-collection-options button, .verse-owned-tabs button, .verse-column-segment button) {
   color: var(--muted);
 }
-body.game-primagi
-  :is(
-    .verse-collection-options [aria-pressed="true"],
-    .verse-column-segment [aria-pressed="true"]
-  ) {
+body.game-primagi .verse-collection-options [aria-pressed="true"] {
   background: var(--soft);
   border-color: var(--line);
+  color: var(--accent);
+}
+body.game-primagi .verse-column-segment button[aria-pressed="true"] {
+  background: #fff;
   color: var(--accent);
 }
 body.game-primagi .verse-collection-options [aria-pressed="true"]:hover {
@@ -16827,12 +16827,6 @@ body.display-grayscale
   .card-image-frame
   > :is(img, canvas):where(.style-main, .style-main *) {
   filter: grayscale(1);
-}
-body.display-hideText
-  #all-cards
-  .card[data-card-layout="rows"]
-  :is(.card-text-trigger, .card-code-row):where(.style-main, .style-main *) {
-  display: none;
 }
 body.display-hideText #all-cards .card:where(.style-main, .style-main *) {
   gap: 5px;
@@ -18370,6 +18364,10 @@ body.all-aikatsu-active
   background: var(--soft);
   font-size: 12px;
   font-weight: 600;
+}
+/* Verse/Primagi sort and page-size boxes match the white card-list controls. */
+#verse .verse-display-controls > .verse-display-count :is(select, .album-select-trigger) {
+  background: #fff;
 }
 #collection .card-display-toolbar .album-select-value:where(.style-main, .style-main *),
 #verse .verse-display-controls .album-select-value:where(.style-main, .style-main *) {
@@ -19925,15 +19923,15 @@ html body .qr-information-dialog img[data-low-resolution="true"]:where(.style-ma
   letter-spacing: 0.04em;
 }
 /* Individual list text visibility; image labels and detail dialogs remain readable. */
-body.display-hideName #cards .card-name,
+body.display-hideName :is(#cards, #all-cards) .card-name,
 body.display-hideName #verse-cards .verse-card-detail > strong,
-body.display-hideCode #cards .card-code-link,
+body.display-hideCode :is(#cards, #all-cards) .card-code-link,
 body.display-hideCode #verse-cards .verse-code,
-body.display-hideCharacter #cards .card-meta > span:first-child,
-body.display-hideRarity #cards .card-rarity,
-body.display-hideSong #cards .card-song,
-body.display-hideVariant #cards .parallel-tag,
-body.display-hideCharacter #cards .card-meta,
+body.display-hideCharacter :is(#cards, #all-cards) .card-meta > span:first-child,
+body.display-hideRarity :is(#cards, #all-cards) .card-rarity,
+body.display-hideSong :is(#cards, #all-cards) .card-song,
+body.display-hideVariant :is(#cards, #all-cards) .parallel-tag,
+body.display-hideCharacter :is(#cards, #all-cards) .card-meta,
 body.display-hideName.display-hideCharacter.display-hideRarity.display-hideSong.display-hideVariant
   #cards
   .card-text-trigger {
