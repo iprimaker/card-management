@@ -1,0 +1,33 @@
+name: v182r9 isolated browser smoke
+on:
+  push:
+    branches: [audit/v182r9-browser-verification]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Apply candidate in runner only
+        run: git -c user.name="Audit fixture" -c user.email="audit@example.invalid" am .audit-v182r9/candidate.patch
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Playwright
+        run: |
+          npm install --no-save playwright@1.62.1
+          npx playwright install --with-deps chromium
+      - name: Run local-only fixtures in Chromium
+        run: node .audit-v182r9/smoke.cjs
+      - name: Retain smoke results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v182r9-smoke-results
+          path: .audit-v182r9/smoke-results.json
+          if-no-files-found: ignore
