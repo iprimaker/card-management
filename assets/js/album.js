@@ -5910,13 +5910,18 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       }
       return totals;
     }
-    function ownerSeriesRow(key, label, value, ready, unit) {
-      return `<div class="owner-series-item" data-owner-series="${esc(key)}"><span class="owner-series-name">${esc(label)}</span><div class="owner-series-count"><strong>${ready ? value.quantity.toLocaleString("ja-JP") : "—"}</strong><span>${unit}</span><small>${ready ? value.types.toLocaleString("ja-JP") + "種類" : "未取得"}</small></div></div>`;
+    function ownerSeriesRow(key, label, value, ready, unit, parts = false) {
+      const count = `<div class="owner-series-count"><strong>${ready ? value.quantity.toLocaleString("ja-JP") : "—"}</strong><span>${unit}</span><small>${ready ? value.types.toLocaleString("ja-JP") + "種類" : "未取得"}</small></div>`;
+      return `<div class="owner-series-item" data-owner-series="${esc(key)}"><span class="owner-series-name">${esc(label)}</span>${parts ? `<div class="owner-series-coordinate-count">${count}<span class="owner-series-part-count">パーツ ${ready && Number.isSafeInteger(value.partQuantity) ? value.partQuantity.toLocaleString("ja-JP") : "—"} 点</span></div>` : count}</div>`;
     }
     function renderOwnerCoordinateSummary(profile, user) {
       const confirmed = !!user && ownerCoordinateUser === user && ownerCoordinateClient === db && ownerCoordinateSummary;
       const rows = ownerCoordinateSeries.map(([key,label]) =>
-        ownerSeriesRow(key, label, confirmed?.systems?.[key], !!confirmed, "着"));
+        ownerSeriesRow(key, label, confirmed?.systems?.[key], !!confirmed, "着", true));
+      if (confirmed?.unclassifiedPartQuantity > 0)
+        rows.push(`<div class="owner-series-item" data-owner-series="other"><span class="owner-series-name">その他・分類確認中</span><span class="owner-series-part-count">パーツ ${confirmed.unclassifiedPartQuantity.toLocaleString("ja-JP")} 点</span></div>`);
+      const partsReady = !!confirmed && Number.isSafeInteger(confirmed.partQuantity);
+      $("owner-total-parts").textContent = `パーツ総所持数 ${partsReady ? confirmed.partQuantity.toLocaleString("ja-JP") : "—"} 点`;
       const grid = $("owner-series-grid"), html = rows.join("");
       if (grid.innerHTML !== html) grid.innerHTML = html;
       $("owner-total-quantity").textContent = confirmed ? confirmed.quantity.toLocaleString("ja-JP") : "—";
@@ -5925,8 +5930,9 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       $("owner-profile-status").textContent = ownerCoordinateError ?
         confirmed ? "コーデ集計を更新できませんでした。前回確認時の数値を表示しています。" :
           ownerCoordinateError === "classification" ? "分類を確認できないコーデがあります。集計を再確認してください。" : "コーデ集計を確認できませんでした。" :
-        ownerCoordinateFlight ? "コーデ集計を確認しています…" : "";
-      $("owner-profile-retry").hidden = !ownerCoordinateError;
+        ownerCoordinateFlight ? "コーデ集計を確認しています…" :
+          confirmed && !partsReady ? "パーツの所持状況を確認できませんでした。" : "";
+      $("owner-profile-retry").hidden = !ownerCoordinateError && !(confirmed && !partsReady);
       $("owner-profile-retry").disabled = !!ownerCoordinateFlight;
       profile.setAttribute("aria-busy", String(!!ownerCoordinateFlight));
     }
@@ -5975,8 +5981,10 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       toggle.title = coordinate ? "カード集計に切り替え" : "コーデ集計に切り替え";
       $("owner-total-label").textContent = coordinate ? "コーデ総所持数" : "カード総所持数";
       $("owner-total-unit").textContent = coordinate ? "着" : "枚";
+      $("owner-total-parts").hidden = !coordinate;
+      if (!coordinate) $("owner-total-parts").textContent = "パーツ総所持数 — 点";
       $("owner-count-note").textContent = coordinate ?
-        "フルコーデの登録数（重複分を含む）を集計しています。パーツのみの所持は、全パーツが揃っていても含みません。" :
+        "コーデはフルコーデ登録数、パーツは個別登録数です。いずれも重複分を含み、フルコーデに含まれるパーツは加算しません。" :
         "枚数は重複分を含みます。カードの所持記録を集計しています。";
       if (coordinate) {
         renderOwnerCoordinateSummary(profile, user);
@@ -9578,7 +9586,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         else map.delete(id);
         refreshEffectiveOwnership();
         if (catalog && !panel.hidden) patchOwnership();
-        if (queue.partID === null) document.dispatchEvent(new Event("card-verse-owner-inventory-updated"));
+        document.dispatchEvent(new Event("card-verse-owner-inventory-updated"));
       }
       async function reconcileQuantity(queue) {
         const full = queue.partID === null;
@@ -10291,7 +10299,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
             visibilityPictureFlight = null;
           });
       });
-      // Owner overview counts confirmed full-coordinate registrations only, not parts.
+      // Full-coordinate and separately registered part quantities are independent totals.
       const ownerFamilies = ["onegai", "himitsu", "primagi"];
       function aggregateOwnerCoordinates(snapshots) {
         const systems = Object.fromEntries(ownerFamilies.map(key => [key, {quantity:0, types:0}]));
@@ -10322,7 +10330,39 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           types++;
         }
         if (!Number.isSafeInteger(quantity)) throw Error("コーデの所持数を確認できませんでした。");
-        return {quantity, types, systems};
+        // Each part ID is counted once, independently of full-coordinate registrations.
+        // Unknown/shared IDs remain in the total but not a guessed series. A failed part
+        // check must not hide the independently confirmed full-coordinate totals.
+        let partQuantity = 0, unclassifiedPartQuantity = 0;
+        for (const key of ownerFamilies) systems[key].partQuantity = 0;
+        try {
+          const partIndex = new Map();
+          for (const snapshot of snapshots) {
+            for (const row of snapshot.parts) {
+              const family = row.family === snapshot.family && Object.hasOwn(systems, row.family) ? row.family : null;
+              partIndex.set(row.id, partIndex.has(row.id) && partIndex.get(row.id) !== family ? null : family);
+            }
+          }
+          const parts = new Map(partQuantities);
+          for (const queue of quantityQueues.values()) {
+            if (queue.partID === null) continue;
+            if (queue.unconfirmed) throw Error("パーツの保存結果を確認できませんでした。");
+            parts.set(queue.partID, queue.base);
+          }
+          for (const [id, n] of parts) {
+            if (!Number.isSafeInteger(n) || n < 0) throw Error("パーツの所持数を確認できませんでした。");
+            if (!n) continue;
+            const family = partIndex.get(id);
+            if (Object.hasOwn(systems, family)) systems[family].partQuantity += n;
+            else unclassifiedPartQuantity += n;
+            partQuantity += n;
+          }
+          if (!Number.isSafeInteger(partQuantity)) throw Error("パーツの所持数を確認できませんでした。");
+        } catch {
+          partQuantity = unclassifiedPartQuantity = null;
+          for (const key of ownerFamilies) systems[key].partQuantity = null;
+        }
+        return {quantity, types, systems, partQuantity, unclassifiedPartQuantity};
       }
       function peekOwnerTotals() {
         if (!currentUser() || owner !== currentUser() || inventoryOwnerClient !== host.client() || !ready) return null;
