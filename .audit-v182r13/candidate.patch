@@ -1,0 +1,165 @@
+From a1c24bf9e07098f38fcf3fee96fe051f14ff8200 Mon Sep 17 00:00:00 2001
+From: Card Album maintenance <maintenance@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 07:01:26 +0900
+Subject: [PATCH] Prepare v182r13: white verse controls and independent ALL
+ text visibility
+
+---
+ assets/css/album.css | 34 ++++++++++++++++------------------
+ assets/js/app.js     |  2 +-
+ assets/js/network.js |  2 +-
+ build.json           |  2 +-
+ index.html           |  4 ++--
+ view/index.html      |  4 ++--
+ 6 files changed, 23 insertions(+), 25 deletions(-)
+
+diff --git a/assets/css/album.css b/assets/css/album.css
+index 2f76b87..da39c72 100644
+--- a/assets/css/album.css
++++ b/assets/css/album.css
+@@ -15502,15 +15502,15 @@ body.game-primagi
+   :is(.verse-collection-options button, .verse-owned-tabs button, .verse-column-segment button) {
+   color: var(--muted);
+ }
+-body.game-primagi
+-  :is(
+-    .verse-collection-options [aria-pressed="true"],
+-    .verse-column-segment [aria-pressed="true"]
+-  ) {
++body.game-primagi .verse-collection-options [aria-pressed="true"] {
+   background: var(--soft);
+   border-color: var(--line);
+   color: var(--accent);
+ }
++body.game-primagi .verse-column-segment button[aria-pressed="true"] {
++  background: #fff;
++  color: var(--accent);
++}
+ body.game-primagi .verse-collection-options [aria-pressed="true"]:hover {
+   background: var(--soft);
+ }
+@@ -16828,12 +16828,6 @@ body.display-grayscale
+   > :is(img, canvas):where(.style-main, .style-main *) {
+   filter: grayscale(1);
+ }
+-body.display-hideText
+-  #all-cards
+-  .card[data-card-layout="rows"]
+-  :is(.card-text-trigger, .card-code-row):where(.style-main, .style-main *) {
+-  display: none;
+-}
+ body.display-hideText #all-cards .card:where(.style-main, .style-main *) {
+   gap: 5px;
+ }
+@@ -18371,6 +18365,10 @@ body.all-aikatsu-active
+   font-size: 12px;
+   font-weight: 600;
+ }
++/* Verse/Primagi sort and page-size boxes match the white card-list controls. */
++#verse .verse-display-controls > .verse-display-count :is(select, .album-select-trigger) {
++  background: #fff;
++}
+ #collection .card-display-toolbar .album-select-value:where(.style-main, .style-main *),
+ #verse .verse-display-controls .album-select-value:where(.style-main, .style-main *) {
+   flex: 1 1 0;
+@@ -19925,15 +19923,15 @@ html body .qr-information-dialog img[data-low-resolution="true"]:where(.style-ma
+   letter-spacing: 0.04em;
+ }
+ /* Individual list text visibility; image labels and detail dialogs remain readable. */
+-body.display-hideName #cards .card-name,
++body.display-hideName :is(#cards, #all-cards) .card-name,
+ body.display-hideName #verse-cards .verse-card-detail > strong,
+-body.display-hideCode #cards .card-code-link,
++body.display-hideCode :is(#cards, #all-cards) .card-code-link,
+ body.display-hideCode #verse-cards .verse-code,
+-body.display-hideCharacter #cards .card-meta > span:first-child,
+-body.display-hideRarity #cards .card-rarity,
+-body.display-hideSong #cards .card-song,
+-body.display-hideVariant #cards .parallel-tag,
+-body.display-hideCharacter #cards .card-meta,
++body.display-hideCharacter :is(#cards, #all-cards) .card-meta > span:first-child,
++body.display-hideRarity :is(#cards, #all-cards) .card-rarity,
++body.display-hideSong :is(#cards, #all-cards) .card-song,
++body.display-hideVariant :is(#cards, #all-cards) .parallel-tag,
++body.display-hideCharacter :is(#cards, #all-cards) .card-meta,
+ body.display-hideName.display-hideCharacter.display-hideRarity.display-hideSong.display-hideVariant
+   #cards
+   .card-text-trigger {
+diff --git a/assets/js/app.js b/assets/js/app.js
+index 882b9d2..5f62a8d 100644
+--- a/assets/js/app.js
++++ b/assets/js/app.js
+@@ -367,7 +367,7 @@ window.APP_CONFIG = Object.freeze({
+     "qr-tools.js": "v182r7",
+     "qr.js": "v182r1",
+     "supabase.js": "v182r1",
+-    "album.css": "v182r12",
++    "album.css": "v182r13",
+     "contact.css": "v182r1",
+     "shared.css": "v182r1",
+     "db-shards.js": "v182r8",
+diff --git a/assets/js/network.js b/assets/js/network.js
+index 1085456..a17f010 100644
+--- a/assets/js/network.js
++++ b/assets/js/network.js
+@@ -58,7 +58,7 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
+ (() => {
+   "use strict";
+   if (window.CARD_NETWORK) return;
+-  window.CARD_BUILD = "v182r12";
++  window.CARD_BUILD = "v182r13";
+   const nativeFetch = window.fetch.bind(window);
+   const cache = new Map();
+   const flights = new Map();
+diff --git a/build.json b/build.json
+index bcba8f7..ee4c2b6 100644
+--- a/build.json
++++ b/build.json
+@@ -1 +1 @@
+-{"build":"v182r12"}
++{"build":"v182r13"}
+diff --git a/index.html b/index.html
+index ec56998..9403581 100644
+--- a/index.html
++++ b/index.html
+@@ -41,14 +41,14 @@
+     <script defer src="./assets/js/ui-motion.js?v=v182r1"></script>
+     <script defer src="./assets/js/button-press.js?v=v182r1"></script>
+     <script defer src="./assets/js/album-id-help.js?v=2"></script>
+-    <script defer src="./assets/js/network.js?v=v182r12"></script>
++    <script defer src="./assets/js/network.js?v=v182r13"></script>
+     <script defer src="./assets/js/registration-notices.js?v=v182r7"></script>
+     <script defer src="./assets/js/diagnostics.js?v=v182r7"></script>
+     <link rel="stylesheet" href="./assets/css/advanced-settings.css?v=v182r1">
+     <script defer src="./assets/js/advanced-settings.js?v=v182r7"></script>
+     <script
+       defer
+-      src="./assets/js/app.js?v=v182r12"
++      src="./assets/js/app.js?v=v182r13"
+     ></script>
+     <link rel="stylesheet" href="./assets/css/play-mode.css?v=v182r1">
+     <script defer src="./assets/js/play-mode.js?v=v182r1"></script>
+diff --git a/view/index.html b/view/index.html
+index eba787b..a93d15f 100644
+--- a/view/index.html
++++ b/view/index.html
+@@ -39,14 +39,14 @@
+     <link rel="stylesheet" href="./assets/css/ui-motion.css?v=v182r1">
+     <script defer src="./assets/js/ui-motion.js?v=v182r1"></script>
+     <script defer src="./assets/js/button-press.js?v=v182r1"></script>
+-    <script defer src="./assets/js/network.js?v=v182r12"></script>
++    <script defer src="./assets/js/network.js?v=v182r13"></script>
+     <script defer src="./assets/js/registration-notices.js?v=v182r7"></script>
+     <script defer src="./assets/js/diagnostics.js?v=v182r7"></script>
+     <link rel="stylesheet" href="./assets/css/advanced-settings.css?v=v182r1">
+     <script defer src="./assets/js/advanced-settings.js?v=v182r7"></script>
+     <script
+       defer
+-      src="./assets/js/app.js?v=v182r12"
++      src="./assets/js/app.js?v=v182r13"
+     ></script>
+     <link rel="stylesheet" href="./assets/css/play-mode.css?v=v182r1">
+     <script defer src="./assets/js/play-mode.js?v=v182r1"></script>
+-- 
+2.56.1
+
