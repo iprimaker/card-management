@@ -20885,6 +20885,7 @@ html body #account-qr-dialog > .album-menu-modal-header { margin:0 -24px 18px !i
 #account-qr-dialog .qr-manager-row { display:flex; align-items:center; gap:6px; padding:1px 0; min-height:32px; box-sizing:border-box; }
 #account-qr-dialog .qr-manager-label { display:grid; flex:1; min-width:0; grid-template-columns:76px minmax(0,1fr); align-items:center; gap:6px; }
 #account-qr-dialog .qr-manager-label :is(.qr-manager-name,span) { min-width:0; width:100%; max-width:100%; font-size:12px; line-height:1.4; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:2px 0; text-decoration:none; }
+#account-qr-dialog .qr-manager-label .qr-manager-name { min-height:30px; height:30px; margin:0; }
 #account-qr-dialog .qr-manager-tag { box-sizing:border-box; width:100%; text-align:center; padding:2px 3px; border-radius:4px; font-size:10px; line-height:1.45; overflow:hidden; text-overflow:ellipsis; }
 #account-qr-dialog .qr-manager-tag:is([data-series="aikatsu"],[data-series="aikatsu-save"]) { background:#fce9f2; color:#a74575; }
 #account-qr-dialog .qr-manager-tag[data-series="aikatsu-all"] { background:#fce9f2; color:#a74575; }
