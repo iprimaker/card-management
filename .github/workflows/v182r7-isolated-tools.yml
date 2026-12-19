@@ -1,0 +1,36 @@
+name: Isolated test tools (no application data)
+on:
+  push:
+    branches: [audit/v182r7-isolated-tools]
+permissions:
+  contents: read
+jobs:
+  tooling:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Prepare PostgreSQL WASM runtime
+        run: |
+          mkdir -p tooling/pg
+          cd tooling/pg
+          npm pack @electric-sql/pglite@0.3.14
+          sha256sum *.tgz > SHA256SUMS
+      - name: Prepare Deno runtime
+        uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.5.6
+      - name: Package runtime only
+        run: |
+          mkdir -p tooling/deno
+          cp "$(command -v deno)" tooling/deno/deno
+          deno --version
+          cd tooling/deno
+          sha256sum deno > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isolated-postgres-wasm
+          path: tooling/pg/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: isolated-deno
+          path: tooling/deno/
