@@ -1,24 +1,24 @@
-From 1687fba15395e8d356695237ad0d41d00f3aa4a4 Mon Sep 17 00:00:00 2001
+From a4b4bdd52c176674e887cca7a91066c84346c1f2 Mon Sep 17 00:00:00 2001
 From: Card Album maintenance <maintenance@users.noreply.github.com>
 Date: Sun, 20 Dec 2026 08:06:41 +0900
 Subject: [PATCH] Prepare v182r14: compact registered QR list with shared
  selector
 
 ---
- assets/css/album.css  | 52 ++++++++++++++++++++++++++--------------
+ assets/css/album.css  | 53 +++++++++++++++++++++++++++--------------
  assets/js/app.js      |  4 ++--
  assets/js/network.js  |  2 +-
  assets/js/qr-tools.js | 55 ++++++++++++++++++++++++-------------------
  build.json            |  2 +-
  index.html            |  4 ++--
  view/index.html       |  4 ++--
- 7 files changed, 73 insertions(+), 50 deletions(-)
+ 7 files changed, 74 insertions(+), 50 deletions(-)
 
 diff --git a/assets/css/album.css b/assets/css/album.css
-index da39c72..fea13a0 100644
+index da39c72..0c850b9 100644
 --- a/assets/css/album.css
 +++ b/assets/css/album.css
-@@ -20866,26 +20866,42 @@ html body #account-settings-dialog > .album-menu-modal-header { margin:0 !import
+@@ -20866,26 +20866,43 @@ html body #account-settings-dialog > .album-menu-modal-header { margin:0 !import
  /* QR registrations: fixed title, wrapping filter chips, readable rows and grouped actions. */
  html body #account-qr-dialog { padding-top:0; width:min(620px,calc(100vw - 28px)); max-height:calc(100dvh - 40px); color:var(--text); }
  html body #account-qr-dialog > .album-menu-modal-header { margin:0 -24px 18px !important; }
@@ -58,6 +58,7 @@ index da39c72..fea13a0 100644
 +#account-qr-dialog .qr-manager-row { display:flex; align-items:center; gap:6px; padding:1px 0; min-height:32px; box-sizing:border-box; }
 +#account-qr-dialog .qr-manager-label { display:grid; flex:1; min-width:0; grid-template-columns:76px minmax(0,1fr); align-items:center; gap:6px; }
 +#account-qr-dialog .qr-manager-label :is(.qr-manager-name,span) { min-width:0; width:100%; max-width:100%; font-size:12px; line-height:1.4; text-align:left; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; padding:2px 0; text-decoration:none; }
++#account-qr-dialog .qr-manager-label .qr-manager-name { min-height:30px; height:30px; margin:0; }
 +#account-qr-dialog .qr-manager-tag { box-sizing:border-box; width:100%; text-align:center; padding:2px 3px; border-radius:4px; font-size:10px; line-height:1.45; overflow:hidden; text-overflow:ellipsis; }
 +#account-qr-dialog .qr-manager-tag:is([data-series="aikatsu"],[data-series="aikatsu-save"]) { background:#fce9f2; color:#a74575; }
 +#account-qr-dialog .qr-manager-tag[data-series="aikatsu-all"] { background:#fce9f2; color:#a74575; }
