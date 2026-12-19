@@ -10,7 +10,7 @@ slice(qr,'      manager.querySelector("[data-delete-all]").onclick','      funct
 (async()=>{const browser=await chromium.launch({headless:true,args:['--no-sandbox']});const results=[];
 try{for(const width of [320,380,768,1280]){
 const page=await browser.newPage({viewport:{width,height:800}});await page.route('**/*',r=>r.abort());const errors=[];page.on('pageerror',e=>errors.push(e.message));
-await page.setContent('<!doctype html><html class="style-album style-main style-list"><body><main></main></body></html>');await page.addStyleTag({content:css.replace(/^@import[^;]*;/gm,"")});await page.addScriptTag({content:dropdown});await page.evaluate(({setup,icon})=>{
+await page.setContent('<!doctype html><html class="style-album style-main style-list"><body><main></main></body></html>');await page.addStyleTag({content:css.replace(/^@import.*$/gm,"")});await page.addScriptTag({content:dropdown});await page.evaluate(({setup,icon})=>{
 new Function('icon',`const limitHelp=()=>'<details class="qr-limit-help"><summary>登録上限について</summary></details>',uid=()=>'fixture',db=()=>mock,err=String, invalidateQrRead=()=>{},load=async()=>{},reloadManager=async()=>true;
 const mock={rpc:async(name)=>{window.calls.push(name);return {}}},quotaStatus=async()=>({count:8,limit:100}),openInformation=row=>window.info=row.name,openManagedQr=row=>window.qr=row.name,removeManaged=async(row)=>{if(await confirmRemoval(row.name))window.deletions.push(row.name)};
 const managerStatus={textContent:''};window.calls=[];window.deletions=[];
