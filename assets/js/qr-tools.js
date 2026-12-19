@@ -526,7 +526,7 @@
       manager.id = "account-qr-dialog";
       manager.setAttribute("aria-labelledby", "qr-manager-title");
       manager.innerHTML =
-        '<div class="qr-manager-heading"><h2 id="qr-manager-title">登録済みQRコード</h2><button type="button" data-close aria-label="閉じる">×</button></div><section class="qr-manager-summary" aria-label="QRコードの登録数と上限"></section><div class="qr-manager-filters" role="group" aria-label="タグで絞り込み"></div><p data-status role="status" aria-live="polite"></p><div data-entries></div><div class="qr-manager-footer"><button type="button" data-delete-all disabled>一括削除（セーブ・フレカを除く）</button><p>カード・コーデ・パーツのQRコードを削除します。</p>' +
+        '<div class="qr-manager-heading"><h2 id="qr-manager-title">登録済みQRコード</h2><button type="button" data-close aria-label="閉じる">×</button></div><section class="qr-manager-summary" aria-label="QRコードの登録数と上限"></section><div class="qr-manager-filters"><label class="qr-manager-filter-field">シリーズ<select aria-label="QRコードのシリーズ絞り込み"><option value="all">すべて</option></select></label><span class="qr-manager-visible-count" aria-live="polite"></span></div><p data-status role="status" aria-live="polite"></p><div data-entries></div><div class="qr-manager-footer"><button type="button" data-delete-all disabled>一括削除</button>' +
         limitHelp() +
         "</div>";
       document.body.append(manager);
@@ -904,22 +904,29 @@
             !manager.open
           )
             return;
+          const expanded = root.querySelector(".qr-manager-quota-details")?.open || false;
           root.replaceChildren();root.removeAttribute("title");
           const n = (v) => v.toLocaleString("ja-JP");
           const heading = document.createElement("p");
           heading.className = "qr-quota-heading";
-          heading.textContent =
-            n(value.count) +
-            "件登録中 ／ " +
-            (value.limit === null ? "上限なし" : "上限 " + n(value.limit) + "件");
+          const total = document.createElement("span");
+          total.append("登録数 ");
+          const quantity = document.createElement("strong");
+          quantity.textContent = n(value.count);
+          total.append(quantity, value.limit === null ? "件 ／ 上限なし" : " / " + n(value.limit) + "件");
+          const remaining = document.createElement("span");
+          remaining.textContent = value.limit === null ? "残り 上限なし" : "残り " + n(Math.max(0, value.limit - value.count)) + "件";
+          heading.append(total, remaining);
           root.append(heading, quotaMeter(value));
+          const disclosure = document.createElement("details");
+          disclosure.className = "qr-manager-quota-details";
+          disclosure.open = expanded;
+          const summary = document.createElement("summary");
+          summary.textContent = "登録数の内訳";
+          disclosure.append(summary);
           const details = document.createElement("dl");
           const count = (test) => managedRows.filter(test).length;
           const entries = [
-            [
-              "残り登録可能数",
-              value.limit === null ? "上限なし" : n(Math.max(0, value.limit - value.count)) + "件",
-            ],
             ["カード", count((r) => r.kind === "card")],
             ["フルコーデ", count((r) => r.kind === "coordinate")],
             ["パーツ", count((r) => r.kind === "part")],
@@ -933,7 +940,8 @@
             dd.textContent = typeof amount === "number" ? n(amount) + "件" : amount;
             details.append(dt, dd);
           }
-          root.append(details);
+          disclosure.append(details);
+          root.append(disclosure);
           if (value.limit !== null && value.count > value.limit) {
             const note = document.createElement("p");
             note.textContent =
@@ -1017,29 +1025,28 @@
         root.replaceChildren();
         const available = [...new Set(managedRows.map(tagKey))];
         if (managerFilter !== "all" && !available.includes(managerFilter)) managerFilter = "all";
-        const filterRoot = manager.querySelector(".qr-manager-filters");
-        filterRoot.replaceChildren();
-        for (const value of ["all", ...available]) {
-          const button = document.createElement("button");
-          button.type = "button";
-          button.textContent = value === "all" ? "すべて" : tagLabels[value] || "未取得";
-          button.dataset.qrTagFilter = value;
-          button.setAttribute("aria-pressed", String(value === managerFilter));
-          button.onclick = () => {
-            managerFilter = value;
-            renderManager();
-          };
-          filterRoot.append(button);
+        const select = manager.querySelector(".qr-manager-filter-field select");
+        const values = ["all", ...available];
+        if (Array.from(select.options, option => option.value).join("\0") !== values.join("\0")) {
+          select.replaceChildren(...values.map(value => new Option(value === "all" ? "すべて" : tagLabels[value] || "未取得", value, false, value === managerFilter)));
         }
+        select.value = managerFilter;
+        select.onchange = () => {
+          managerFilter = select.value;
+          renderManager();
+        };
+        window.CARD_SELECTS?.refresh(manager);
         const visibleRows = managedRows.filter(
           (row) => managerFilter === "all" || tagKey(row) === managerFilter,
         );
+        manager.querySelector(".qr-manager-visible-count").textContent = visibleRows.length.toLocaleString("ja-JP") + "件";
         for (const row of visibleRows) {
           const item = document.createElement("div");
           item.className = "qr-manager-row";
           item.dataset.motionRow = row.kind + ":" + row.target_id;
           const text = document.createElement(row.kind === "save" ? "span" : "button");
           text.textContent = row.name;
+          text.title = row.name;
           if (row.kind !== "save") {
             text.type = "button";
             text.className = "qr-manager-name";
@@ -1059,7 +1066,7 @@
           const del = document.createElement("button");
           del.type = "button";
           del.className = "qr-manager-delete";
-          del.textContent = "削除";
+          del.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5m4-5v5"/></svg>';
           del.setAttribute("aria-label", row.name + "のQRコードを削除");
           del.onclick = async () => {
             del.disabled = true;
