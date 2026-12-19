@@ -1113,6 +1113,70 @@ window.APP_CONFIG = Object.freeze({
       const tabs = [...document.querySelectorAll("[data-news-kind]")];
       const states = new Map();
       let active = null;
+      let personal = null;
+      const sources = [
+        {key:"public", table:"card_announcements", date:"posted_at", id:"id", columns:"id,title,body,posted_at,important"},
+        {key:"reply", table:"card_contact_replies", date:"created_at", id:"contact_id", columns:"contact_id,body,created_at,updated_at"},
+        {key:"qr", table:"card_qr_limit_notices", date:"created_at", id:"id", columns:"id,title,body,created_at"},
+      ];
+      // Use only the selected shard's existing album session, including non-remembered logins.
+      function sessionStorageInfo() {
+        const project = new URL(window.APP_CONFIG.supabaseUrl).hostname.split(".")[0];
+        const base = `sb-${project}-auth-token`;
+        const read = (area,key) => { try { return window[area].getItem(key); } catch { return null; } };
+        const tabChoice = read("sessionStorage",base+"-remember");
+        const remember = tabChoice !== null ? tabChoice !== "false" :
+          !!read("localStorage",base) || read("localStorage",base+"-remember") !== "false";
+        const area = remember ? "localStorage" : "sessionStorage";
+        const savedKey = remember ? base : base+"-session";
+        return {area,savedKey,read};
+      }
+      function storedOwner() {
+        try {
+          const {area,savedKey,read} = sessionStorageInfo();
+          return JSON.parse(read(area,savedKey))?.user?.id || null;
+        } catch { return null; }
+      }
+      function makePersonalClient() {
+        const {area,savedKey,read} = sessionStorageInfo();
+        if (personal?.area === area && personal.savedKey === savedKey) return personal.client;
+        personal?.subscription.unsubscribe();
+        personal?.client.auth.stopAutoRefresh();
+        const storageKey = area === "localStorage" ? savedKey : savedKey+"-history-"+crypto.randomUUID();
+        const mapKey = key => savedKey+key.slice(storageKey.length);
+        const client = window.CARD_DB.createClient(window.APP_CONFIG.supabaseUrl,window.APP_CONFIG.supabaseKey,{
+          auth:{persistSession:true,autoRefreshToken:false,detectSessionInUrl:false,storageKey,
+            storage:{
+              getItem:key=>read(area,mapKey(key)),
+              setItem:(key,value)=>{ try { window[area].setItem(mapKey(key),value); } catch {} },
+              removeItem:key=>{ try { window[area].removeItem(mapKey(key)); } catch {} },
+            }},
+        });
+        const subscription = client.auth.onAuthStateChange((event,next)=>{
+          if (personal?.client !== client || event === "INITIAL_SESSION") return;
+          if (event === "SIGNED_OUT" || next?.user?.id) checkNoticeOwner();
+        }).data.subscription;
+        personal = {client,area,savedKey,subscription};
+        return client;
+      }
+      function newState(kind) {
+        return {kind,rows:[],seen:new Set(),cursors:new Map(),owner:undefined,busy:false,done:false,started:false,error:false};
+      }
+      function checkNoticeOwner() {
+        const previous = states.get("notice");
+        if (!previous || previous.owner === undefined || previous.owner === storedOwner()) return;
+        const next = newState("notice");
+        states.set("notice",next);
+        if (active === previous) {
+          active = next;
+          list.replaceChildren();
+          sync(next);
+          void load(next);
+        }
+      }
+      window.addEventListener("storage",checkNoticeOwner);
+      window.addEventListener("pageshow",checkNoticeOwner);
+      document.addEventListener("visibilitychange",()=>{ if (!document.hidden) checkNoticeOwner(); });
       function render(row) {
         const article = document.createElement("article");
         article.className = "news-history-item";
@@ -1122,6 +1186,12 @@ window.APP_CONFIG = Object.freeze({
         time.dateTime = row.posted_at;
         time.textContent = new Date(row.posted_at).toLocaleDateString("ja-JP", {timeZone:"Asia/Tokyo"});
         meta.append(time);
+        if (row.source === "reply" || row.source === "qr") {
+          const badge = document.createElement("span");
+          badge.className = "news-history-important";
+          badge.textContent = row.source === "reply" ? "返信" : "通知";
+          meta.append(badge);
+        }
         if (row.important) {
           const badge = document.createElement("span");
           badge.className = "news-history-important";
@@ -1150,21 +1220,76 @@ window.APP_CONFIG = Object.freeze({
         sync(state);
         try {
           await vendorReady;
-          let query = window.CARD_DB.catalogClient().from("card_announcements")
-            .select("id,title,body,posted_at,important").eq("published", true).eq("kind", state.kind)
-            .order("posted_at",{ascending:false}).order("id",{ascending:false}).limit(21);
-          if (state.cursor) query = query.or(`posted_at.lt.${state.cursor.posted_at},and(posted_at.eq.${state.cursor.posted_at},id.lt.${state.cursor.id})`);
-          const {data,error} = await query;
-          if (error) throw error;
-          const rows = (data || []).slice(0,20);
+          let client = null, uid = null;
+          if (state.kind === "notice") {
+            if (storedOwner()) {
+              client = makePersonalClient();
+              const {data,error} = await client.auth.getSession();
+              if (error) throw error;
+              uid = data.session?.user?.id || null;
+            }
+            if (states.get(state.kind) !== state) return;
+            if (uid !== storedOwner()) {
+              state.owner = uid;
+              checkNoticeOwner();
+              return;
+            }
+            if (state.owner !== undefined && state.owner !== uid) {
+              checkNoticeOwner();
+              return;
+            }
+            state.owner = uid;
+          }
+          const available = uid ? sources : sources.slice(0,1);
+          const results = await Promise.allSettled(available.map(async source => {
+            const db = source.key === "public" ? window.CARD_DB.catalogClient() : client;
+            let query = db.from(source.table).select(source.columns);
+            if (source.key === "public") query = query.eq("published",true).eq("kind",state.kind);
+            else query = query.eq("recipient_id",uid);
+            query = query.order(source.date,{ascending:false}).order(source.id,{ascending:false}).limit(21);
+            const cursor = state.cursors.get(source.key);
+            if (cursor) query = query.or(`${source.date}.lt.${cursor.date},and(${source.date}.eq.${cursor.date},${source.id}.lt.${cursor.id})`);
+            const {data,error} = await query;
+            if (error) throw error;
+            return (data || []).map(row=>({
+              ...row, source:source.key, id:row[source.id], posted_at:row[source.date],
+              title:source.key === "reply" ? "お問い合わせへの返信" : row.title,
+              body:source.key === "reply" ? "受付番号："+row.contact_id+"\n\n"+row.body : row.body,
+            }));
+          }));
+          if (states.get(state.kind) !== state) return;
+          if (state.kind === "notice" && uid !== storedOwner()) { checkNoticeOwner(); return; }
+          if (results.some(result=>result.status === "rejected")) {
+            // Keep the public list usable on an initial personal-notice failure.
+            // Do not advance any cursor until every source succeeds.
+            if (!state.started && active === state && results[0].status === "fulfilled")
+              list.replaceChildren(...results[0].value.slice(0,20).map(render));
+            throw results.find(result=>result.status === "rejected").reason;
+          }
+          if (!state.started && active === state) list.replaceChildren();
+          const pages = results.map(result=>result.value);
+          // Advance each source only for rows actually rendered, so no item is
+          // skipped when one source has more recent rows than the others.
+          const compare = (a,b) => Date.parse(b.posted_at)-Date.parse(a.posted_at) ||
+            String(b.posted_at).localeCompare(String(a.posted_at)) || a.source.localeCompare(b.source);
+          const rows = [];
+          const total = pages.reduce((n,page)=>n+page.length,0);
+          // Merge only the head of each already-ordered DB page (preserves DB ID ordering).
+          while (rows.length < 20) {
+            let best = null;
+            for (const page of pages) if (page.length && (!best || compare(page[0],best[0]) < 0)) best = page;
+            if (!best) break;
+            rows.push(best.shift());
+          }
           for (const row of rows) {
-            if (state.seen.has(row.id)) continue;
-            state.seen.add(row.id);
+            state.cursors.set(row.source,{date:row.posted_at,id:row.id});
+            const key = row.source+":"+row.id;
+            if (state.seen.has(key)) continue;
+            state.seen.add(key);
             state.rows.push(row);
             if (active === state) list.append(render(row));
           }
-          if (rows.length) state.cursor = rows[rows.length-1];
-          state.done = (data || []).length <= 20;
+          state.done = total <= 20;
           state.started = true;
         } catch {
           state.error = true;
@@ -1176,8 +1301,12 @@ window.APP_CONFIG = Object.freeze({
       function select(kind, push = false) {
         kind = kind === "update" ? "update" : "notice";
         if (active?.kind === kind) return;
-        if (!states.has(kind)) states.set(kind,{kind,rows:[],seen:new Set(),cursor:null,busy:false,done:false,started:false,error:false});
+        if (!states.has(kind)) states.set(kind,newState(kind));
         active = states.get(kind);
+        if (kind === "notice" && active.owner !== undefined && active.owner !== storedOwner()) {
+          active = newState(kind);
+          states.set(kind,active);
+        }
         document.body.dataset.newsActive = kind;
         document.documentElement.dataset.newsKind = kind;
         if (push) {
