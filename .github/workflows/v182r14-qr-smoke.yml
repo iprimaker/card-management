@@ -1,0 +1,21 @@
+name: v182r14 QR verification
+on:
+  push:
+    branches: [audit/v182r14-qr-verification]
+permissions:
+  contents: read
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: git -c user.name="Audit fixture" -c user.email="audit@example.invalid" am .audit-v182r14/candidate.patch
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save playwright@1.62.1
+      - run: npx playwright install --with-deps chromium
+      - run: QR_TEST_REPO=./ node .audit-v182r14/qr-smoke.cjs
