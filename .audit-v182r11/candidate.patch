@@ -1,0 +1,238 @@
+From 833f9e93a5ceaa9e4df528427ca7e9cf8904734a Mon Sep 17 00:00:00 2001
+From: Card Album maintenance <maintenance@users.noreply.github.com>
+Date: Sun, 20 Dec 2026 03:47:58 +0900
+Subject: [PATCH] Prepare v182r11: themed signup loader and stable owner
+ summary height
+
+---
+ assets/css/album.css | 31 +++++++++++++++++--------------
+ assets/js/album.js   | 12 +++++++++---
+ assets/js/app.js     |  4 ++--
+ assets/js/network.js |  2 +-
+ build.json           |  2 +-
+ index.html           |  4 ++--
+ view/index.html      |  4 ++--
+ 7 files changed, 34 insertions(+), 25 deletions(-)
+
+diff --git a/assets/css/album.css b/assets/css/album.css
+index 8645006..6117325 100644
+--- a/assets/css/album.css
++++ b/assets/css/album.css
+@@ -4380,10 +4380,10 @@ body.game-primagi .coordinate-image-placeholder,
+   min-height: 112px;
+   margin: 0;
+   padding: 19px 14px;
+-  border: 1px solid #eee2eb;
++  border: 1px solid var(--line);
+   border-radius: 16px;
+-  background: #fffafd;
+-  color: #786977;
++  background: color-mix(in srgb, var(--soft) 35%, white);
++  color: var(--muted);
+   font-size: 13px;
+   line-height: 1.7;
+   text-align: center;
+@@ -4394,7 +4394,7 @@ body.game-primagi .coordinate-image-placeholder,
+   flex: none;
+   width: 34px;
+   height: 34px;
+-  border: 3px solid #f1dce9;
++  border: 3px solid var(--line);
+   border-top-color: var(--accent, #d63e84);
+   border-right-color: var(--accent, #d63e84);
+   border-radius: 50%;
+@@ -20435,7 +20435,7 @@ body #verse-cards .verse-card {
+ #selection #account-album-id:focus-visible {
+   outline:none;text-decoration:underline;text-underline-offset:.2em;
+ }
+-#selection .owner-total {align-self:center;text-align:right;min-width:0;}
++#selection .owner-total {--owner-quantity-size:clamp(28px,4.5vw,42px);align-self:center;text-align:right;min-width:0;width:190px;}
+ #selection .owner-total-heading {display:flex;align-items:center;justify-content:flex-end;gap:3px;}
+ #selection .owner-total-label {font-size:11px;font-weight:600;color:var(--muted);white-space:nowrap;}
+ #selection .owner-summary-toggle {appearance:none;display:inline-grid;place-items:center;flex:0 0 30px;width:30px;height:30px;min-width:0;min-height:0;margin:0;padding:6px;border:0;border-radius:50%;background:transparent;box-shadow:none;color:var(--accent);touch-action:manipulation;}
+@@ -20448,11 +20448,14 @@ body #verse-cards .verse-card {
+ @media(prefers-reduced-motion:reduce) {
+   #selection .owner-total.is-switching :is(.owner-summary-toggle svg,.owner-total-value,#owner-total-types,#owner-total-parts) {animation:none;}
+ }
+-#selection .owner-total-value {display:flex;align-items:baseline;justify-content:flex-end;gap:6px;margin:4px 0;}
+-#selection .owner-total-value strong {font-size:clamp(28px,4.5vw,42px);font-weight:750;line-height:1.1;letter-spacing:-.035em;color:var(--accent);font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
++#selection .owner-total-value {display:flex;align-items:baseline;justify-content:flex-end;gap:6px;margin:4px 0;min-block-size:calc(var(--owner-quantity-size) * 1.1);}
++#selection .owner-total-value strong {font-size:var(--owner-quantity-size);font-weight:750;line-height:1.1;letter-spacing:-.035em;color:var(--accent);font-variant-numeric:tabular-nums;white-space:nowrap;}
+ #selection .owner-total-value > span {font-size:12px;color:var(--muted);}
+-#selection .owner-total > p {margin:6px 0 0;font-size:10px;color:var(--muted);}
+-#selection #owner-total-parts {font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
++#selection .owner-total-value strong[data-long-quantity] {font-size:min(var(--owner-quantity-size),28px);}
++#selection .owner-total > p {margin:3px 0 0;font-size:10px;line-height:1.25;color:var(--muted);}
++#selection #owner-total-parts {margin-top:1px;min-block-size:1.25em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
++/* Keep the same second-line space in both modes without exposing hidden text. */
++#selection #owner-total-parts[hidden] {display:block !important;visibility:hidden;}
+ #selection .owner-breakdown {grid-column:1/-1;border:0;border-top:1px solid var(--line);border-radius:0;background:transparent;padding:0;margin:0;box-shadow:none;}
+ #selection .owner-breakdown > summary {display:flex;align-items:center;justify-content:space-between;gap:10px;padding:16px 0 0;cursor:pointer;list-style:none;font-size:12px;font-weight:600;color:var(--muted);}
+ #selection .owner-breakdown > summary::-webkit-details-marker {display:none;}
+@@ -20489,9 +20492,9 @@ body #verse-cards .verse-card {
+   #selection .owner-profile {padding:18px;gap:16px 12px;margin-top:16px;border-radius:20px;grid-template-columns:minmax(0,1fr) auto;}
+   #selection .owner-avatar {flex-basis:44px;width:44px;height:44px;border-radius:15px;font-size:20px;}
+   #selection .owner-profile-header {gap:11px;}
+-  #selection .owner-total {text-align:right;padding:0;align-self:center;max-width:128px;}
++  #selection .owner-total {--owner-quantity-size:clamp(25px,6.7vw,32px);text-align:right;padding:0;align-self:center;width:128px;max-width:128px;}
+   #selection .owner-total-value {justify-content:flex-end;}
+-  #selection .owner-total-value strong {font-size:clamp(25px,6.7vw,32px);}
++  #selection .owner-total-value strong[data-long-quantity] {font-size:18px;}
+ }
+ 
+ /* Owned card preview replaces the letter avatar. */
+@@ -20517,7 +20520,7 @@ body #verse-cards .verse-card {
+   #selection .owner-total-label {font-size:10px;}
+   #selection .owner-total-value {gap:3px;margin:5px 0;}
+   #selection .owner-total-value > span {font-size:10px;}
+-  #selection .owner-total > p {font-size:9px;line-height:1.5;}
++  #selection .owner-total > p {font-size:9px;line-height:1.25;}
+   #selection .owner-breakdown > summary {padding-top:13px;font-size:11px;}
+ }
+ @media(max-width:380px) {
+@@ -20525,14 +20528,14 @@ body #verse-cards .verse-card {
+   #selection .owner-avatar {flex-basis:42px;width:42px;}
+   #selection .owner-profile-header {gap:8px;}
+   #selection .owner-heading h1 {font-size:15px;}
+-  #selection .owner-total {max-width:110px;}
++  #selection .owner-total {--owner-quantity-size:25px;width:110px;max-width:110px;}
++  #selection #owner-total-parts {min-block-size:2.5em;}
+   #selection .owner-summary-toggle {flex-basis:26px;width:26px;height:28px;padding:4px;}
+   #selection .owner-series-item {gap:6px;}
+   #selection .owner-series-name {gap:5px;}
+   #selection .owner-series-count {gap:2px;}
+   #selection .owner-series-count strong {font-size:15px;}
+   #selection .owner-series-count small {margin-left:3px;}
+-  #selection .owner-total-value strong {font-size:25px;}
+ }
+ 
+ /* Match single-select and multi-select filter boxes (not exchange requests). */
+diff --git a/assets/js/album.js b/assets/js/album.js
+index 88aebe9..9cb6750 100644
+--- a/assets/js/album.js
++++ b/assets/js/album.js
+@@ -5914,6 +5914,12 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
+       const count = `<div class="owner-series-count"><strong>${ready ? value.quantity.toLocaleString("ja-JP") : "—"}</strong><span>${unit}</span><small>${ready ? value.types.toLocaleString("ja-JP") + "種類" : "未取得"}</small></div>`;
+       return `<div class="owner-series-item" data-owner-series="${esc(key)}"><span class="owner-series-name">${esc(label)}</span>${parts ? `<div class="owner-series-coordinate-count">${count}<span class="owner-series-part-count">パーツ ${ready && Number.isSafeInteger(value.partQuantity) ? value.partQuantity.toLocaleString("ja-JP") : "—"} 点</span></div>` : count}</div>`;
+     }
++    function setOwnerTotalQuantity(value) {
++      const total = $("owner-total-quantity");
++      total.textContent = value;
++      if (value.length > 6) total.setAttribute("data-long-quantity", "");
++      else total.removeAttribute("data-long-quantity");
++    }
+     function renderOwnerCoordinateSummary(profile, user) {
+       const confirmed = !!user && ownerCoordinateUser === user && ownerCoordinateClient === db && ownerCoordinateSummary;
+       const rows = ownerCoordinateSeries.map(([key,label]) =>
+@@ -5924,13 +5930,13 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
+       $("owner-total-parts").textContent = `パーツ総所持数 ${partsReady ? confirmed.partQuantity.toLocaleString("ja-JP") : "—"} 点`;
+       const grid = $("owner-series-grid"), html = rows.join("");
+       if (grid.innerHTML !== html) grid.innerHTML = html;
+-      $("owner-total-quantity").textContent = confirmed ? confirmed.quantity.toLocaleString("ja-JP") : "—";
++      setOwnerTotalQuantity(confirmed ? confirmed.quantity.toLocaleString("ja-JP") : "—");
+       $("owner-total-types").textContent = confirmed ? `${confirmed.types.toLocaleString("ja-JP")}種類のコーデ` :
+         ownerCoordinateError ? "所持状況を確認できませんでした" : "所持状況を確認中";
+       $("owner-profile-status").textContent = ownerCoordinateError ?
+         confirmed ? "コーデ集計を更新できませんでした。前回確認時の数値を表示しています。" :
+           ownerCoordinateError === "classification" ? "分類を確認できないコーデがあります。集計を再確認してください。" : "コーデ集計を確認できませんでした。" :
+-        ownerCoordinateFlight ? "コーデ集計を確認しています…" :
++        ownerCoordinateFlight ? "" :
+           confirmed && !partsReady ? "パーツの所持状況を確認できませんでした。" : "";
+       $("owner-profile-retry").hidden = !ownerCoordinateError && !(confirmed && !partsReady);
+       $("owner-profile-retry").disabled = !!ownerCoordinateFlight;
+@@ -6013,7 +6019,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
+       const html = rows.join("");
+       if (grid.innerHTML !== html) grid.innerHTML = html;
+       const complete = mainReady && archiveReady;
+-      $("owner-total-quantity").textContent = complete ? quantity.toLocaleString("ja-JP") : "—";
++      setOwnerTotalQuantity(complete ? quantity.toLocaleString("ja-JP") : "—");
+       $("owner-total-types").textContent = complete ? `${types.toLocaleString("ja-JP")}種類のカード` :
+         mainReady || archiveReady ? `取得できた分：${quantity.toLocaleString("ja-JP")}枚` : "所持状況を確認中";
+       $("owner-profile-status").textContent = ownerSummaryError ? "一部の所持状況を確認できませんでした。" : "";
+diff --git a/assets/js/app.js b/assets/js/app.js
+index a40ea59..0dabdff 100644
+--- a/assets/js/app.js
++++ b/assets/js/app.js
+@@ -353,7 +353,7 @@ window.APP_CONFIG = Object.freeze({
+   const bundleURL = new URL(document.currentScript.src);
+   const assetVersions = {
+     "account-tools.js": "v182r1",
+-    "album.js": "v182r9",
++    "album.js": "v182r11",
+     "menu-motion.js": "v182r1",
+     "archive.js": "v182r7",
+     "common.js": "v182r7",
+@@ -367,7 +367,7 @@ window.APP_CONFIG = Object.freeze({
+     "qr-tools.js": "v182r7",
+     "qr.js": "v182r1",
+     "supabase.js": "v182r1",
+-    "album.css": "v182r10",
++    "album.css": "v182r11",
+     "contact.css": "v182r1",
+     "shared.css": "v182r1",
+     "db-shards.js": "v182r8",
+diff --git a/assets/js/network.js b/assets/js/network.js
+index 06e3d96..a7fa731 100644
+--- a/assets/js/network.js
++++ b/assets/js/network.js
+@@ -58,7 +58,7 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
+ (() => {
+   "use strict";
+   if (window.CARD_NETWORK) return;
+-  window.CARD_BUILD = "v182r10";
++  window.CARD_BUILD = "v182r11";
+   const nativeFetch = window.fetch.bind(window);
+   const cache = new Map();
+   const flights = new Map();
+diff --git a/build.json b/build.json
+index 16fa2a8..cc6c9e1 100644
+--- a/build.json
++++ b/build.json
+@@ -1 +1 @@
+-{"build":"v182r10"}
++{"build":"v182r11"}
+diff --git a/index.html b/index.html
+index 09b05c8..97a5ebe 100644
+--- a/index.html
++++ b/index.html
+@@ -41,14 +41,14 @@
+     <script defer src="./assets/js/ui-motion.js?v=v182r1"></script>
+     <script defer src="./assets/js/button-press.js?v=v182r1"></script>
+     <script defer src="./assets/js/album-id-help.js?v=2"></script>
+-    <script defer src="./assets/js/network.js?v=v182r10"></script>
++    <script defer src="./assets/js/network.js?v=v182r11"></script>
+     <script defer src="./assets/js/registration-notices.js?v=v182r7"></script>
+     <script defer src="./assets/js/diagnostics.js?v=v182r7"></script>
+     <link rel="stylesheet" href="./assets/css/advanced-settings.css?v=v182r1">
+     <script defer src="./assets/js/advanced-settings.js?v=v182r7"></script>
+     <script
+       defer
+-      src="./assets/js/app.js?v=v182r10"
++      src="./assets/js/app.js?v=v182r11"
+     ></script>
+     <link rel="stylesheet" href="./assets/css/play-mode.css?v=v182r1">
+     <script defer src="./assets/js/play-mode.js?v=v182r1"></script>
+diff --git a/view/index.html b/view/index.html
+index f1e8721..a11d1fc 100644
+--- a/view/index.html
++++ b/view/index.html
+@@ -39,14 +39,14 @@
+     <link rel="stylesheet" href="./assets/css/ui-motion.css?v=v182r1">
+     <script defer src="./assets/js/ui-motion.js?v=v182r1"></script>
+     <script defer src="./assets/js/button-press.js?v=v182r1"></script>
+-    <script defer src="./assets/js/network.js?v=v182r10"></script>
++    <script defer src="./assets/js/network.js?v=v182r11"></script>
+     <script defer src="./assets/js/registration-notices.js?v=v182r7"></script>
+     <script defer src="./assets/js/diagnostics.js?v=v182r7"></script>
+     <link rel="stylesheet" href="./assets/css/advanced-settings.css?v=v182r1">
+     <script defer src="./assets/js/advanced-settings.js?v=v182r7"></script>
+     <script
+       defer
+-      src="./assets/js/app.js?v=v182r10"
++      src="./assets/js/app.js?v=v182r11"
+     ></script>
+     <link rel="stylesheet" href="./assets/css/play-mode.css?v=v182r1">
+     <script defer src="./assets/js/play-mode.js?v=v182r1"></script>
+-- 
+2.56.1
+
