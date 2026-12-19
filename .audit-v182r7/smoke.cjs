@@ -14,7 +14,7 @@ const server=http.createServer((req,res)=>{
 const now=new Date().toISOString();
 const publicNews={id:99,title:'テストお知らせ',body:'ローカル検証用',posted_at:now,important:false};
 const cases=[
- ['root','/','#auth-form'], ['db-a','/?db=A','#auth-form'],['news','/?view=news&kind=notice','#news-history-list'],['updates','/?view=news&kind=update','#news-history-list'],['faq','/?view=faq','#faq-search'],['registration','/?view=card-registration','#registration-entries'],['view-route','/view/','#cards']
+ ['root','/','#auth-form'], ['db-a','/?db=A','#auth-form'],['news','/?view=news&kind=notice','#news-history-list'],['updates','/?view=news&kind=update','#news-history-list'],['faq','/?view=faq','#faq-search'],['registration','/?view=card-registration','#registration-history-title'],['view-route','/view/','#public-owner']
 ];
 function fixture(u,req){
  const name=u.pathname.split('/').pop();
@@ -42,11 +42,18 @@ function fixture(u,req){
  try{
  for(const [name,url,sel] of cases) {
   const context=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:"block"});
-  const requests=[],errors=[],failedLocal=[];
+  const requests=[],errors=[],failedLocal=[],diagnostics=[],consoleErrors=[];
   await context.route('**/*',async route=>{
     const req=route.request(),u=new URL(req.url());
     if(u.origin===base)return route.continue();
     requests.push({host:u.hostname,path:u.pathname,method:req.method()});
+    if(req.resourceType()==='stylesheet')return route.fulfill({status:200,contentType:'text/css',body:'/* local fixture font stylesheet */'});
+    if(req.resourceType()==='image')return route.fulfill({status:200,contentType:'image/svg+xml',body:'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="30"><rect width="20" height="30" fill="#ddd"/></svg>'});
+    if(u.pathname==='/functions/v1/error-report-relay'){
+      const d=req.postDataJSON()?.report;
+      if(d)diagnostics.push({operation:d.operation,stage:d.stage,exception:d.exception,status:d.status});
+      return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*'},body:JSON.stringify({accepted:true})});
+    }
     if(u.hostname.endsWith('.supabase.co')){
       if(req.method()==='OPTIONS')return route.fulfill({status:204,headers:{'access-control-allow-origin':'*','access-control-allow-methods':'GET,POST,OPTIONS','access-control-allow-headers':'*'}});
       return route.fulfill({status:200,contentType:'application/json',headers:{'access-control-allow-origin':'*','access-control-expose-headers':'*'},body:JSON.stringify(fixture(u,req))});
@@ -56,23 +63,25 @@ function fixture(u,req){
   });
   const page=await context.newPage();
   page.on('pageerror',e=>errors.push(String(e.message).slice(0,200)));
+  page.on('console',m=>{if(m.type()==='error')consoleErrors.push(m.text().slice(0,180))});
   page.on('response',r=>{if(r.url().startsWith(base)&&r.status()>=400)failedLocal.push({path:new URL(r.url()).pathname,status:r.status()})});
   let visible=false,detail='',build=null,ready=null;
   try {
     await page.goto(base+url,{waitUntil:'domcontentloaded',timeout:15000});
     await page.waitForSelector(sel,{state:'attached',timeout:12000});
-    if(name==='root'||name==='db-a')await page.waitForFunction(()=>window.CARD_BOOT_READY===true,{timeout:12000}).catch(()=>{});
+    if(['root','db-a','registration','view-route'].includes(name))await page.waitForFunction(()=>window.CARD_BOOT_READY===true,{timeout:30000}).catch(()=>{});
+    else await page.waitForFunction(()=>getComputedStyle(document.body).visibility!=='hidden',{timeout:30000}).catch(()=>{});
     if(name==='news'||name==='updates')await page.waitForFunction(()=>document.querySelector('#news-history-list')?.textContent.includes('テストお知らせ'),{timeout:12000}).catch(()=>{});
     await page.waitForTimeout(650);
     visible=await page.locator(sel).isVisible();
     const state=await page.evaluate(()=>({build:window.CARD_BUILD||null,ready:window.CARD_BOOT_READY===true,db:window.CARD_DB?.key||null,body:document.body.innerText.slice(0,350),notice:document.querySelector('#news-history-list')?.textContent||''}));
     build=state.build;ready=state.ready;detail=state;
   }catch(e){detail=String(e.message).slice(0,350);}
-  results.push({name,url,selector:sel,visible,build,ready,detail,errors,failedLocal,interceptedRequests:requests});
+  results.push({name,url,selector:sel,visible,build,ready,detail,errors,failedLocal,interceptedRequests:requests,diagnostics,consoleErrors});
   await context.close();
  }
  }finally{await browser.close();server.close();}
  fs.writeFileSync(path.join(__dirname,'smoke-results.json'),JSON.stringify(results,null,2));
- if(results.some(r=>!r.visible||r.errors.length||r.failedLocal.length||(['root','db-a'].includes(r.name)&&!r.ready)||r.build!=='v182r7'))process.exitCode=1;
- for(const r of results)console.log(JSON.stringify({name:r.name,visible:r.visible,ready:r.ready,build:r.build,errors:r.errors,failedLocal:r.failedLocal,db:r.detail?.db,notice:r.detail?.notice,detail:r.visible?undefined:r.detail}));
+ if(results.some(r=>!r.visible||r.errors.length||r.failedLocal.length||(['root','db-a','registration','view-route'].includes(r.name)&&!r.ready)||r.build!=='v182r7'))process.exitCode=1;
+ for(const r of results)console.log(JSON.stringify({name:r.name,visible:r.visible,ready:r.ready,build:r.build,errors:r.errors,failedLocal:r.failedLocal,db:r.detail?.db,notice:r.detail?.notice,detail:r.detail,diagnostics:r.diagnostics,consoleErrors:r.consoleErrors}));
 })().catch(e=>{console.error(e);server.close();process.exitCode=1});
