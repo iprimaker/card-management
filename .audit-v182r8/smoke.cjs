@@ -158,7 +158,7 @@ function fixture(u,req){
    await page.waitForFunction(()=>window.CARD_BOOT_READY===true,{timeout:30000});
    await page.locator('#signup-tab').click();
    hold=true;
-   await page.waitForURL('**/?db=A#signup',{timeout:20000});
+   await page.waitForURL('**/?db=A#signup',{timeout:20000,waitUntil:'domcontentloaded'});
    await page.waitForFunction(()=>document.body.classList.contains('signup-shard-handoff')&&getComputedStyle(document.body).visibility!=='hidden',{timeout:20000});
    const mid=await page.evaluate(()=>({spinner:document.querySelector('#signup-registration-status').dataset.checking==='true',authVisible:document.querySelector('#auth').getBoundingClientRect().height>0,loadingCards:!!document.querySelector('#auth-checking-status'),inert:document.querySelector('#auth').inert,loginHidden:document.querySelector('#auth-form').hidden,issueHidden:document.querySelector('#issue-album-id').hidden}));
    releaseWait();
