@@ -1,0 +1,295 @@
+From 14fe5feb2c7e1e0c96f8daca37e9f8066367fe55 Mon Sep 17 00:00:00 2001
+From: Card Album maintenance <maintenance@users.noreply.github.com>
+Date: Sat, 19 Dec 2026 23:39:47 +0900
+Subject: [PATCH] Prepare v182r8: owner series colors and continuous signup
+ handoff
+
+---
+ assets/css/album.css   | 21 +++++++++++-----
+ assets/js/album.js     | 20 +++++++++++++--
+ assets/js/app.js       | 56 +++++++++++++++++++++++++++++++++---------
+ assets/js/db-shards.js | 10 ++++++++
+ assets/js/network.js   |  2 +-
+ build.json             |  2 +-
+ index.html             |  4 +--
+ view/index.html        |  4 +--
+ 8 files changed, 93 insertions(+), 26 deletions(-)
+
+diff --git a/assets/css/album.css b/assets/css/album.css
+index 947f28a..b6d4335 100644
+--- a/assets/css/album.css
++++ b/assets/css/album.css
+@@ -14159,6 +14159,10 @@ body.invitation-route #login-catalog-series:where(.style-album, .style-album *)
+ .auth-checking #auth:where(.style-album, .style-album *) {
+   display: none !important;
+ }
++/* A shard handoff keeps the same signup panel instead of the generic album loader. */
++body.auth-checking.signup-shard-handoff #auth:where(.style-album, .style-album *) {
++  display: grid !important;
++}
+ #all-filtered-count:where(.style-album, .style-album *),
+ #verse-found:where(.style-album, .style-album *) {
+   font-size: 20px;
+@@ -20439,7 +20443,7 @@ body #verse-cards .verse-card {
+ #selection .owner-summary-toggle:focus-visible {outline:2px solid var(--accent);outline-offset:2px;}
+ #selection .owner-total.is-switching .owner-summary-toggle svg {animation:owner-summary-spin .5s ease-in-out;}
+ #selection .owner-total.is-switching :is(.owner-total-value,#owner-total-types) {animation:owner-summary-flip .5s ease-in-out;}
+-@keyframes owner-summary-spin {to {transform:rotate(360deg);}}
++@keyframes owner-summary-spin {to {transform:rotate(-360deg);}}
+ @keyframes owner-summary-flip {0% {transform:perspective(250px) rotateY(-25deg);opacity:.55;} 100% {transform:perspective(250px) rotateY(0deg);opacity:1;}}
+ @media(prefers-reduced-motion:reduce) {
+   #selection .owner-total.is-switching :is(.owner-summary-toggle svg,.owner-total-value,#owner-total-types) {animation:none;}
+@@ -20459,11 +20463,16 @@ body #verse-cards .verse-card {
+ #selection .owner-series-item:last-child {border-bottom:0;}
+ #selection .owner-series-name {display:flex;align-items:center;gap:8px;min-width:0;font-size:11px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere;}
+ #selection .owner-series-name::before {content:"";flex:0 0 7px;height:7px;border-radius:50%;background:var(--series-dot,var(--accent));}
+-#selection .owner-series-item[data-owner-series="encore"] {--series-dot:#a97436;}
+-#selection .owner-series-item[data-owner-series="onegai"] {--series-dot:#49899b;}
+-#selection .owner-series-item[data-owner-series="himitsu"] {--series-dot:#80628f;}
+-#selection .owner-series-item[data-owner-series="primagi"] {--series-dot:#8b6500;}
+-#selection .owner-series-item:is([data-owner-series="cardlist"],[data-owner-series="stars"],[data-owner-series="friends"],[data-owner-series="onparade"],[data-owner-series="planet"],[data-owner-series="academy"]) {--series-dot:#d63e84;}
++#selection .owner-series-item[data-owner-series="encore"] {--series-dot:#d63e84;}
++#selection .owner-series-item[data-owner-series="onegai"] {--series-dot:#247ca4;}
++#selection .owner-series-item[data-owner-series="himitsu"] {--series-dot:#8060ac;}
++#selection .owner-series-item[data-owner-series="primagi"] {--series-dot:#b88b2d;}
++#selection .owner-series-item[data-owner-series="cardlist"] {--series-dot:#ed79ab;}
++#selection .owner-series-item[data-owner-series="stars"] {--series-dot:#e2a21b;}
++#selection .owner-series-item[data-owner-series="friends"] {--series-dot:#36a9d7;}
++#selection .owner-series-item[data-owner-series="onparade"] {--series-dot:#e76e3e;}
++#selection .owner-series-item[data-owner-series="planet"] {--series-dot:#47a78e;}
++#selection .owner-series-item[data-owner-series="academy"] {--series-dot:#7856be;}
+ #selection .owner-series-item[data-owner-series="other"] {--series-dot:var(--muted);}
+ #selection .owner-series-count {display:flex;align-items:baseline;justify-content:flex-end;gap:3px;color:var(--muted);font-size:10px;text-align:right;white-space:nowrap;}
+ #selection .owner-series-count strong {font-size:17px;font-weight:650;line-height:1.2;color:var(--accent);font-variant-numeric:tabular-nums;}
+diff --git a/assets/js/album.js b/assets/js/album.js
+index 0d57856..005ed52 100644
+--- a/assets/js/album.js
++++ b/assets/js/album.js
+@@ -981,6 +981,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
+       );
+     }
+     function randomizeAuthTheme() {
++      if (document.body.classList.contains("signup-shard-handoff")) return;
+       document.body.classList.remove("game-primagi");
+       document.body.classList.toggle(
+         "game-aipri",
+@@ -988,8 +989,13 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
+       );
+     }
+     function finishAuthCheck() {
+-      document.body.classList.remove("auth-checking");
++      const handoff = document.body.classList.contains("signup-shard-handoff");
++      document.body.classList.remove("auth-checking", "signup-shard-handoff");
+       document.getElementById("auth-checking-status")?.remove();
++      if (handoff) {
++        $("auth").inert = false;
++        if (mode === "signup") renderSignupRegistrationAvailability();
++      }
+     }
+     function screen(id, options = {}) {
+       queueMicrotask(() => document.dispatchEvent(new Event("card-album-view-changed")));
+@@ -1321,6 +1327,15 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
+       if (status.textContent.trim() !== message) status.textContent = message;
+     }
+     function renderSignupRegistrationAvailability() {
++      if (document.body.classList.contains("signup-shard-handoff") ||
++          (mode === "signup" && window.CARD_DB.isNavigating())) {
++        $("signup-registration-status").hidden = false;
++        setSignupRegistrationStatus("受付状況を確認しています…", true);
++        $("issue-album-id").hidden = true;
++        $("signup-issue-notice").hidden = true;
++        $("signup-issue-recheck").hidden = true;
++        return;
++      }
+       renderSignupCapacityNotice();
+       const inviteOnly =
+         !invitationPage &&
+@@ -1433,7 +1448,8 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
+             applySignupIssueState(recovered);
+             if (recovered.state === "unissued") {
+               const target = await window.CARD_DB.registrationTarget();
+-              if (target.key && target.key !== window.CARD_DB.key) {
++              if (mode === "signup" && !session && !signupReservation &&
++                  target.key && target.key !== window.CARD_DB.key) {
+                 window.CARD_DB.navigate(target.key, true);
+                 return;
+               }
+diff --git a/assets/js/app.js b/assets/js/app.js
+index 2aa8eae..9550ff5 100644
+--- a/assets/js/app.js
++++ b/assets/js/app.js
+@@ -353,7 +353,7 @@ window.APP_CONFIG = Object.freeze({
+   const bundleURL = new URL(document.currentScript.src);
+   const assetVersions = {
+     "account-tools.js": "v182r1",
+-    "album.js": "v182r7",
++    "album.js": "v182r8",
+     "menu-motion.js": "v182r1",
+     "archive.js": "v182r7",
+     "common.js": "v182r7",
+@@ -367,10 +367,10 @@ window.APP_CONFIG = Object.freeze({
+     "qr-tools.js": "v182r7",
+     "qr.js": "v182r1",
+     "supabase.js": "v182r1",
+-    "album.css": "v182r7",
++    "album.css": "v182r8",
+     "contact.css": "v182r1",
+     "shared.css": "v182r1",
+-    "db-shards.js": "v182r7",
++    "db-shards.js": "v182r8",
+   };
+   const moduleFiles = {
+     "menu-motion.js": "menu-motion.js",
+@@ -1060,16 +1060,41 @@ window.APP_CONFIG = Object.freeze({
+     document.body.className = template.dataset.bodyClass;
+     if (page === "browse") document.body.classList.add("guest-browse");
+     document.body.replaceChildren(template.content.cloneNode(true));
++    let signupHandoff = null;
++    if (page === "album" && !invitationRoute && location.hash === "#signup") {
++      try {
++        const key = "card-album-signup-handoff-v1";
++        const raw = sessionStorage.getItem(key);
++        sessionStorage.removeItem(key);
++        const hint = JSON.parse(raw || "null");
++        const age = Date.now() - hint?.at;
++        if (hint?.target === (params.get("db") || "main") &&
++            typeof hint.blue === "boolean" && age >= 0 && age < 120000)
++          signupHandoff = hint;
++      } catch {}
++    }
+     if (page === "album" && !invitationRoute) {
+       document.body.classList.add("auth-checking");
+-      const status = document.createElement("section");
+-      status.id = "auth-checking-status";
+-      status.className = "auth-checking-status";
+-      status.setAttribute("role", "status");
+-      status.setAttribute("aria-live", "polite");
+-      status.innerHTML =
+-        '<div class="album-loading-cards" aria-hidden="true"><span class="album-loading-card"></span><span class="album-loading-card"></span><span class="album-loading-card"><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L2.9 9.6l6.3-.9Z"/></svg></span></div><h1 class="album-loading-title">アルバムを確認しています</h1><p class="album-loading-note">もう少しだけお待ちください</p><span class="album-loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
+-      document.querySelector("main").prepend(status);
++      if (signupHandoff) {
++        document.body.classList.add("signup-shard-handoff");
++        document.body.classList.toggle("game-aipri", signupHandoff.blue);
++        const auth = document.getElementById("auth");
++        auth.inert = true;
++        document.getElementById("auth-form").hidden = true;
++        document.getElementById("signup-flow").hidden = false;
++        document.getElementById("login-tab").classList.remove("active");
++        document.getElementById("signup-tab").classList.add("active");
++        document.querySelector('[data-signup-marker="id"]').classList.add("active");
++      } else {
++        const status = document.createElement("section");
++        status.id = "auth-checking-status";
++        status.className = "auth-checking-status";
++        status.setAttribute("role", "status");
++        status.setAttribute("aria-live", "polite");
++        status.innerHTML =
++          '<div class="album-loading-cards" aria-hidden="true"><span class="album-loading-card"></span><span class="album-loading-card"></span><span class="album-loading-card"><svg viewBox="0 0 24 24"><path d="m12 3 2.8 5.7 6.3.9-4.6 4.5 1.1 6.3-5.6-3-5.6 3 1.1-6.3L2.9 9.6l6.3-.9Z"/></svg></span></div><h1 class="album-loading-title">アルバムを確認しています</h1><p class="album-loading-note">もう少しだけお待ちください</p><span class="album-loading-dots" aria-hidden="true"><i></i><i></i><i></i></span>';
++        document.querySelector("main").prepend(status);
++      }
+     }
+     if (page === "browse") {
+       document.getElementById("public-status").textContent =
+@@ -1469,8 +1494,15 @@ window.APP_CONFIG = Object.freeze({
+           );
+           return;
+         }
+-        document.body.classList.remove("auth-checking");
++        document.body.classList.remove("auth-checking", "signup-shard-handoff");
+         document.getElementById("auth-checking-status")?.remove();
++        if (signupHandoff) {
++          const auth = document.getElementById("auth");
++          auth.inert = false;
++          const status = document.getElementById("signup-registration-status");
++          status.dataset.checking = "false";
++          status.textContent = "受付状況を確認できませんでした。ページを再読み込みしてください。";
++        }
+         document.body.style.visibility = initialVisibility;
+         if (invitationRoute) {
+           const status = document.getElementById("signup-registration-status");
+diff --git a/assets/js/db-shards.js b/assets/js/db-shards.js
+index 5d31437..4c08819 100644
+--- a/assets/js/db-shards.js
++++ b/assets/js/db-shards.js
+@@ -503,6 +503,16 @@ if (typeof window !== "undefined")
+     function navigate(next, signup = false) {
+       if (!core || !core.entries.find((row) => row.key === next && row.enabled))
+         throw Error("登録先DBは準備中です。");
++      // UI-only, same-tab hint: no session, recovery key, or personal data.
++      if (signup) {
++        try {
++          sessionStorage.setItem("card-album-signup-handoff-v1", JSON.stringify({
++            target: next,
++            blue: document.body.classList.contains("game-aipri"),
++            at: Date.now(),
++          }));
++        } catch {}
++      }
+       persist(next);
+       navigating = true;
+       location.replace(core.route(location.href, next, signup));
+diff --git a/assets/js/network.js b/assets/js/network.js
+index 2c05438..3b797ff 100644
+--- a/assets/js/network.js
++++ b/assets/js/network.js
+@@ -58,7 +58,7 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
+ (() => {
+   "use strict";
+   if (window.CARD_NETWORK) return;
+-  window.CARD_BUILD = "v182r7";
++  window.CARD_BUILD = "v182r8";
+   const nativeFetch = window.fetch.bind(window);
+   const cache = new Map();
+   const flights = new Map();
+diff --git a/build.json b/build.json
+index 8610ba7..4535a8a 100644
+--- a/build.json
++++ b/build.json
+@@ -1 +1 @@
+-{"build":"v182r7"}
++{"build":"v182r8"}
+diff --git a/index.html b/index.html
+index 52f348b..e9bea15 100644
+--- a/index.html
++++ b/index.html
+@@ -41,14 +41,14 @@
+     <script defer src="./assets/js/ui-motion.js?v=v182r1"></script>
+     <script defer src="./assets/js/button-press.js?v=v182r1"></script>
+     <script defer src="./assets/js/album-id-help.js?v=2"></script>
+-    <script defer src="./assets/js/network.js?v=v182r7"></script>
++    <script defer src="./assets/js/network.js?v=v182r8"></script>
+     <script defer src="./assets/js/registration-notices.js?v=v182r7"></script>
+     <script defer src="./assets/js/diagnostics.js?v=v182r7"></script>
+     <link rel="stylesheet" href="./assets/css/advanced-settings.css?v=v182r1">
+     <script defer src="./assets/js/advanced-settings.js?v=v182r7"></script>
+     <script
+       defer
+-      src="./assets/js/app.js?v=v182r7"
++      src="./assets/js/app.js?v=v182r8"
+     ></script>
+     <link rel="stylesheet" href="./assets/css/play-mode.css?v=v182r1">
+     <script defer src="./assets/js/play-mode.js?v=v182r1"></script>
+diff --git a/view/index.html b/view/index.html
+index 94fddd2..03e5689 100644
+--- a/view/index.html
++++ b/view/index.html
+@@ -39,14 +39,14 @@
+     <link rel="stylesheet" href="./assets/css/ui-motion.css?v=v182r1">
+     <script defer src="./assets/js/ui-motion.js?v=v182r1"></script>
+     <script defer src="./assets/js/button-press.js?v=v182r1"></script>
+-    <script defer src="./assets/js/network.js?v=v182r7"></script>
++    <script defer src="./assets/js/network.js?v=v182r8"></script>
+     <script defer src="./assets/js/registration-notices.js?v=v182r7"></script>
+     <script defer src="./assets/js/diagnostics.js?v=v182r7"></script>
+     <link rel="stylesheet" href="./assets/css/advanced-settings.css?v=v182r1">
+     <script defer src="./assets/js/advanced-settings.js?v=v182r7"></script>
+     <script
+       defer
+-      src="./assets/js/app.js?v=v182r7"
++      src="./assets/js/app.js?v=v182r8"
+     ></script>
+     <link rel="stylesheet" href="./assets/css/play-mode.css?v=v182r1">
+     <script defer src="./assets/js/play-mode.js?v=v182r1"></script>
+-- 
+2.56.1
+
