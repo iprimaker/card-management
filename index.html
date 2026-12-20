@@ -41,14 +41,14 @@
     <script defer src="./assets/js/ui-motion.js?v=v182r1"></script>
     <script defer src="./assets/js/button-press.js?v=v182r1"></script>
     <script defer src="./assets/js/album-id-help.js?v=2"></script>
-    <script defer src="./assets/js/network.js?v=v182r14"></script>
+    <script defer src="./assets/js/network.js?v=v182r15"></script>
     <script defer src="./assets/js/registration-notices.js?v=v182r7"></script>
     <script defer src="./assets/js/diagnostics.js?v=v182r7"></script>
     <link rel="stylesheet" href="./assets/css/advanced-settings.css?v=v182r1">
     <script defer src="./assets/js/advanced-settings.js?v=v182r7"></script>
     <script
       defer
-      src="./assets/js/app.js?v=v182r14"
+      src="./assets/js/app.js?v=v182r15"
     ></script>
     <link rel="stylesheet" href="./assets/css/play-mode.css?v=v182r1">
     <script defer src="./assets/js/play-mode.js?v=v182r1"></script>
@@ -324,6 +324,20 @@
                   <li data-signup-marker="password">パスワード</li>
                   <li data-signup-marker="nickname">ニックネーム</li>
                 </ol>
+                <section id="signup-cooldown-notice" hidden role="status" aria-live="polite" aria-atomic="true" aria-labelledby="signup-cooldown-title">
+                  <svg class="signup-cooldown-symbol" viewBox="0 0 56 56" aria-hidden="true" focusable="false">
+                    <path d="M25 8 Q28 3 31 8 L51 43 Q54 49 48 49 H8 Q2 49 5 43 Z" class="signup-cooldown-triangle"/>
+                    <path d="M28 20 V32" class="signup-cooldown-mark"/>
+                    <circle cx="28" cy="39" r="1.8" class="signup-cooldown-dot"/>
+                  </svg>
+                  <h3 id="signup-cooldown-title">新規登録を制限しています</h3>
+                  <p>短期間での複数登録を防止するため、現在、新しいアルバムを作成できません。</p>
+                  <p>すでにお持ちのアルバムをご利用ください。</p>
+                  <div class="signup-cooldown-details">
+                    <p>お心当たりがない場合はお問い合わせください。</p>
+                    <p id="signup-cooldown-receipt" hidden></p>
+                  </div>
+                </section>
                 <section id="signup-id-step">
                   <h3>あなたのアルバムID</h3>
                   <p

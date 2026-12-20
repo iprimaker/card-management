@@ -4369,6 +4369,67 @@ body.game-primagi .coordinate-image-placeholder,
 #signup-issue-notice li + li {
   margin-top: 0.2em;
 }
+/* Duplicate-registration notice, only shown after a confirmed server denial. */
+#signup-flow.registration-blocked > :is(.signup-steps, #signup-id-step, #signup-pause-notice, #signup-capacity-notice, #signup-message) {
+  display: none !important;
+}
+#signup-flow #signup-cooldown-notice:not([hidden]) {
+  display: grid;
+  justify-items: center;
+  gap: 12px;
+  padding: 20px 4px 8px;
+  min-width: 0;
+  text-align: center;
+  color: var(--muted, #877580);
+}
+#signup-cooldown-notice .signup-cooldown-symbol {
+  width: 52px;
+  height: 52px;
+  margin-bottom: 2px;
+}
+#signup-cooldown-notice .signup-cooldown-triangle {
+  fill: #f5e9dc;
+  stroke: #c49665;
+  stroke-width: 2.3;
+  stroke-linejoin: round;
+}
+#signup-cooldown-notice .signup-cooldown-mark {
+  fill: none;
+  stroke: #b68553;
+  stroke-width: 3;
+  stroke-linecap: round;
+}
+#signup-cooldown-notice .signup-cooldown-dot { fill: #b68553; }
+#signup-flow #signup-cooldown-notice h3 {
+  margin: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--text, #694b61);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.55;
+}
+#signup-cooldown-notice p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+}
+#signup-cooldown-notice .signup-cooldown-details {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: 5px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line, #eadfe7);
+}
+#signup-cooldown-notice .signup-cooldown-details p {
+  font-size: 12px;
+}
+#signup-cooldown-notice #signup-cooldown-receipt {
+  margin-top: 6px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
 /* Signup availability: a quiet, centered loading state in the existing theme. */
 #signup-flow #signup-registration-status[data-checking="true"]:not([hidden]) {
   box-sizing: border-box;
@@ -14899,7 +14960,7 @@ body
     margin-top: 20px;
   }
 }
-#signup-flow.capacity-paused > :not(#signup-capacity-notice):where(.style-album, .style-album *) {
+#signup-flow.capacity-paused:not(.registration-blocked) > :not(#signup-capacity-notice):where(.style-album, .style-album *) {
   display: none !important;
 }
 .qr-limit-panel:where(.style-album, .style-album *) {
@@ -20261,7 +20322,7 @@ body #verse-cards .verse-card {
 
 
 /* Registration pauses are separate from timed ID-issuance limits. */
-#signup-flow.registration-suspended > :not(#signup-pause-notice) {
+#signup-flow.registration-suspended:not(.registration-blocked) > :not(#signup-pause-notice) {
   display: none !important;
 }
 #signup-pause-notice[hidden] {

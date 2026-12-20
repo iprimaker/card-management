@@ -1065,6 +1065,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     let signupReservation = null;
     let signupStep = "id";
     let signupBusy = false;
+    let signupCooldownBlockMessage = "", signupCooldownBlockReceipt = "";
     let signupIssueState = "unknown",
       signupIssueBusy = false,
       signupIssueFlight = null;
@@ -1109,14 +1110,72 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       }
       return signupReservationConnection;
     }
+    // Store only a random browser key; used by the separate monitor and enforcement.
+    async function signupCooldownDevice() {
+      const storageKey = "card-album-signup-device-v1";
+      const getDevice = () => {
+        let device = localStorage.getItem(storageKey);
+        if (!/^[0-9a-f]{64}$/.test(device || "")) {
+          device = Array.from(crypto.getRandomValues(new Uint8Array(32)), b => b.toString(16).padStart(2, "0")).join("");
+          localStorage.setItem(storageKey, device);
+        }
+        if (localStorage.getItem(storageKey) !== device) throw Error("登録状態を保存できません。");
+        return device;
+      };
+      return navigator.locks ? await navigator.locks.request(storageKey, getDevice) : getDevice();
+    }
+    // Observation never changes registration success, retries, or enforcement data.
+    async function observeCompletedSignup(authSession, shard) {
+      try {
+        if (!authSession?.access_token || !["main", "A"].includes(shard)) return;
+        const status = await anonymousReservationClient().rpc("card_signup_cooldown_monitor_mode_v1");
+        if (status.error || status.data !== true) return;
+        const device = await signupCooldownDevice();
+        await fetch("https://dwhlljqfredkiijrimwe.supabase.co/functions/v1/signup-cooldown-monitor-v1", {
+          method: "POST", headers: {"Content-Type": "application/json", Authorization: "Bearer " + authSession.access_token},
+          body: JSON.stringify({device, shard}), credentials: "omit", cache: "no-store", signal: AbortSignal.timeout(12000),
+        });
+      } catch { /* Observation must not interfere with the existing signup flow. */ }
+    }
+    // Cross-shard cooldown admission. The persistent random key is not an account ID.
+    async function signupCooldownTicket(key, kind) {
+      const status = await anonymousReservationClient().rpc("card_signup_cooldown_mode_v1");
+      if (status.error || typeof status.data !== "boolean")
+        throw Error("新規登録の受付状況を確認できませんでした。時間をおいてお試しください。");
+      if (!status.data) return null;
+      const device = await signupCooldownDevice();
+      const attempt = Array.from(new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(key))), b => b.toString(16).padStart(2, "0")).join("");
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 18000);
+      try {
+        const result = await fetch("https://dwhlljqfredkiijrimwe.supabase.co/functions/v1/signup-cooldown-v1", {
+          method: "POST", headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({device, attempt, shard: window.CARD_DB.key, kind}),
+          signal: controller.signal, cache: "no-store", credentials: "omit",
+        });
+        if (!result.ok) throw Error("受付状況を確認できませんでした。");
+        const data = await result.json();
+        if (data.state === "blocked") {
+          const receipt = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(data.receipt || "") ? data.receipt : "";
+          throw Object.assign(Error("短期間での複数アカウント作成を防止するため、新規登録を制限しています。以前のアルバムをご利用ください。お心当たりがない場合はお問い合わせください。" + (receipt ? " 照会番号：" + receipt : "")), {signupCooldownNotice: true, signupCooldownBlocked: true, signupCooldownReceipt: receipt});
+        }
+        if (data.state === "pending") throw Object.assign(Error("別の登録手続きが進行中です。登録状況を確認し、時間をおいてお試しください。"), {signupCooldownNotice: true});
+        if (data.state === "network_limit") throw Object.assign(Error("新規登録が混み合っています。時間をおいてお試しください。"), {signupCooldownNotice: true});
+        if (data.state !== "grant" || !/^[0-9a-f]{64}$/.test(data.ticket || "")) throw Error("登録許可を確認できませんでした。");
+        return data.ticket;
+      } finally { clearTimeout(timer); }
+    }
     async function signupIssueRPC(issue) {
       const key = await signupIssueKey();
+      const ticket = issue ? await signupCooldownTicket(key, "normal") : null;
       const controller = new AbortController();
       const timeout = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 12000 })), 12000);
           window.CARD_NETWORK?.trackDeadline(controller.signal, 12000);
       try {
         const client = anonymousReservationClient();
-        const make = () => client.rpc("card_album_reservation_v1", {p_key:key,p_issue:issue});
+        const make = () => ticket
+          ? client.rpc("card_album_reservation_guarded_v1", {p_key:key,p_ticket:ticket})
+          : client.rpc("card_album_reservation_v1", {p_key:key,p_issue:issue});
         let response;
         if (!issue) response = await window.CARD_NETWORK.readResult(make, () => mode === "signup" && !session && !window.CARD_DB.isNavigating());
         else { let request = make(); if (typeof request.abortSignal === "function") request = request.abortSignal(controller.signal); response = await request; }
@@ -1135,6 +1194,10 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     }
     function applySignupIssueState(data) {
       signupIssueState = data.state;
+      if (["issued", "completed"].includes(data.state) && signupCooldownBlockMessage) {
+        if ($("signup-message").textContent === signupCooldownBlockMessage) $("signup-message").textContent = "";
+        signupCooldownBlockMessage = signupCooldownBlockReceipt = "";
+      }
       if (data.state === "issued") {
         const same = signupReservation?.album_id === data.album_id;
         signupReservation = data;
@@ -1327,8 +1390,16 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       if (status.textContent.trim() !== message) status.textContent = message;
     }
     function renderSignupRegistrationAvailability() {
-      if (document.body.classList.contains("signup-shard-handoff") ||
-          (mode === "signup" && window.CARD_DB.isNavigating())) {
+      const handoff = document.body.classList.contains("signup-shard-handoff") ||
+          (mode === "signup" && window.CARD_DB.isNavigating());
+      const blocked = !handoff && !invitationPage && !session && !signupReservation && !!signupCooldownBlockMessage;
+      $("signup-flow").classList.toggle("registration-blocked", blocked);
+      $("signup-cooldown-notice").hidden = !blocked;
+      const receipt = $("signup-cooldown-receipt");
+      receipt.hidden = !blocked || !signupCooldownBlockReceipt;
+      const receiptText = blocked && signupCooldownBlockReceipt ? "照会番号：" + signupCooldownBlockReceipt : "";
+      if (receipt.textContent !== receiptText) receipt.textContent = receiptText;
+      if (handoff) {
         $("signup-registration-status").hidden = false;
         setSignupRegistrationStatus("受付状況を確認しています…", true);
         $("issue-album-id").hidden = true;
@@ -1361,10 +1432,10 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         !session &&
         !signupReservation &&
         signupRegistrationAllowed === true;
-      const showIssue = canIssue && signupIssueState === "unissued";
+      const showIssue = canIssue && signupIssueState === "unissued" && !blocked;
       issue.hidden = !showIssue;
       notice.hidden = !showIssue;
-      retry.hidden = !canIssue || signupIssueState !== "unavailable";
+      retry.hidden = blocked || !canIssue || signupIssueState !== "unavailable";
       retry.disabled = !!signupIssueFlight;
       retry.setAttribute("aria-busy", String(!!signupIssueFlight));
       issue.disabled = signupBusy || !!signupIssueFlight;
@@ -1385,6 +1456,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       }
       const status = $("signup-registration-status");
       status.hidden =
+        blocked ||
         !!signupReservation ||
         (signupRegistrationAllowed === true &&
           signupIssueState === "unissued") ||
@@ -1555,9 +1627,10 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           window.CARD_NETWORK?.trackDeadline(controller.signal, 20000);
         let result;
         try {
-          let request = db.rpc("card_album_invitation_claim", {
-            p_token: token,
-          });
+          const ticket = await signupCooldownTicket(token, "invite");
+          let request = ticket
+            ? db.rpc("card_album_invitation_guarded_v1", {p_token: token, p_ticket: ticket})
+            : db.rpc("card_album_invitation_claim", {p_token: token});
           if (typeof request.abortSignal === "function")
             request = request.abortSignal(controller.signal);
           result = await request;
@@ -3882,6 +3955,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         signupBusy ||
         signupIssueFlight ||
         invitationPage ||
+        signupCooldownBlockMessage ||
         signupIssueState !== "unissued"
       )
         return;
@@ -3906,6 +3980,13 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
             $("signup-message").textContent = result.error;
         }
       } catch (error) {
+        if (error?.signupCooldownBlocked === true) {
+          // A definitive denial occurs before the ID issuance RPC. Do not present another issue attempt.
+          signupCooldownBlockMessage = error.message;
+          signupCooldownBlockReceipt = error.signupCooldownReceipt || "";
+          $("signup-message").textContent = "";
+          return;
+        }
         // A timeout does not tell us whether the database committed. Read by the same key.
         // Until a successful check, do not offer another issuance attempt.
         signupIssueState = "unavailable";
@@ -3915,7 +3996,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         if (signupIssueState === "unavailable")
           $("signup-message").textContent = "発行状況を確認できませんでした。通信復旧後に発行状況をご確認ください。";
         else if (signupIssueState === "unissued")
-          $("signup-message").textContent = window.CARD_ERROR.message(error);
+          $("signup-message").textContent = error?.signupCooldownNotice === true ? error.message : window.CARD_ERROR.message(error);
       } finally {
         signupBusy = signupIssueBusy = false;
         renderSignupRegistrationAvailability();
@@ -3994,6 +4075,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           personal_info_ack: true,
         });
         await applyAlbumSession(result);
+        void observeCompletedSignup(result.session, window.CARD_DB.key);
         if (!invitationPage) {
           try {
             localStorage.removeItem(signupIssueStorageKey);
