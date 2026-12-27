@@ -370,7 +370,7 @@ window.APP_CONFIG = Object.freeze({
     "album.css": "v182r14",
     "contact.css": "v182r1",
     "shared.css": "v182r1",
-    "db-shards.js": "v182r8",
+    "db-shards.js": "v182r9",
   };
   const moduleFiles = {
     "menu-motion.js": "menu-motion.js",

@@ -455,25 +455,35 @@ if (typeof window !== "undefined")
     const query = new URLSearchParams(location.search);
     const publicPage = ["shared", "browse"].includes(query.get("view"));
     const storageKey = "card-album-active-db-v1";
-    let key = query.get("db");
-    if (!key && !publicPage) {
+    const requestedKey = query.get("db");
+    let storedKey = null;
+    if (!requestedKey && !publicPage) {
       try {
-        key =
+        storedKey =
           sessionStorage.getItem(storageKey) ||
           localStorage.getItem(storageKey);
       } catch {}
     }
-    key ||= settings.primary;
     const primary = settings.databases.find(
       (row) => row.key === settings.primary,
     );
-    const selected = settings.databases.find(
-      (row) => row.key === key && row.enabled,
+    const resolveKey = requestedKey || storedKey || settings.primary;
+    let selected = settings.databases.find(
+      (row) => row.key === resolveKey && row.enabled,
     );
-    // Disabled/unknown query values must not initialize a private client on an unintended DB.
-    const routeError = !selected
+    // An explicit URL selector is intentional and must never silently route elsewhere.
+    // A stale/disabled selector left in browser storage is recoverable: discard it
+    // and use the configured primary DB instead of making every visit fail at boot.
+    const routeError = requestedKey && !selected
       ? Error("指定された登録先DBは準備中です。")
       : null;
+    if (!requestedKey && !selected) {
+      selected = primary;
+      try {
+        sessionStorage.removeItem(storageKey);
+        localStorage.removeItem(storageKey);
+      } catch {}
+    }
     const current = selected || primary;
     const primaryConfig = Object.freeze({
       ...initial,
