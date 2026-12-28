@@ -1317,8 +1317,9 @@
       });
       mountRemaining();
       function badge(kind, id, parts = []) {
+        const partIds = parts.map(p => String(p && typeof p === "object" ? p.id : p));
         if (!uid() || owner !== uid() || !(rows.has(kind + ":" + id) ||
-            (kind === "coordinate" && parts.some(p => rows.has("part:" + p))))) return "";
+            (kind === "coordinate" && partIds.some(p => rows.has("part:" + p))))) return "";
         const tag = document.createElement("span");
         tag.className = "private-qr-tag";
         tag.dataset.listQr = JSON.stringify({kind, id: String(id), parts});
@@ -1364,7 +1365,11 @@
           await ensureQREncoder();
           if (uid() !== user || owner !== user || !dialog.open) return;
           const group = t.kind === "coordinate"
-            ? [{kind:"coordinate",id:t.id,name,family}, ...(t.parts || []).map((p,i)=>({kind:"part",id:String(p),name:name+"（パーツ"+(i+1)+"）",family}))]
+            ? [{kind:"coordinate",id:t.id,name:name+" ／ フルコーデ",family}, ...(t.parts || []).map(p=>{
+                const id = p && typeof p === "object" ? p.id : p;
+                const slot = p && typeof p === "object" ? String(p.name || "").trim() : "";
+                return {kind:"part",id:String(id),name:name+" ／ "+(slot || "未分類"),family};
+              })]
             : [{kind:"card",id:t.id,name,family}];
           targets = group.filter(x => rows.has(key(x)));
           current = 0;
