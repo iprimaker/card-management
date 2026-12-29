@@ -67,26 +67,9 @@
   }
   const lightRPC = 'card_album_registration_notices_v182';
   const legacyRPC = 'card_album_registration_feed';
-  async function fetchRead(url, options, attempts = 3) {
-    let lastError;
-    for (let attempt = 0; attempt < attempts; attempt++) {
-      if (document.hidden || navigator.onLine === false) throw Error('Registration refresh deferred');
-      try {
-        const response = await fetch(url, { ...options, signal: AbortSignal.timeout(8000) });
-        if (![408, 429, 500, 502, 503, 504, 520].includes(response.status) || attempt === attempts - 1)
-          return response;
-        lastError = Error('Temporary registration feed failure');
-      } catch (error) {
-        lastError = error;
-        if (attempt === attempts - 1 || error?.name === 'AbortError') throw error;
-      }
-      await new Promise(resolve => setTimeout(resolve, 350 * 2 ** attempt + Math.random() * 250));
-    }
-    throw lastError || Error('Registration feed unavailable');
-  }
   async function requestPage(rpc, cursor) {
     if (document.hidden || navigator.onLine === false) throw Error('Registration refresh deferred');
-    const response = await fetchRead('https://dwhlljqfredkiijrimwe.supabase.co/rest/v1/rpc/' + rpc, {
+    const response = await window.CARD_NETWORK.fetchRead('https://dwhlljqfredkiijrimwe.supabase.co/rest/v1/rpc/' + rpc, {
       method: 'POST', credentials: 'omit', cache: 'no-store',
       headers: { apikey: 'sb_publishable_DI0p9r9UnHDZXryphpWCxg_ZhO8Bc8u', 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_before: cursor, p_limit: 50 }),
