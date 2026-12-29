@@ -69,8 +69,8 @@
   const legacyRPC = 'card_album_registration_feed';
   async function requestPage(rpc, cursor) {
     if (document.hidden || navigator.onLine === false) throw Error('Registration refresh deferred');
-    const response = await fetch('https://dwhlljqfredkiijrimwe.supabase.co/rest/v1/rpc/' + rpc, {
-      method: 'POST', credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(8000),
+    const response = await window.CARD_NETWORK.fetchRead('https://dwhlljqfredkiijrimwe.supabase.co/rest/v1/rpc/' + rpc, {
+      method: 'POST', credentials: 'omit', cache: 'no-store',
       headers: { apikey: 'sb_publishable_DI0p9r9UnHDZXryphpWCxg_ZhO8Bc8u', 'Content-Type': 'application/json' },
       body: JSON.stringify({ p_before: cursor, p_limit: 50 }),
     });

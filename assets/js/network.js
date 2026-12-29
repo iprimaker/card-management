@@ -58,7 +58,7 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
 (() => {
   "use strict";
   if (window.CARD_NETWORK) return;
-  window.CARD_BUILD = "v182r15";
+  window.CARD_BUILD = "v182r16";
   const nativeFetch = window.fetch.bind(window);
   const cache = new Map();
   const flights = new Map();
@@ -74,6 +74,25 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
     locks.set(key, task);
     task.finally(()=>{ if (locks.get(key) === task) locks.delete(key); }).catch(()=>{});
     return task;
+  }
+  async function fetchRead(url, options = {}, current = () => true) {
+    let response, lastError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (!current() || document.hidden || navigator.onLine === false)
+        throw new DOMException("Read interrupted", "AbortError");
+      try {
+        response = await nativeFetch(url, { ...options, signal: AbortSignal.timeout(8000) });
+        if (![408, 429, 500, 502, 503, 504, 520].includes(response.status) || attempt === 2)
+          return response;
+        lastError = Error("Temporary read failure");
+      } catch (error) {
+        lastError = error;
+        if (attempt === 2 || error?.name === "AbortError" || !current() || document.hidden)
+          throw error;
+      }
+      await new Promise(resolve => setTimeout(resolve, 400 * 2 ** attempt + Math.random() * 250));
+    }
+    throw lastError || Error("Read unavailable");
   }
   async function readResult(makeRequest, current = () => true) {
     let result; const receipts = new Map();
@@ -130,8 +149,8 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
     const base = assetRoot.pathname.endsWith("/assets/js/") ? new URL("../../", assetRoot) : assetRoot;
     const url = new URL("build.json", base);
     url.searchParams.set("_check", String(Date.now()));
-    buildFlight = nativeFetch(url, {
-      cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(8000),
+    buildFlight = fetchRead(url, {
+      cache: "no-store", credentials: "omit",
     }).then(async response => {
       if (!response.ok) throw Error("build unavailable");
       const data = await response.json();
@@ -350,7 +369,7 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
       if (Date.now() - lastResume < 3000)
         await new Promise(resolve => setTimeout(resolve, 150 + Math.random() * 900));
     },
-    readResult, sessionLock,
+    readResult, fetchRead, sessionLock,
     refreshSession(client, project, before, stored, current = () => true) {
       if (refreshes.has(client)) return refreshes.get(client);
       const refresh = async () => {

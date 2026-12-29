@@ -13,7 +13,11 @@
     return saves>0||window.CARD_QUANTITY_RECOVERY?.busy?.()||document.hidden||navigator.onLine===false||window.CARD_SYSTEM_NOTICE?.busy?.()||window.CARD_NOTICE_CONTEXT?.().busy||
       !!document.querySelector('dialog[open]')||!!(focus?.matches('input,textarea,select,[contenteditable=true]')&&(focus.value||focus.isContentEditable));
   }
-  async function json(url,options={}){const r=await fetch(url,{...options,cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('unavailable');return r.json();}
+  async function json(url,options={}){
+    const response=await window.CARD_NETWORK.fetchRead(url,{...options,cache:'no-store'});
+    if(!response.ok)throw Error('unavailable');
+    return response.json();
+  }
   async function status(){return json(endpoint,{method:'POST',headers,body:'{}',credentials:'omit'});}
   function schedule(delay=2000){clearTimeout(timer);if(required(policy)&&!attempted&&!document.hidden&&navigator.onLine!==false)timer=setTimeout(attempt,delay);}
   async function attempt(){
@@ -28,7 +32,7 @@
       const latest=await json(manifest,{credentials:'omit'});
       if(!version(latest.build)||older(latest.build,policy.min_build)||!older(window.CARD_BUILD,latest.build))return;
       const probe=new URL('index.html',base);probe.searchParams.set('_build',latest.build);
-      const response=await fetch(probe,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(8000)});
+      const response=await window.CARD_NETWORK.fetchRead(probe,{credentials:'omit',cache:'no-store'});
       if(!response.ok)return;
       const html=await response.text();
       const doc=new DOMParser().parseFromString(html,'text/html');
