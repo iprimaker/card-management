@@ -149,8 +149,8 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
     const base = assetRoot.pathname.endsWith("/assets/js/") ? new URL("../../", assetRoot) : assetRoot;
     const url = new URL("build.json", base);
     url.searchParams.set("_check", String(Date.now()));
-    buildFlight = nativeFetch(url, {
-      cache: "no-store", credentials: "omit", signal: AbortSignal.timeout(8000),
+    buildFlight = fetchRead(url, {
+      cache: "no-store", credentials: "omit",
     }).then(async response => {
       if (!response.ok) throw Error("build unavailable");
       const data = await response.json();
