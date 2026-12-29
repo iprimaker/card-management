@@ -13,7 +13,24 @@
     return saves>0||window.CARD_QUANTITY_RECOVERY?.busy?.()||document.hidden||navigator.onLine===false||window.CARD_SYSTEM_NOTICE?.busy?.()||window.CARD_NOTICE_CONTEXT?.().busy||
       !!document.querySelector('dialog[open]')||!!(focus?.matches('input,textarea,select,[contenteditable=true]')&&(focus.value||focus.isContentEditable));
   }
-  async function json(url,options={}){const r=await fetch(url,{...options,cache:'no-store',signal:AbortSignal.timeout(8000)});if(!r.ok)throw Error('unavailable');return r.json();}
+  async function json(url,options={}){
+    let response, lastError;
+    for(let attempt=0;attempt<3;attempt++){
+      if(document.hidden||navigator.onLine===false)throw Error('unavailable');
+      try{
+        response=await fetch(url,{...options,cache:'no-store',signal:AbortSignal.timeout(8000)});
+        if(![408,429,500,502,503,504,520].includes(response.status)||attempt===2)break;
+        lastError=Error('temporary status failure');
+      }catch(error){
+        lastError=error;
+        if(attempt===2||error?.name==='AbortError')throw error;
+      }
+      await new Promise(resolve=>setTimeout(resolve,350*2**attempt+Math.random()*250));
+    }
+    if(!response)throw lastError||Error('unavailable');
+    if(!response.ok)throw Error('unavailable');
+    return response.json();
+  }
   async function status(){return json(endpoint,{method:'POST',headers,body:'{}',credentials:'omit'});}
   function schedule(delay=2000){clearTimeout(timer);if(required(policy)&&!attempted&&!document.hidden&&navigator.onLine!==false)timer=setTimeout(attempt,delay);}
   async function attempt(){
