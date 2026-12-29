@@ -13,21 +13,26 @@
     return saves>0||window.CARD_QUANTITY_RECOVERY?.busy?.()||document.hidden||navigator.onLine===false||window.CARD_SYSTEM_NOTICE?.busy?.()||window.CARD_NOTICE_CONTEXT?.().busy||
       !!document.querySelector('dialog[open]')||!!(focus?.matches('input,textarea,select,[contenteditable=true]')&&(focus.value||focus.isContentEditable));
   }
-  async function json(url,options={}){
-    let response, lastError;
+  async function fetchTransient(url,options={}){
+    let response,lastError;
     for(let attempt=0;attempt<3;attempt++){
       if(document.hidden||navigator.onLine===false)throw Error('unavailable');
       try{
         response=await fetch(url,{...options,cache:'no-store',signal:AbortSignal.timeout(8000)});
-        if(![408,429,500,502,503,504,520].includes(response.status)||attempt===2)break;
+        if(![408,429,500,502,503,504,520].includes(response.status)||attempt===2)return response;
         lastError=Error('temporary status failure');
       }catch(error){
         lastError=error;
-        if(attempt===2||error?.name==='AbortError')throw error;
+        // AbortError means the request was deliberately cancelled (for example,
+        // the page was hidden); TimeoutError is transient and may be retried.
+        if(attempt===2||error?.name==='AbortError'||document.hidden)throw error;
       }
       await new Promise(resolve=>setTimeout(resolve,350*2**attempt+Math.random()*250));
     }
-    if(!response)throw lastError||Error('unavailable');
+    throw lastError||Error('unavailable');
+  }
+  async function json(url,options={}){
+    const response=await fetchTransient(url,options);
     if(!response.ok)throw Error('unavailable');
     return response.json();
   }
@@ -45,7 +50,7 @@
       const latest=await json(manifest,{credentials:'omit'});
       if(!version(latest.build)||older(latest.build,policy.min_build)||!older(window.CARD_BUILD,latest.build))return;
       const probe=new URL('index.html',base);probe.searchParams.set('_build',latest.build);
-      const response=await fetch(probe,{cache:'no-store',credentials:'omit',signal:AbortSignal.timeout(8000)});
+      const response=await fetchTransient(probe,{credentials:'omit'});
       if(!response.ok)return;
       const html=await response.text();
       const doc=new DOMParser().parseFromString(html,'text/html');
