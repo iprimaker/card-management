@@ -20986,3 +20986,24 @@ html body :is(#verse-mobile-route,#verse-enter,#verse-back) :is(.verse-nav-image
   html body #save-codes-open:not([hidden]) { margin-left:auto; }
   html body header:has(#save-codes-open:not([hidden])) #menu-toggle { margin-left:0; }
 }
+
+
+/* Keep the Verse coordinate collection series selector readable on narrow screens. */
+#verse-collection .verse-collection-select:where(.style-album, .style-album *) {
+  display: flex;
+  flex-direction: row;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  white-space: nowrap;
+}
+#verse-collection .verse-collection-select select:where(.style-album, .style-album *) {
+  display: block;
+  flex: 1 1 220px;
+  width: 100%;
+  min-width: 0;
+  max-width: 260px;
+  box-sizing: border-box;
+  margin-top: 0;
+}
