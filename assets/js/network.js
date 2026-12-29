@@ -75,6 +75,25 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
     task.finally(()=>{ if (locks.get(key) === task) locks.delete(key); }).catch(()=>{});
     return task;
   }
+  async function fetchRead(url, options = {}, current = () => true) {
+    let response, lastError;
+    for (let attempt = 0; attempt < 3; attempt++) {
+      if (!current() || document.hidden || navigator.onLine === false)
+        throw new DOMException("Read interrupted", "AbortError");
+      try {
+        response = await nativeFetch(url, { ...options, signal: AbortSignal.timeout(8000) });
+        if (![408, 429, 500, 502, 503, 504, 520].includes(response.status) || attempt === 2)
+          return response;
+        lastError = Error("Temporary read failure");
+      } catch (error) {
+        lastError = error;
+        if (attempt === 2 || error?.name === "AbortError" || !current() || document.hidden)
+          throw error;
+      }
+      await new Promise(resolve => setTimeout(resolve, 400 * 2 ** attempt + Math.random() * 250));
+    }
+    throw lastError || Error("Read unavailable");
+  }
   async function readResult(makeRequest, current = () => true) {
     let result; const receipts = new Map();
     function finish(attempt,outcome) { for (const [id,first] of receipts) window.CARD_DIAGNOSTICS?.retryOutcome?.(id,Math.max(0,attempt-first),outcome); return result; }
@@ -350,7 +369,7 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
       if (Date.now() - lastResume < 3000)
         await new Promise(resolve => setTimeout(resolve, 150 + Math.random() * 900));
     },
-    readResult, sessionLock,
+    readResult, fetchRead, sessionLock,
     refreshSession(client, project, before, stored, current = () => true) {
       if (refreshes.has(client)) return refreshes.get(client);
       const refresh = async () => {
