@@ -30,23 +30,25 @@
           window[area].removeItem(key);
         } catch {}
       }
-      function remembered() {
-        const tabChoice = read("sessionStorage", preferenceKey);
-        if (tabChoice !== null) return tabChoice !== "false";
-
-        if (read("localStorage", baseKey)) return true;
-        return read("localStorage", preferenceKey) !== "false";
+      function sessionSource() {
+        // Prefer the actual saved session over a possibly stale remember flag.
+        // Non-remembered sessions are stored in sessionStorage as baseKey + '-session'.
+        const tabSession = read('sessionStorage', baseKey + '-session');
+        if (tabSession) return { area: 'sessionStorage', storageKey: baseKey + '-session' };
+        const persistentSession = read('localStorage', baseKey);
+        if (persistentSession) return { area: 'localStorage', storageKey: baseKey };
+        const tabChoice = read('sessionStorage', preferenceKey);
+        const remember = tabChoice !== null ? tabChoice !== 'false' : read('localStorage', preferenceKey) !== 'false';
+        return remember
+          ? { area: 'localStorage', storageKey: baseKey }
+          : { area: 'sessionStorage', storageKey: baseKey + '-session' };
       }
       function choose(value) {
         write("sessionStorage", preferenceKey, String(value));
         write("localStorage", preferenceKey, String(value));
       }
-      function options(remember = remembered()) {
-        const area = remember ? "localStorage" : "sessionStorage";
-        // Match the exact storage key written by CARD_SHARD_CORE.signIn().
-        // A separate random storageKey here makes Supabase look in a different
-        // auth namespace and causes logged-in visitors to appear as guests.
-        const storageKey = remember ? baseKey : `${baseKey}-session`;
+      function options() {
+        const { area, storageKey } = sessionSource();
         return {
           persistSession: true,
           autoRefreshToken: true,
