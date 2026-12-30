@@ -43,20 +43,18 @@
       }
       function options(remember = remembered()) {
         const area = remember ? "localStorage" : "sessionStorage";
-
-        const storageKey = remember
-          ? baseKey
-          : `${baseKey}-private-${crypto.randomUUID()}`;
-        const savedKey = remember ? baseKey : `${baseKey}-session`;
-        const mapKey = (key) => savedKey + key.slice(storageKey.length);
+        // Match the exact storage key written by CARD_SHARD_CORE.signIn().
+        // A separate random storageKey here makes Supabase look in a different
+        // auth namespace and causes logged-in visitors to appear as guests.
+        const storageKey = remember ? baseKey : `${baseKey}-session`;
         return {
           persistSession: true,
           autoRefreshToken: true,
           storageKey,
           storage: {
-            getItem: (key) => read(area, mapKey(key)),
-            setItem: (key, value) => write(area, mapKey(key), value),
-            removeItem: (key) => remove(area, mapKey(key)),
+            getItem: (key) => read(area, key),
+            setItem: (key, value) => write(area, key, value),
+            removeItem: (key) => remove(area, key),
           },
         };
       }
