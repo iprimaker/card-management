@@ -456,7 +456,10 @@ window.APP_CONFIG = Object.freeze({
         return node;
       }, "機能を読み込めませんでした。通信状態を確認して、もう一度お試しください。")
         .catch((error) => {
-          if (!error.assetTimeout && !error.assetExecution) files.delete(file);
+          // A failed download must not remain as a rejected cached Promise.
+          // Retrying may re-register a module, but module bundles only assign
+          // their factory and do not run the application initializer here.
+          if (!error.assetExecution) files.delete(file);
           throw error;
         });
       files.set(file, pending);
@@ -482,7 +485,7 @@ window.APP_CONFIG = Object.freeze({
         Error("機能が見つかりません。再読み込みしてください。"),
       );
     if (!loaded.has(name)) {
-      const ready = Promise.all([vendorReady, loadFile(moduleFiles[name])])
+      const ready = Promise.all([ensureVendorReady(), loadFile(moduleFiles[name])])
         .then(() => {
           if (!Object.hasOwn(modules, name))
             throw Object.assign(Error("機能を読み込めませんでした。再読み込みしてください。"), {assetExecution:true});
@@ -525,10 +528,19 @@ window.APP_CONFIG = Object.freeze({
     ).href;
     return link;
   }, "表示ファイルを読み込めませんでした。再読み込みしてください。");
-  const vendorReady = Promise.all([
-    loadFile("supabase.js"),
-    loadFile("db-shards.js"),
-  ]).then(() => window.CARD_DB.install());
+  let vendorReady = null;
+  function ensureVendorReady() {
+    if (!vendorReady) {
+      vendorReady = Promise.all([
+        loadFile("supabase.js"),
+        loadFile("db-shards.js"),
+      ]).then(() => window.CARD_DB.install()).catch(error => {
+        vendorReady = null;
+        throw error;
+      });
+    }
+    return vendorReady;
+  }
   // Start independent downloads together; execution still follows the original dependency order.
   const initialFiles =
     route === "contact"
@@ -547,7 +559,7 @@ window.APP_CONFIG = Object.freeze({
               ...(requestedPage === "invite" ? [] : ["login.js"]),
             ];
   for (const file of initialFiles) void loadFile(file).catch(() => {});
-  void vendorReady.catch(() => {});
+  void ensureVendorReady().catch(() => {});
 
   (() => {
     let latestDialog = null;
