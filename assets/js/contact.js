@@ -105,6 +105,7 @@
           : "";
       if (!contactSession) resolvedContactUser = null;
     }
+    const $ = (id) => document.getElementById(id);
     const contactSeriesField = $("contact-series-field");
     const contactCategory = $("contact-category");
     const contactSeriesInput = () =>
@@ -128,7 +129,6 @@
     contactDB.auth.onAuthStateChange(() =>
       setTimeout(() => updateContactIdentity().catch(() => {}), 0),
     );
-    const $ = (id) => document.getElementById(id);
     $("contact-form").onsubmit = async (event) => {
       event.preventDefault();
       $("contact-error").textContent = "";
