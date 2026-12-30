@@ -14043,8 +14043,8 @@ body.game-aipri .album-id-card:where(.style-album, .style-album *) {
 }
 .verse-related-search:where(.style-album, .style-album *) {
   max-width: 560px;
-  margin: 4px auto 30px;
-  padding: 17px 18px 15px;
+  margin: 24px auto 30px;
+  padding: 18px 19px 16px;
   border: 1px solid #d7eaf0;
   border-radius: 18px;
   background: linear-gradient(145deg, #f5fbfd 0%, #edf8fb 100%);
@@ -14084,7 +14084,7 @@ body.game-aipri .album-id-card:where(.style-album, .style-album *) {
   white-space: nowrap;
 }
 .verse-related-search p:where(.style-album, .style-album *) {
-  margin: 11px 0 14px;
+  margin: 13px 0 16px;
   color: var(--muted, #71858c);
   font-size: 12px;
   line-height: 1.75;
@@ -14093,7 +14093,7 @@ body.game-aipri .album-id-card:where(.style-album, .style-album *) {
 .verse-related-search button:where(.style-album, .style-album *) {
   display: flex;
   width: 100%;
-  min-height: 58px;
+  min-height: 62px;
   align-items: center;
   gap: 11px;
   padding: 12px 15px;
