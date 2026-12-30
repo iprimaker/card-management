@@ -112,20 +112,27 @@
     const $ = (id) => document.getElementById(id);
     const contactSeriesField = $("contact-series-field");
     const contactCategory = $("contact-category");
-    const contactSeriesInput = () =>
+    const seriesSelect = $("contact-series");
+    const contactSeriesInput = () => seriesSelect ||
       document.querySelector('input[name="contact-series"]:checked');
     function syncContactSeriesField() {
       const required = ["correction", "coordinate"].includes(contactCategory.value);
       contactSeriesField.hidden = !required;
+      if (seriesSelect) {
+        seriesSelect.disabled = !required;
+        seriesSelect.required = required;
+        if (!required && seriesSelect.value) {
+          seriesSelect.value = "";
+          seriesSelect.dispatchEvent(new Event("change", { bubbles: true }));
+        }
+        return;
+      }
+      // Compatibility with an already-open page containing the old radio group.
       contactSeriesField.disabled = !required;
       contactSeriesField.querySelectorAll('input[name="contact-series"]').forEach((input) => {
         input.required = required;
+        if (!required) input.checked = false;
       });
-      if (!required) {
-        contactSeriesField.querySelectorAll('input[name="contact-series"]').forEach((input) => {
-          input.checked = false;
-        });
-      }
     }
     contactCategory.addEventListener("change", syncContactSeriesField);
     syncContactSeriesField();
