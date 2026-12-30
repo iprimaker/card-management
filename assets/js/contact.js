@@ -60,7 +60,7 @@
           },
         };
       }
-      return { remembered, choose, options };
+      return { choose, options };
     })();
 
     let contactSession = null;
