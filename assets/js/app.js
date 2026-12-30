@@ -357,7 +357,7 @@ window.APP_CONFIG = Object.freeze({
     "menu-motion.js": "v182r1",
     "archive.js": "v182r7",
     "common.js": "v182r7",
-    "contact.js": "v182r10",
+    "contact.js": "v182r11",
     "image-export.js": "v182r7",
     "image-share.js": "v182r7",
     "list.js": "v182r1",
