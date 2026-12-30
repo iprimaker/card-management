@@ -357,7 +357,7 @@ window.APP_CONFIG = Object.freeze({
     "menu-motion.js": "v182r1",
     "archive.js": "v182r7",
     "common.js": "v182r7",
-    "contact.js": "v182r11",
+    "contact.js": "v182r12",
     "image-export.js": "v182r7",
     "image-share.js": "v182r7",
     "list.js": "v182r1",
@@ -1478,6 +1478,9 @@ window.APP_CONFIG = Object.freeze({
       )
       .then(() => (page === "album" ? script("private-qr.js") : undefined))
       .then(() => (page === "album" ? script("menu-motion.js") : undefined))
+      // contact.js creates a Supabase client at initialization; wait for the
+      // vendor/database bundle to finish installing before executing the module.
+      .then(() => (route === "contact" ? ensureVendorReady() : undefined))
       .then(() =>
         page === "card-registration"
           ? script("card-registration.js")
