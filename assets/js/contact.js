@@ -31,17 +31,16 @@
         } catch {}
       }
       function sessionSource() {
-        // Prefer the actual saved session over a possibly stale remember flag.
-        // Non-remembered sessions are stored in sessionStorage as baseKey + '-session'.
-        const tabSession = read('sessionStorage', baseKey + '-session');
-        if (tabSession) return { area: 'sessionStorage', storageKey: baseKey + '-session' };
-        const persistentSession = read('localStorage', baseKey);
-        if (persistentSession) return { area: 'localStorage', storageKey: baseKey };
-        const tabChoice = read('sessionStorage', preferenceKey);
-        const remember = tabChoice !== null ? tabChoice !== 'false' : read('localStorage', preferenceKey) !== 'false';
+        // Follow the same explicit preference used by the album login screen.
+        // A stale token in the other storage area must never override the choice.
+        const tabChoice = read("sessionStorage", preferenceKey);
+        const remember = tabChoice !== null
+          ? tabChoice !== "false"
+          : !!read("localStorage", baseKey) ||
+            read("localStorage", preferenceKey) !== "false";
         return remember
-          ? { area: 'localStorage', storageKey: baseKey }
-          : { area: 'sessionStorage', storageKey: baseKey + '-session' };
+          ? { area: "localStorage", storageKey: baseKey }
+          : { area: "sessionStorage", storageKey: baseKey + "-session" };
       }
       function choose(value) {
         write("sessionStorage", preferenceKey, String(value));
