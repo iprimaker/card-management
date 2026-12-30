@@ -47,15 +47,21 @@
         write("localStorage", preferenceKey, String(value));
       }
       function options() {
-        const { area, storageKey } = sessionSource();
+        const { area, storageKey: savedKey } = sessionSource();
+        // Match the album's private-tab storage mapping; never share a
+        // non-remembered login via the SDK's cross-tab auth channel.
+        const storageKey = area === "localStorage" ? savedKey
+          : baseKey + "-private-" + crypto.randomUUID();
+        const mapKey = (key) => savedKey + key.slice(storageKey.length);
         return {
           persistSession: true,
-          autoRefreshToken: true,
+          autoRefreshToken: false,
+          detectSessionInUrl: false,
           storageKey,
           storage: {
-            getItem: (key) => read(area, key),
-            setItem: (key, value) => write(area, key, value),
-            removeItem: (key) => remove(area, key),
+            getItem: (key) => read(area, mapKey(key)),
+            setItem: (key, value) => write(area, mapKey(key), value),
+            removeItem: (key) => remove(area, mapKey(key)),
           },
         };
       }
@@ -69,40 +75,39 @@
       window.APP_CONFIG.supabaseKey,
       { auth: albumSessionStorage.options() },
     );
-    let contactIdentityGeneration = 0;
-    let resolvedContactUser = null;
-    async function updateContactIdentity() {
-      const generation = ++contactIdentityGeneration;
-      const { data, error: sessionError } = await contactDB.auth.getSession();
-      if (generation !== contactIdentityGeneration) return;
+    // Serialize identity checks so an auth event cannot cancel the check
+    // awaited by the submit handler and leave the ID empty.
+    let identityQueue = Promise.resolve();
+    function updateContactIdentity() {
+      const next = identityQueue.catch(() => {}).then(readContactIdentity);
+      identityQueue = next;
+      return next;
+    }
+    async function readContactIdentity() {
+      const readSession = () => contactDB.auth.getSession();
+      const { data, error: sessionError } = window.CARD_NETWORK?.sessionLock
+        ? await window.CARD_NETWORK.sessionLock(window.APP_CONFIG.supabaseUrl, readSession)
+        : await readSession();
       if (sessionError) throw sessionError;
       contactSession = data.session;
-      const uid = contactSession?.user.id || null;
-      const needsIdentity =
-        uid && (uid !== resolvedContactUser || !contactAlbumID);
-      if (uid !== resolvedContactUser) contactAlbumID = "";
+      contactAlbumID = "";
       const email = document.getElementById("contact-email");
       email.closest("label").hidden = !!contactSession;
       email.required = !contactSession;
+      email.disabled = !!contactSession;
       document.getElementById("contact-album-field").hidden = !contactSession;
-      document.getElementById("contact-album-id").textContent = contactSession
-        ? "確認中…"
-        : "";
-      if (needsIdentity) {
+      const output = document.getElementById("contact-album-id");
+      output.textContent = contactSession ? "確認中…" : "";
+      if (contactSession) {
         const { data: id, error } = await contactDB.rpc("card_album_my_id");
-        if (generation !== contactIdentityGeneration) return;
-        if (!error && typeof id === "string") {
-          contactAlbumID = id;
-          resolvedContactUser = uid;
+        if (error || typeof id !== "string" || !id) {
+          output.textContent = "IDを確認できませんでした";
+          throw error || Error("アルバムIDを確認できません。再ログインしてください。");
         }
-        document.getElementById("contact-album-id").textContent =
-          window.CARD_DB.display(contactAlbumID) || "IDを確認できませんでした";
+        contactAlbumID = id;
+        output.textContent = window.CARD_DB.display(id);
       }
-      if (!needsIdentity)
-        document.getElementById("contact-album-id").textContent = contactSession
-          ? window.CARD_DB.display(contactAlbumID)
-          : "";
-      if (!contactSession) resolvedContactUser = null;
+      return { session: contactSession, albumID: contactAlbumID };
     }
     const $ = (id) => document.getElementById(id);
     const contactSeriesField = $("contact-series-field");
@@ -124,22 +129,29 @@
     }
     contactCategory.addEventListener("change", syncContactSeriesField);
     syncContactSeriesField();
-    const contactIdentityReady = updateContactIdentity().catch(() => {});
-    contactDB.auth.onAuthStateChange(() =>
-      setTimeout(() => updateContactIdentity().catch(() => {}), 0),
-    );
+    const showIdentityError = (error) => {
+      $("contact-error").textContent = window.CARD_ERROR.message(error);
+    };
+    $("contact-submit").disabled = true;
+    const contactIdentityReady = updateContactIdentity()
+      .catch(showIdentityError)
+      .finally(() => { $("contact-submit").disabled = false; });
+    contactDB.auth.onAuthStateChange((event) => {
+      if (event === "INITIAL_SESSION" || event === "TOKEN_REFRESHED") return;
+      setTimeout(() => updateContactIdentity().catch(showIdentityError), 0);
+    });
     $("contact-form").onsubmit = async (event) => {
       event.preventDefault();
       $("contact-error").textContent = "";
       $("contact-submit").disabled = true;
       try {
         await contactIdentityReady;
-        await updateContactIdentity();
-        if (contactSession && !contactAlbumID)
+        const { session, albumID } = await updateContactIdentity();
+        if (session && !albumID)
           throw Error("アルバムIDを確認できません。再ログインしてください。");
         const body = {
-          email: contactSession ? "" : $("contact-email").value.trim(),
-          album_id: contactAlbumID,
+          email: session ? "" : $("contact-email").value.trim(),
+          album_id: albumID,
           name: $("contact-name").value.trim(),
           category: $("contact-category").value,
           series: contactSeriesInput()?.value || "",
@@ -155,6 +167,8 @@
           throw Error("内容と同意欄を確認してください。");
         if (["correction", "coordinate"].includes(body.category) && !body.series)
           throw Error("対象シリーズを選択してください。");
+        if (!session && (!$("contact-email").checkValidity() || !body.email))
+          throw Error("メールアドレスを確認してください。");
         const { data: result, error } = await contactDB.rpc(
           "card_contact_submit",
           {
@@ -162,7 +176,8 @@
           },
         );
         if (error) throw error;
-        if (!result.id) throw Error("受付を確認できませんでした。");
+        if (result?.error) throw Error(result.error);
+        if (!result?.id) throw Error("受付を確認できませんでした。");
         $("contact-reference").textContent = result.id;
         $("contact-panel").hidden = true;
         $("contact-complete").hidden = false;
