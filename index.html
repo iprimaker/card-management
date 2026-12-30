@@ -41,14 +41,14 @@
     <script defer src="./assets/js/ui-motion.js?v=v182r1"></script>
     <script defer src="./assets/js/button-press.js?v=v182r1"></script>
     <script defer src="./assets/js/album-id-help.js?v=2"></script>
-    <script defer src="./assets/js/network.js?v=v182r30"></script>
+    <script defer src="./assets/js/network.js?v=v182r31"></script>
     <script defer src="./assets/js/registration-notices.js?v=v182r16"></script>
     <script defer src="./assets/js/diagnostics.js?v=v182r7"></script>
     <link rel="stylesheet" href="./assets/css/advanced-settings.css?v=v182r1">
     <script defer src="./assets/js/advanced-settings.js?v=v182r7"></script>
     <script
       defer
-      src="./assets/js/app.js?v=v182r30"
+      src="./assets/js/app.js?v=v182r31"
     ></script>
     <link rel="stylesheet" href="./assets/css/play-mode.css?v=v182r1">
     <script defer src="./assets/js/play-mode.js?v=v182r1"></script>
@@ -148,16 +148,7 @@
     .album-news-box #album-notices :is(button,a)[class*="history"], .album-news-box #album-updates :is(button,a)[class*="history"] { display:none !important; }
     html[data-card-page="news"][data-news-kind="update"] { --accent:#286a99; --soft:#eaf4fc; --line:#d4e6f4; }
     html[data-card-page="news"][data-news-kind="notice"] { --accent:#b83d78; --soft:#fcecf4; --line:#efd5e3; }
-    .contact-series-field{border:0;padding:0;margin:0 0 18px;min-width:0}
-  .contact-series-field legend{font-weight:700;margin-bottom:9px}
-  .contact-series-field legend small{color:#c04b73;font-size:.78em;margin-left:5px}
-  .contact-series-options{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
-  .contact-series-options label{display:flex;align-items:center;gap:8px;padding:11px 12px;border:1px solid #ded6e4;border-radius:12px;background:#fff;font-size:.92rem;cursor:pointer}
-  .contact-series-options label:has(input:checked){border-color:#8c6bc4;background:#f5f0fc;box-shadow:0 0 0 1px #8c6bc4 inset}
-  .contact-series-options input{accent-color:#8060b5}
-  .contact-series-options input{display:inline-block;width:18px;height:18px;min-height:18px;flex:0 0 18px;margin:0;padding:0;border:0;border-radius:50%;background:transparent}
-  .contact-series-field>small{display:block;margin-top:7px;color:#77697b}
-  @media(max-width:420px){.contact-series-options{grid-template-columns:1fr}}
+    #contact-series-field[hidden] { display: none !important; }
 </style>
     <link rel="stylesheet" href="./assets/css/interaction-focus.css?v=v182r1">
       <script defer src="./assets/js/emergency-update.js?v=v182r16"></script>
@@ -1128,16 +1119,14 @@
                 <option value="feature">機能追加依頼</option>
                 <option value="other">その他</option>
               </select></label
-            ><fieldset class="contact-series-field" id="contact-series-field" hidden disabled>
-              <legend>対象シリーズ <small>必須</small></legend>
-              <div class="contact-series-options">
-                <label><input type="radio" name="contact-series" value="アイカツ！" required>アイカツ！</label>
-                <label><input type="radio" name="contact-series" value="ひみつのアイプリ">ひみつのアイプリ</label>
-                <label><input type="radio" name="contact-series" value="おねがいアイプリ">おねがいアイプリ</label>
-                <label><input type="radio" name="contact-series" value="ワッチャプリマジ！">ワッチャプリマジ！</label>
-              </div>
-              <small>修正・追加を希望するシリーズを1つ選択してください。</small>
-            </fieldset
+            ><label id="contact-series-field" hidden
+              >対象シリーズ <small>必須</small><select id="contact-series" name="contact-series" disabled>
+                <option value="" selected disabled>シリーズを選択してください</option>
+                <option value="アイカツ！">アイカツ！</option>
+                <option value="ひみつのアイプリ">ひみつのアイプリ</option>
+                <option value="おねがいアイプリ">おねがいアイプリ</option>
+                <option value="ワッチャプリマジ！">ワッチャプリマジ！</option>
+              </select></label
             ><label
               >お問い合わせ内容<textarea
                 id="contact-message"
