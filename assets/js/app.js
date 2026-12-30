@@ -456,10 +456,11 @@ window.APP_CONFIG = Object.freeze({
         return node;
       }, "機能を読み込めませんでした。通信状態を確認して、もう一度お試しください。")
         .catch((error) => {
-          // A failed download must not remain as a rejected cached Promise.
-          // Retrying may re-register a module, but module bundles only assign
-          // their factory and do not run the application initializer here.
-          if (!error.assetExecution) files.delete(file);
+          // Ordinary load failures can be retried. A timed-out script is
+          // different: it may still execute late, so do not inject a second
+          // copy into the same document and keep its failure pinned.
+          if (!error.assetExecution && !(error.assetTimeout && error.assetScript))
+            files.delete(file);
           throw error;
         });
       files.set(file, pending);
