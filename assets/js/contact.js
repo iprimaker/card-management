@@ -105,6 +105,25 @@
           : "";
       if (!contactSession) resolvedContactUser = null;
     }
+    const contactSeriesField = $("contact-series-field");
+    const contactCategory = $("contact-category");
+    const contactSeriesInput = () =>
+      document.querySelector('input[name="contact-series"]:checked');
+    function syncContactSeriesField() {
+      const required = ["correction", "coordinate"].includes(contactCategory.value);
+      contactSeriesField.hidden = !required;
+      contactSeriesField.disabled = !required;
+      contactSeriesField.querySelectorAll('input[name="contact-series"]').forEach((input) => {
+        input.required = required;
+      });
+      if (!required) {
+        contactSeriesField.querySelectorAll('input[name="contact-series"]').forEach((input) => {
+          input.checked = false;
+        });
+      }
+    }
+    contactCategory.addEventListener("change", syncContactSeriesField);
+    syncContactSeriesField();
     const contactIdentityReady = updateContactIdentity().catch(() => {});
     contactDB.auth.onAuthStateChange(() =>
       setTimeout(() => updateContactIdentity().catch(() => {}), 0),
@@ -124,6 +143,7 @@
           album_id: contactAlbumID,
           name: $("contact-name").value.trim(),
           category: $("contact-category").value,
+          series: contactSeriesInput()?.value || "",
           message: $("contact-message").value.trim(),
           consent: $("contact-consent").checked,
           website: $("contact-website").value,
@@ -134,6 +154,8 @@
           body.message.length > 3000
         )
           throw Error("内容と同意欄を確認してください。");
+        if (["correction", "coordinate"].includes(body.category) && !body.series)
+          throw Error("対象シリーズを選択してください。");
         const { data: result, error } = await contactDB.rpc(
           "card_contact_submit",
           {
