@@ -70,7 +70,7 @@
   }catch{if(current())status('追加設定を取得できませんでした。再接続時に確認します。');}
   finally{if(loading===job)loading=null;}
  }
- const edition=c=>{const raw=c.series?.length?c.series:c.appearances?.map(a=>a.series)||c.details?.['弾数']||[];return (Array.isArray(raw)?raw:[raw]).filter(Boolean)[0]||'その他';};
+ const edition=c=>{if(window.CARD_EDITION_ORDER)return window.CARD_EDITION_ORDER.edition(c);const raw=c.series?.length?c.series:c.appearances?.map(a=>a.series)||c.details?.['弾数']||[];return (Array.isArray(raw)?raw:[raw]).filter(Boolean)[0]||'その他';};
  function order(rows,favorite=()=>false){if(!state.favoriteFirst&&!state.groupSeries)return rows;const positions=new Map();rows.forEach(c=>{const key=edition(c);if(!positions.has(key))positions.set(key,positions.size);});return rows.map((c,i)=>({c,i})).sort((a,b)=>(state.groupSeries?positions.get(edition(a.c))-positions.get(edition(b.c)):0)||(state.favoriteFirst?Number(favorite(b.c))-Number(favorite(a.c)):0)||a.i-b.i).map(x=>x.c);}
  function rateAllowed(c){const meta=[c.variant,c.rarity,c.group,c.category,window.CARD_VISIBILITY?.inferredRarity?.(c),c._visibility?.reason,...(Array.isArray(c.series)?c.series:[]),...(c.appearances||[]).map(a=>a.group),...Object.values(c.details||{}).flat()].filter(v=>typeof v==='string');const v=c._visibility||{};return !(!state.includeParallel&&(v.reason==='parallel'||meta.some(x=>/パラレル|^parallel$/i.test(x))))&&!(!state.includeSecret&&(v.reason==='secret'||meta.some(x=>/シークレット|^SEC$|^secret$/i.test(x))))&&!(!state.includePromo&&meta.some(x=>/プロモ|^promo(?:tional)?$/i.test(x)))&&!(!state.includeFuture&&(v.reason==='prerelease'||Date.parse(c.release_date||c.releaseDate||'')>Date.now()));}
  const rates=rows=>rows.filter(rateAllowed);
