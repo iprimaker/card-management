@@ -9332,9 +9332,9 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
             (slots.length ? '<p class="verse-verification-structure"><strong>登録部位</strong><span>' + esc(slots.join("・")) + '</span></p>' : "")
           : '<p class="verse-verification-description">情報を確認でき次第、更新します。</p>';
         return '<aside class="verse-verification-notice" aria-label="コーデ情報の未確定項目">' +
-          '<div class="verse-verification-heading"><span class="verse-verification-icon" aria-hidden="true">i</span><strong>確認中の情報</strong><span class="verse-verification-count">' + pending.length + '項目</span></div>' +
-          '<ul class="verse-verification-fields">' + pending.map((item) => '<li><span>' + esc(item.label) + '</span><span class="verse-verification-value">' + esc(item.detail) + '</span></li>').join("") + '</ul>' +
-          structureNote + '<div class="verse-verification-footer"><a href="./?view=contact">情報の修正・追加を依頼する<span aria-hidden="true">›</span></a></div></aside>';
+          '<div class="verse-verification-heading"><span class="verse-verification-icon" aria-hidden="true">i</span><strong>未確定の情報</strong></div>' +
+          '<ul class="verse-verification-fields">' + pending.map((item) => '<li>' + esc(item.label + (item.detail === "未確定" ? "" : "（" + item.detail + "）")) + '</li>').join("") + '</ul>' +
+          structureNote + '<div class="verse-verification-footer"><p>正しい情報をご存じの方は、コーデ情報の修正・追加依頼をお送りください。</p><a href="./?view=contact"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m4 7 8 6 8-6"/></svg><span>お問い合わせへ</span><span class="verse-verification-arrow" aria-hidden="true">›</span></a></div></aside>';
       }
       function renderDetail() {
         if (!selected || !dialog.open) return;
