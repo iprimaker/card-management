@@ -9295,7 +9295,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
             .slice((page - 1) * perPage, page * perPage)
             .map(
               (c, index) =>
-                window.CARD_ADVANCED_SETTINGS.heading(c, index, visible) + `<article class="verse-card ${ownershipClass(c)}" data-verse-card="${esc(c.id)}">${window.CARD_QR?.badge("coordinate", c.id, c.part_ids.map((id) => ({ id, name: parts.get(id)?.slot || "" })) ) || ""}${favoriteButton(c)}${partialBadge(c)}<button type="button" class="verse-card-detail" data-verse-detail="${esc(c.id)}"><span class="verse-card-picture">${image(c, false, index < 6)}${duplicateBadge(c)}</span><span class="verse-code">${esc(c.code || "コード未取得")}</span><strong>${esc(c.name)}</strong></button>${ownedButton(c)}</article>`,
+                window.CARD_ADVANCED_SETTINGS.heading(c, index, visible) + `<article class="verse-card ${ownershipClass(c)}" data-verse-card="${esc(c.id)}">${window.CARD_QR?.badge("coordinate", c.id, c.part_ids.map((id) => ({ id, name: parts.get(id)?.slot || "" })) ) || ""}${favoriteButton(c)}${partialBadge(c)}<button type="button" class="verse-card-detail" data-verse-detail="${esc(c.id)}"><span class="verse-card-picture">${image(c, false, index < 6)}${duplicateBadge(c)}</span><span class="verse-code">${esc(String(c.code || "").trim() || "コード未確定")}</span><strong>${esc(c.name)}</strong></button>${ownedButton(c)}</article>`,
             )
             .join("");
         }
@@ -9307,16 +9307,41 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         syncUpdateText();
         trade()?.patchBadges?.();
       }
+      function coordinatePartCodes(part) {
+        return (Array.isArray(part?.codes) ? part.codes : []).map((code) => String(code || "").trim()).filter(Boolean);
+      }
+      function coordinateVerificationNotice(c, registeredParts) {
+        const pending = [];
+        const expectedCount = Array.isArray(c.part_ids) ? c.part_ids.length : 0;
+        const status = String(c.metadata?.part_structure_status || "");
+        const verifiedStructure = status === "supported_structure" || status.startsWith("confirmed_") ||
+          (c.family === "primagi" && !status && !!c.metadata?.source_url && registeredParts.length > 0 &&
+            registeredParts.every((part) => coordinatePartCodes(part).length && Number(part.buzz) > 0));
+        if (!String(c.code || "").trim()) pending.push("コーデコード未確定");
+        const missingCodes = registeredParts.filter((part) => !coordinatePartCodes(part).length).length;
+        const missingBP = registeredParts.filter((part) => !(Number(part.buzz) > 0)).length;
+        if (missingCodes) pending.push("パーツコード未確定（" + missingCodes + "部位）");
+        if (missingBP) pending.push((c.family === "primagi" ? "ワッチャ" : "BP") + "未確定（" + missingBP + "部位）");
+        const uncertainStructure = !verifiedStructure || !expectedCount || registeredParts.length !== expectedCount;
+        if (uncertainStructure) pending.push("構成パーツ未確定");
+        if (!pending.length) return "";
+        const note = uncertainStructure ? " 現在のパーツ構成は確認中です。実際の構成と異なる場合があります。" : "";
+        return '<p class="verse-data-unavailable verse-provisional-parts"><strong>未確定の情報：</strong>' +
+          esc(pending.join(" ／ ") + note) + ' 正しい情報をお持ちの場合は、<a href="./?view=contact">お問い合わせ</a>からお知らせください。</p>';
+      }
       function renderDetail() {
         if (!selected || !dialog.open) return;
         const c = catalog.coordinates.find((c) => c.id === selected);
         if (!c) return;
+        const registeredParts = c.part_ids.map((id) => parts.get(id)).filter(Boolean);
         $("verse-detail-content").innerHTML =
-          `<div class="verse-modal-heading"><div class="verse-modal-full">${image(c, true)}</div><div class="verse-modal-info"><span class="verse-code">${esc(c.code || "コード未取得")}</span><h2>${esc(c.name)}</h2><dl><dt>シリーズ</dt><dd>${seriesName(c.family)}</dd><dt>レアリティ</dt><dd>${esc(c.rarity)}</dd><dt>${c.family === "primagi" ? "章" : "弾数"}</dt><dd>${esc(chapterDisplayLabel([...new Set(appearances(c).map((a) => a.series))].join(" ／ ")))}</dd><dt>${c.family === "primagi" ? "入手方法" : "ガチャ・キャンペーン"}</dt><dd>${esc(displayLabel([...new Set(appearances(c).map((a) => a.group))].join(" ／ ")))}</dd></dl><div class="verse-modal-total">${favoriteButton(c, true)}${ownControl(c)}<div class="qr-action-row">${trade()?.markup("coordinate", c.id) || ""}${window.CARD_QR?.button("coordinate", c.id, c.name, [], c.family) || ""}</div></div></div></div><h3 class="verse-parts-heading">パーツごとに管理</h3><div class="verse-modal-parts">${
+          `<div class="verse-modal-heading"><div class="verse-modal-full">${image(c, true)}</div><div class="verse-modal-info"><span class="verse-code">${esc(String(c.code || "").trim() || "コード未確定")}</span><h2>${esc(c.name)}</h2><dl><dt>シリーズ</dt><dd>${seriesName(c.family)}</dd><dt>レアリティ</dt><dd>${esc(c.rarity)}</dd><dt>${c.family === "primagi" ? "章" : "弾数"}</dt><dd>${esc(chapterDisplayLabel([...new Set(appearances(c).map((a) => a.series))].join(" ／ ")))}</dd><dt>${c.family === "primagi" ? "入手方法" : "ガチャ・キャンペーン"}</dt><dd>${esc(displayLabel([...new Set(appearances(c).map((a) => a.group))].join(" ／ ")))}</dd></dl><div class="verse-modal-total">${favoriteButton(c, true)}${ownControl(c)}<div class="qr-action-row">${trade()?.markup("coordinate", c.id) || ""}${window.CARD_QR?.button("coordinate", c.id, c.name, [], c.family) || ""}</div></div></div></div><h3 class="verse-parts-heading">パーツごとに管理</h3>${coordinateVerificationNotice(c, registeredParts)}<div class="verse-modal-parts">${
             c.part_ids
               .map((id) => {
                 const p = parts.get(id);
-                return `<article><span class="verse-part-image-frame">${window.CARD_PRIMAGI.verseImage(p.image) ? `<img src="${esc(window.CARD_PRIMAGI.verseImage(p.image))}" alt="${esc(p.slot)}" loading="eager" decoding="async">` : window.CARD_UI.coordinatePlaceholder(p.slot || "part")}</span><div class="verse-part-stats"><span class="verse-slot-tag">${esc(p.slot)}</span><strong>${p.buzz == null ? (c.family === "primagi" ? "ワッチャ未取得" : "BP未取得") : p.buzz + (c.family === "primagi" ? " ワッチャ" : " バズパワー")}</strong></div>${c.family === "primagi" ? `<p class="primagi-part-name">${esc(p.metadata?.name || "未取得")}</p><p class="primagi-part-code">${esc((p.codes || []).join(" ／ "))} · ${esc(p.metadata?.rarity || "未取得")}</p>` : ""}${ownControl(c, id)}<div class="qr-action-row">${trade()?.markup("part", id) || ""}${
+                if (!p) return "";
+                const displayedCodes = coordinatePartCodes(p).join(" ／ ");
+                return `<article><span class="verse-part-image-frame">${window.CARD_PRIMAGI.verseImage(p.image) ? `<img src="${esc(window.CARD_PRIMAGI.verseImage(p.image))}" alt="${esc(p.slot)}" loading="eager" decoding="async">` : window.CARD_UI.coordinatePlaceholder(p.slot || "part")}</span><div class="verse-part-stats"><span class="verse-slot-tag">${esc(p.slot)}</span><strong>${!(Number(p.buzz) > 0) ? (c.family === "primagi" ? "ワッチャ未確定" : "BP未確定") : p.buzz + (c.family === "primagi" ? " ワッチャ" : " バズパワー")}</strong></div>${c.family === "primagi" ? `<p class="primagi-part-name">${esc(p.metadata?.name || "未取得")}</p><p class="primagi-part-code">${esc(displayedCodes || "コード未確定")} · ${esc(p.metadata?.rarity || "未取得")}</p>` : `<p class="primagi-part-code">${esc(displayedCodes || "コード未確定")}</p>`}${ownControl(c, id)}<div class="qr-action-row">${trade()?.markup("part", id) || ""}${
                   window.CARD_QR?.button(
                     "part",
                     id,
@@ -9333,11 +9358,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
               })
               .join("") ||
             '<p class="verse-data-unavailable">構成パーツ未取得。部位・番号・BPは確認でき次第追加します。</p>'
-          }</div>${
-            c.metadata?.part_structure_status === "provisional_four"
-              ? '<p class="verse-data-unavailable verse-provisional-parts">パーツ構成の資料が未確認のため、暫定で4種（トップス・ボトムス・シューズ・アクセ）として登録しています。実際の構成と異なる場合があります。正しい構成をご存じの場合は、<a href="./contact/">お問い合わせ</a>からコーデ名と部位をお知らせください。</p>'
-              : ""
-          }`;
+          }</div>`;
       }
       let coordinateDetailIds = [];
       function openDetail(id, trigger) {
