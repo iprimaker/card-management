@@ -4695,23 +4695,15 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       $("header-card").hidden = true;
     };
     function closeNicknameEditor() {
-      $("nickname-dialog").close();
-      if ($("account-nickname-panel")) {
-        $("account-nickname-panel").hidden = true;
-        $("edit-nickname").setAttribute("aria-expanded", "false");
-      }
+      if ($("nickname-dialog").open) $("nickname-dialog").close();
     }
     $("edit-nickname").onclick = () => {
-      const panel = $("account-nickname-panel");
-      if (panel && !panel.hidden) { closeNicknameEditor(); return; }
-      if (!panel) closeMenu();
-      $("profile-nickname").value = session?.user.user_metadata?.nickname || "";
+      if (!session || maintenanceActive) return;
+      if (!$("account-settings-dialog")?.open) closeMenu();
+      $("profile-nickname").value = session.user.user_metadata?.nickname || "";
       $("nickname-message").textContent = "";
-      if (panel) {
-        panel.hidden = false;
-        $("edit-nickname").setAttribute("aria-expanded", "true");
-        $("profile-nickname").focus({ preventScroll: true });
-      } else $("nickname-dialog").showModal();
+      $("nickname-dialog").showModal();
+      $("profile-nickname").focus({ preventScroll: true });
     };
     $("nickname-top-close").onclick = closeNicknameEditor;
     $("nickname-cancel").onclick = closeNicknameEditor;
@@ -7192,27 +7184,34 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     /* Account tools live independently from display preferences. */
     (() => {
       const userIcon = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-2a8 8 0 0 1 16 0v2"/></svg>';
-      const chevron = '<svg class="account-chevron" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
       const dialog = document.createElement("dialog");
       dialog.id = "account-settings-dialog";
       dialog.setAttribute("aria-labelledby", "account-settings-title");
-      dialog.innerHTML = `<div class="modal-top"><h2 id="account-settings-title">アカウント</h2><button type="button" id="account-settings-close" aria-label="閉じる">×</button></div><div class="account-settings-body"><div class="account-profile"><span class="account-avatar">${userIcon}</span><div><strong id="account-profile-name"></strong><small>ログイン中</small></div></div><div class="account-quota"></div><section class="account-section" id="account-nickname-section"><div id="account-nickname-panel" hidden></div></section><details class="account-section" id="account-identity-section"><summary>${userIcon}<span>アルバムID</span>${chevron}</summary></details><details class="account-section" id="account-logout-section"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v16h5M10 12h11m-4-4 4 4-4 4"/></svg><span>ログアウト</span>${chevron}</summary><div class="account-section-content"><p>保存済みの所持記録は残ります。</p><div class="account-logout-actions"></div></div></details><details class="account-section" id="account-delete-section"><summary><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg><span>アカウント削除</span>${chevron}</summary><div class="account-section-content"><p>アカウントと所持記録などの登録情報を削除します。削除後は元に戻せません。</p><div class="account-delete-actions"></div></div></details></div>`;
+      dialog.innerHTML = `<div class="modal-top"><h2 id="account-settings-title">アカウント</h2><button type="button" id="account-settings-close" aria-label="閉じる">×</button></div>
+        <div class="account-settings-body">
+          <div class="account-profile"><span class="account-avatar">${userIcon}</span><div class="account-profile-text"><strong id="account-profile-name"></strong><small>ログイン中</small></div></div>
+          <section id="account-identity-section" aria-label="アルバムID"></section>
+          <div class="account-quota"></div>
+          <div class="account-direct-actions" aria-label="アカウント操作"></div>
+        </div>`;
       document.body.append(dialog);
       const edit = $("edit-nickname");
-      edit.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4 5 5M4 20l1-6L16 3a2 2 0 0 1 5 5L10 19z"/></svg><span>ニックネーム変更</span>' + chevron;
-      edit.className = "account-section-trigger";
-      edit.setAttribute("aria-expanded", "false");
-      edit.setAttribute("aria-controls", "account-nickname-panel");
-      $("account-nickname-section").prepend(edit);
-      $("account-nickname-panel").append($("nickname-form"));
+      edit.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 4 5 5M4 20l1-6L16 3a2 2 0 0 1 5 5L10 19z"/></svg><span>変更</span>';
+      edit.className = "account-edit-button";
+      edit.setAttribute("aria-label", "ニックネーム変更");
+      edit.setAttribute("aria-haspopup", "dialog");
+      dialog.querySelector(".account-profile").append(edit);
+      $("nickname-heading").textContent = "ニックネーム変更";
       $("nickname-cancel").textContent = "キャンセル";
       $("nickname-save").textContent = "変更を保存";
       $("profile-nickname").maxLength = 16;
       $("account-identity-section").append(document.querySelector(".logout-identity"));
-      dialog.querySelector(".account-logout-actions").append($("logout"));
-      $("logout").textContent = "ログアウト";
-      dialog.querySelector(".account-delete-actions").append($("account-delete-open"));
-      $("account-delete-open").textContent = "アカウント削除へ進む";
+      dialog.querySelector(".logout-identity-label").textContent = "アルバムID";
+      const actions = dialog.querySelector(".account-direct-actions");
+      actions.append($("logout"), $("account-delete-open"));
+      $("logout").innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4H4v16h5M10 12h11m-4-4 4 4-4 4"/></svg><span>ログアウト</span>';
+      $("account-delete-open").innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 14h10l1-14M10 11v6M14 11v6"/></svg><span>アカウント削除</span>';
+      for (const button of actions.querySelectorAll("button")) button.setAttribute("aria-haspopup", "dialog");
       window.CARD_MENU_MOTION?.bind(dialog, "account-settings-open", dialog.querySelector(".modal-top"), $("account-settings-title"), $("account-settings-close"));
       let owner = null;
       function sync() {
@@ -7223,7 +7222,9 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           dialog.close();
           $("logout-dialog").close();
           closeNicknameEditor();
-          for (const section of dialog.querySelectorAll("details")) section.open = false;
+          $("account-id-value").textContent = "";
+          $("account-id-copy").disabled = true;
+          $("account-id-message").textContent = "";
           $("profile-nickname").value = "";
           $("nickname-message").textContent = "";
           dialog.querySelector(".account-quota [data-qr-remaining]")?.replaceChildren(document.createTextNode("読み込み中…"));
