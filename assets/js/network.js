@@ -67,8 +67,33 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
   const refreshes = new WeakMap();
   const locks = new Map();
   const retryable = result => result?.error?.name !== "AbortError" && ([0,408,429,500,502,503,504,520].includes(result?.status ?? 0) || /^(57014|40001|55P03|PGRST00[012]|08[0-9A-Z]{3})$/.test(result?.error?.code || ""));
+  // A transport may ignore abort (e.g. a stalled SDK thenable). Limit the
+  // caller's wait independently; late results are never applied.
+  function raceAbort(task, signal) {
+    if (!signal) return Promise.resolve(task);
+    if (signal.aborted) {
+      Promise.resolve(task).catch(() => {});
+      return Promise.reject(signal.reason || new DOMException("Read interrupted", "AbortError"));
+    }
+    return new Promise((resolve,reject) => {
+      let done=false;
+      const finish=(fn,value)=>{if(done)return;done=true;signal.removeEventListener("abort",abort);fn(value);};
+      const abort=()=>finish(reject,signal.reason || new DOMException("Read interrupted","AbortError"));
+      signal.addEventListener("abort",abort,{once:true});
+      Promise.resolve(task).then(value=>finish(resolve,value),error=>finish(reject,error));
+    });
+  }
   function sessionLock(project, callback) {
-    if (navigator.locks) return navigator.locks.request("card-album-refresh:" + new URL(project).origin, callback);
+    if (navigator.locks) {
+      // Never release an acquired lock before the actual SDK refresh settles.
+      // Only the queue wait is bounded; a cancelled waiter cannot later run.
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(new DOMException("Refresh lock deadline","TimeoutError")), 15000);
+      return navigator.locks.request("card-album-refresh:" + new URL(project).origin, {signal:controller.signal}, () => {
+        clearTimeout(timer);
+        return callback();
+      }).finally(() => clearTimeout(timer));
+    }
     const key = new URL(project).origin, prev = locks.get(key) || Promise.resolve();
     const task = prev.catch(()=>{}).then(callback);
     locks.set(key, task);
@@ -81,7 +106,17 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
       if (!current() || document.hidden || navigator.onLine === false)
         throw new DOMException("Read interrupted", "AbortError");
       try {
-        response = await nativeFetch(url, { ...options, signal: AbortSignal.timeout(8000) });
+        const controller = new AbortController();
+        const signal = options.signal;
+        const cancel = () => controller.abort(signal.reason || new DOMException("Read interrupted","AbortError"));
+        if (signal?.aborted) cancel();
+        else signal?.addEventListener("abort",cancel,{once:true});
+        const timer = setTimeout(()=>controller.abort(Object.assign(new DOMException("Read deadline","TimeoutError"),{timeoutMs:8000})),8000);
+        deadlines.set(controller.signal,8000);
+        try {
+          if (controller.signal.aborted) throw controller.signal.reason;
+          response = await raceAbort(nativeFetch(url, { ...options, signal:controller.signal }),controller.signal);
+        } finally {clearTimeout(timer);signal?.removeEventListener("abort",cancel);}
         if (![408, 429, 500, 502, 503, 504, 520].includes(response.status) || attempt === 2)
           return response;
         lastError = Error("Temporary read failure");
@@ -118,7 +153,7 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
         }
         if (c.signal.aborted) throw c.signal.reason;
         if (typeof request?.abortSignal === "function") request = request.abortSignal(c.signal);
-        result = await request;
+        result = await raceAbort(request,c.signal);
       } catch (e) { result = {error:e,status:0}; }
       finally { clearTimeout(timer); detach(); }
       if (!current() || callerSignal?.aborted && callerSignal.reason?.name !== "TimeoutError") {
@@ -175,7 +210,10 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
       cache: "no-store", credentials: "omit",
     }).then(async response => {
       if (!response.ok) throw Error("build unavailable");
-      const data = await response.json();
+      const controller = new AbortController();
+      const timer = setTimeout(()=>controller.abort(new DOMException("Build response deadline","TimeoutError")),8000);
+      let data;
+      try { data = await raceAbort(response.json(),controller.signal); } finally { clearTimeout(timer); }
       if (!/^v[0-9]+r[0-9]+$/.test(data?.build || "")) throw Error("invalid build");
       window.CARD_DIAGNOSTICS?.setAssetTelemetryEnabled?.(data.asset_telemetry === true);
       return data;
@@ -355,10 +393,10 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
         if (controller.signal.aborted) throw controller.signal.reason;
         return nativeFetch(input, { ...options, signal: controller.signal });
       }).then(async response => {
-        if (response.ok) {
+        if (response.ok && !controller.signal.aborted) {
           // Invalid or non-JSON responses must reach the original caller unchanged.
           let data;
-          try { data = await response.clone().json(); } catch { return response; }
+          try { data = await raceAbort(response.clone().json(),controller.signal); } catch { return response; }
           let ttl = policy.ttl;
           if (data?.next_transition) {
             const remaining = Date.parse(data.next_transition) - Date.parse(data.server_time);
@@ -392,7 +430,7 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
       if (Date.now() - lastResume < 3000)
         await new Promise(resolve => setTimeout(resolve, 150 + Math.random() * 900));
     },
-    readResult, fetchRead, sessionLock,
+    readResult, fetchRead, sessionLock, raceAbort,
     refreshSession(client, project, before, stored, current = () => true) {
       const existing = refreshes.get(client);
       if (existing && existing.before?.user?.id === before?.user?.id &&
