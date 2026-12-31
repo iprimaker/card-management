@@ -1659,8 +1659,10 @@
       let owner,
         expanded = false,
         scheduled = false,
-        output = null;
-      const user = () => window.CARD_VERSE_HOST?.session()?.user?.id;
+        output = null,
+        renderRetryAt = 0,
+        renderTimer = null;
+      const user = () => window.CARD_VERSE_HOST?.session?.()?.user?.id;
       const sources = () =>
         ["album-qr-limit-notices", "album-contact-replies", "album-notices"]
           .map((id) => document.getElementById(id))
@@ -1681,10 +1683,19 @@
       function schedule() {
         if (document.hidden || scheduled) return;
         scheduled = true;
-        queueMicrotask(() => {
+        // Batch source-only mutations, and back off if rendering fails.
+        renderTimer = setTimeout(() => {
+          renderTimer = null;
           scheduled = false;
-          if (!document.hidden) render();
-        });
+          if (document.hidden) return;
+          try {
+            render();
+            renderRetryAt = 0;
+          } catch (error) {
+            renderRetryAt = Date.now() + 5000;
+            window.CARD_DIAGNOSTICS?.report(error, {operation:"asset_qr_tools_js_l0_c0",stage:"runtime"});
+          }
+        }, Math.max(50, renderRetryAt - Date.now()));
       }
       function render() {
         const current = user();
@@ -1741,7 +1752,7 @@
               );
               if (initial && !initial.disabled) initial.click();
             }
-            render();
+            schedule();
           };
           output.append(list, status, more, toggle);
           const heading = section.querySelector("h2");
@@ -1803,14 +1814,38 @@
         if (status.textContent !== message) status.textContent = message;
         status.hidden = !message;
       }
+      const feedSelector = "#album-qr-limit-notices,#album-contact-replies,#album-notices";
+      const inFeed = node => !!(node?.nodeType === 1 ? node : node?.parentElement)?.closest?.(feedSelector);
+      const containsFeed = node => node?.nodeType === 1 &&
+        (node.matches(feedSelector) || !!node.querySelector(feedSelector) || node === output || !!(output && node.contains(output)));
       new MutationObserver((records) => {
-        if (records.some((record) => !output?.contains(record.target))) schedule();
+        if (records.some(record => {
+          if (output?.contains(record.target)) return false;
+          if (inFeed(record.target)) return true;
+          return record.type === "childList" &&
+            [...record.addedNodes, ...record.removedNodes].some(containsFeed);
+        })) schedule();
       }).observe(document.body, {
         childList: true,
         subtree: true,
         characterData: true,
         attributes: true,
         attributeFilter: ["hidden", "disabled", "aria-expanded", "data-news-state", "data-notice-owner"],
+      });
+      // Immediately conceal the old account's notification list when identity changes.
+      document.addEventListener("card-album-session-changed", () => {
+        let current;
+        try { current = user(); } catch {}
+        if (current !== owner && output) {
+          output.hidden = true;
+          const list = output.querySelector("[data-notice-items]");
+          if (list) { list.replaceChildren(); delete list.dataset.signature; }
+        }
+        clearTimeout(renderTimer);
+        renderTimer = null;
+        scheduled = false;
+        renderRetryAt = 0;
+        schedule();
       });
       window.CARD_PAGE_LIFECYCLE.watch(schedule);
       schedule();

@@ -191,7 +191,14 @@ window.CARD_QUANTITY_RECOVERY = (() => {
             () => client.rpc('card_quantity_operation_status_v24', {p_expected_user:user, p_operation_id:row.id}),
             () => context.allowed() && key === scope(user) && !document.hidden,
           );
-          if (result?.error || !context.allowed() || key !== scope(user)) continue;
+          if (!context.allowed() || key !== scope(user)) break;
+          // Stop an entire journal batch on authentication failure. Retain every ID.
+          if (result?.status === 401 || result?.error?.card_auth_invalid ||
+              result?.error?.code === "42501") {
+            retriesLeft = 0;
+            break;
+          }
+          if (result?.error) continue;
           const state = result?.data?.state;
           // not_found can race a request still committing. Keep its ID; never automatically resend it.
           if (!['saved', 'expired'].includes(state) || state === 'saved' && result.data.result == null) continue;
@@ -353,18 +360,18 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "v182r1",
-    "album.js": "v182r33",
+    "album.js": "v182r34",
     "menu-motion.js": "v182r1",
     "archive.js": "v182r33",
-    "common.js": "v182r7",
+    "common.js": "v182r34",
     "contact.js": "v182r14",
-    "image-export.js": "v182r7",
+    "image-export.js": "v182r34",
     "image-share.js": "v182r7",
     "list.js": "v182r1",
     "login.js": "v182r1",
     "public.js": "v182r1",
     "qr-encoder.js": "v182r1",
-    "qr-tools.js": "v182r14",
+    "qr-tools.js": "v182r34",
     "qr.js": "v182r1",
     "supabase.js": "v182r1",
     "album.css": "v182r32",

@@ -1,3 +1,4 @@
 {
-  "build": "v182r33"
+  "build": "v182r34",
+  "asset_telemetry": true
 }

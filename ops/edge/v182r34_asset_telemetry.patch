@@ -1,0 +1,29 @@
+--- a/_shared/error-report.ts
++++ b/_shared/error-report.ts
+@@ -229,7 +229,7 @@
+   if (!value || Array.isArray(value) || typeof value !== "object") throw Error("INVALID_TELEMETRY");
+   const allowed = ["duration_ms", "timeout_ms", "duration_known", "timeout_known", "online", "visibility", "operation_kind", "abort_reason",
+     "client_request_id", "server_request_id", "occurrences", "retry_count", "retry_outcome",
+-    "operation_id", "save_outcome", "first_seen", "last_seen"];
++    "operation_id", "save_outcome", "first_seen", "last_seen", "asset_build"];
+   if (Object.keys(value).some(k => !allowed.includes(k))) throw Error("INVALID_TELEMETRY");
+   for (const key of ["duration_known", "timeout_known"]) {
+     if (value[key] !== undefined && typeof value[key] !== "boolean") throw Error("INVALID_TELEMETRY");
+@@ -246,6 +246,9 @@
+       typeof value.client_request_id !== "string" || typeof value.server_request_id !== "string" ||
+       !/^(?:[0-9a-f-]{36})?$/i.test(value.client_request_id) ||
+       !/^[A-Za-z0-9_-]{0,128}$/.test(value.server_request_id || "")) throw Error("INVALID_TELEMETRY");
++  if (value.asset_build !== undefined &&
++      (typeof value.asset_build !== "string" || !/^v[0-9]{1,5}(?:-?r[0-9]{1,5})?$/.test(value.asset_build)))
++    throw Error("INVALID_TELEMETRY");
+   if (value.operation_id !== undefined &&
+       (typeof value.operation_id !== "string" || !/^(?:[0-9a-f-]{36})?$/i.test(value.operation_id)))
+     throw Error("INVALID_TELEMETRY");
+@@ -258,6 +261,7 @@
+         !Number.isFinite(Date.parse(value[key])))) throw Error("INVALID_TELEMETRY");
+   }
+   return {
++    ...(value.asset_build === undefined ? {} : { asset_build: value.asset_build }),
+     ...(value.operation_id === undefined ? {} : { operation_id: value.operation_id }),
+     ...(value.save_outcome === undefined ? {} : { save_outcome: value.save_outcome }),
+     ...(value.first_seen === undefined ? {} : { first_seen: value.first_seen }),

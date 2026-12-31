@@ -174,14 +174,20 @@
           }
         }));
       }
+      async function waitBounded(promise, milliseconds) {
+        let timer;
+        try {
+          await Promise.race([promise, new Promise(resolve => { timer = setTimeout(resolve, milliseconds); })]);
+        } finally { clearTimeout(timer); }
+      }
       async function waitForExportFonts() {
         if (!document.fonts) return;
         // Only this named web font appears in the export font stack. System fonts need no network wait.
         try {
           const faces = [...document.fonts].filter(face =>
             face.family.replace(/["']/g, "").trim().toLowerCase() === "noto sans jp" && face.status === "loading");
-          await Promise.all(faces.map(face => face.loaded.catch(() => {})));
-        } catch { if (document.fonts.ready) await document.fonts.ready; }
+          await waitBounded(Promise.all(faces.map(face => face.loaded.catch(() => {}))), 4000);
+        } catch { if (document.fonts.ready) await waitBounded(document.fonts.ready, 4000); }
       }
 
       function rounded(context, x, y, width, height, radius, color) {
@@ -402,13 +408,19 @@
             WIDTH - MARGIN * 2,
           );
           const blob = await new Promise((resolve, reject) => {
+            const timer = setTimeout(() => reject(Object.assign(Error("画像の生成に時間がかかっています。件数を減らして再度お試しください。"), {name:"TimeoutError"})), 20000);
             try {
               canvas.toBlob(
-                (blob) => (blob ? resolve(blob) : reject(Error("画像を作成できませんでした。"))),
+                (blob) => {
+                  clearTimeout(timer);
+                  if (blob) resolve(blob);
+                  else reject(Error("画像を作成できませんでした。"));
+                },
                 "image/jpeg",
                 0.7,
               );
             } catch {
+              clearTimeout(timer);
               reject(Error("画像の保存が制限されています。画像の配信設定をご確認ください。"));
             }
           });

@@ -351,6 +351,37 @@ const CARD_ERROR_OPERATIONS_V180 = [
       return "runtime";
     }
   }
+  // Enable only after all upstream telemetry validators accept the field.
+  let assetTelemetryEnabled = false;
+  const assetBuildPattern = /^v[0-9]{1,5}(?:-?r[0-9]{1,5})?$/;
+  function assetBuild(url, operation) {
+    if (!assetPattern.test(operation || "")) return "";
+    const fromURL = raw => {
+      try {
+        const address = new URL(raw, location.href);
+        if (address.origin !== location.origin) return "";
+        const version = address.searchParams.get("v");
+        return assetBuildPattern.test(version || "") ? version : "";
+      } catch { return ""; }
+    };
+    const direct = url && fromURL(url);
+    if (direct) return direct;
+    const match = /^asset_(.+)_(js|css)_l\d+_c\d+$/.exec(operation);
+    if (!match) return "";
+    const filename = match[1].replace(/_/g, "-") + "." + match[2];
+    const versions = new Set([...document.querySelectorAll("script[src],link[href]")].map(node => {
+      try {
+        const address = new URL(node.src || node.href, location.href);
+        return address.pathname.split("/").at(-1) === filename ? fromURL(address.href) : "";
+      } catch { return ""; }
+    }).filter(Boolean));
+    return versions.size === 1 ? [...versions][0] : "";
+  }
+  function expectedLocalLogout(operation, scope, status, code) {
+    return operation === "auth_logout" && scope === "local" &&
+      [401, 403, 404].includes(status) &&
+      ["user_not_found","session_not_found","session_expired"].includes(code);
+  }
   function sendReport(record, who) {
     const relay = relays.get(who.database);
     if (!relay) return;
@@ -370,7 +401,8 @@ const CARD_ERROR_OPERATIONS_V180 = [
         apikey: key,
         ...(who.bearer ? { Authorization: who.bearer } : {}),
       },
-      body: JSON.stringify({ report: record }),
+      body: JSON.stringify({ report: assetTelemetryEnabled ? record :
+        {...record, telemetry: Object.fromEntries(Object.entries(record.telemetry || {}).filter(([key]) => key !== "asset_build"))} }),
       signal: controller.signal,
       credentials: "omit",
       cache: "no-store",
@@ -476,8 +508,10 @@ const CARD_ERROR_OPERATIONS_V180 = [
       // Timing and network state must not split the same failure into separate groups.
       const telemetry = context.telemetry || {};
       const operationID = /^[0-9a-f-]{36}$/i.test(telemetry.operation_id || "") ? telemetry.operation_id : "";
-      const dedup = JSON.stringify([who.database, who.scope, record, operationID, telemetry.operation_kind || "unknown"]);
+      const loadedAsset = assetPattern.test(operation) ? assetBuild(context.assetURL, operation) : "";
+      const dedup = JSON.stringify([who.database, who.scope, record, operationID, telemetry.operation_kind || "unknown", loadedAsset]);
       record.telemetry = {
+        ...(loadedAsset ? {asset_build: loadedAsset} : {}),
         duration_ms: Math.max(0, Math.min(3600000, Math.round(Number(telemetry.duration_ms) || 0))),
         timeout_ms: Math.max(0, Math.min(3600000, Math.round(Number(telemetry.timeout_ms) || 0))),
         duration_known: Number.isFinite(telemetry.duration_ms)&&telemetry.duration_ms>=0,
@@ -658,6 +692,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
             /^card_album_(?:change|clear)_quantity(?:_once)?$/.test(operation);
           const code = missingCard ? "CARD_CATALOG_NOT_FOUND" : upstreams.has(rawCode) ? rawCode : "";
           if (
+            expectedLocalLogout(operation, url.searchParams.get("scope"), response.status, code) ||
             code === "invalid_credentials" ||
             data?.message === "Invalid login credentials" ||
             data?.error_description === "Invalid login credentials" ||
@@ -733,12 +768,12 @@ const CARD_ERROR_OPERATIONS_V180 = [
       if (e.target?.dataset?.cardAssetManaged === "true") return;
       if (e.target && ["SCRIPT", "LINK"].includes(e.target.tagName))
         report(null, {
-          operation: assetOperation(e.target.src || e.target.href),
+          operation: assetOperation(e.target.src || e.target.href), assetURL: e.target.src || e.target.href,
           stage: "resource",
         });
       else if (e.error)
         report(e.error, {
-          operation: assetOperation(e.filename, e.lineno, e.colno),
+          operation: assetOperation(e.filename, e.lineno, e.colno), assetURL: e.filename,
           stage: "runtime",
         });
     },
@@ -875,7 +910,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
     }
   }
   function assetFailure(url, error, duration, timeout) {
-    return report(error, {operation: assetOperation(url), stage: "resource", telemetry: {
+    return report(error, {operation: assetOperation(url), assetURL: url, stage: "resource", telemetry: {
       duration_ms: duration, timeout_ms: timeout, operation_kind: "static",
       abort_reason: error?.name === "TimeoutError" ? "timeout" : "none",
     }});
@@ -887,5 +922,7 @@ const CARD_ERROR_OPERATIONS_V180 = [
       ...(upstreams.has(data?.code) ? {code: data.code} : {}),
       ...(receipt ? {card_receipt: receipt} : {})};
   }
-  window.CARD_DIAGNOSTICS = Object.freeze({ report, feedback, wrapClient, retryOutcome, quantityOutcome, saveOutcome, assetFailure, responseError, localMetrics:()=>[...aggregate.values()].map(v=>({...v})) });
+  window.CARD_DIAGNOSTICS = Object.freeze({ report, feedback, wrapClient, retryOutcome, quantityOutcome, saveOutcome, assetFailure, responseError,
+    setAssetTelemetryEnabled(value) { assetTelemetryEnabled = value === true; },
+    localMetrics:()=>[...aggregate.values()].map(v=>({...v})) });
 })();
