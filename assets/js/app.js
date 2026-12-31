@@ -360,10 +360,10 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "v182r1",
-    "album.js": "v182r35",
+    "album.js": "v182r36",
     "menu-motion.js": "v182r1",
     "archive.js": "v182r33",
-    "common.js": "v182r34",
+    "common.js": "v182r36",
     "contact.js": "v182r14",
     "image-export.js": "v182r34",
     "image-share.js": "v182r7",
@@ -374,7 +374,7 @@ window.APP_CONFIG = Object.freeze({
     "qr-tools.js": "v182r35",
     "qr.js": "v182r1",
     "supabase.js": "v182r1",
-    "album.css": "v182r35",
+    "album.css": "v182r36",
     "contact.css": "v182r1",
     "shared.css": "v182r1",
     "db-shards.js": "v182r9",
@@ -413,7 +413,11 @@ window.APP_CONFIG = Object.freeze({
         let settled = false;
         // The diagnostics capture listener lets this loader supply timing/retry data.
         node.dataset.cardAssetManaged = 'true';
-        const timer = setTimeout(() => finish(false, true), timeoutMS);
+        const readableLocalStyle = () => {
+          if (node.tagName !== "LINK") return false;
+          try { return !!node.sheet?.cssRules?.length; } catch { return false; }
+        };
+        const timer = setTimeout(() => finish(readableLocalStyle(), true), timeoutMS);
         function finish(ok, timedOut = false) {
           if (settled) return;
           settled = true; clearTimeout(timer);
@@ -428,11 +432,7 @@ window.APP_CONFIG = Object.freeze({
         node.onerror = () => {
           // A third-party @import (font) can fail even when our own CSS is loaded.
           // Accept only a readable, nonempty local sheet; a missing CSS file still fails.
-          if (node.tagName === "LINK") {
-            try {
-              if (node.sheet?.cssRules?.length) return finish(true);
-            } catch {}
-          }
+          if (readableLocalStyle()) return finish(true);
           finish(false);
         };
         document.head.append(node);
