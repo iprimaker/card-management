@@ -177,6 +177,7 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
       if (!response.ok) throw Error("build unavailable");
       const data = await response.json();
       if (!/^v[0-9]+r[0-9]+$/.test(data?.build || "")) throw Error("invalid build");
+      window.CARD_DIAGNOSTICS?.setAssetTelemetryEnabled?.(data.asset_telemetry === true);
       return data;
     }).finally(() => { buildFlight = null; });
     return buildFlight;
