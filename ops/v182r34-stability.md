@@ -1,0 +1,6 @@
+# v182r34 additional stability work
+
+- Catalog: on the verified operations DB, apply the guarded fast-path SQL only after explicit execution approval. It returns current cached data before the warmer lock, rechecks fingerprint/expiration, and returns PT503 on lock contention instead of waiting indefinitely. Existing rebuild logic stays intact. Verify cold/warm reads, expiration, concurrent reads, visibility, and card/verse results; use guarded rollback if necessary. No user records are modified.
+- Diagnostics: the per-asset cache version (not a content hash) is optional and contains no raw URLs. Deploy the narrow patch to the operations error-report validator first, then all three error-report-relay validators. Verify legacy, valid new and invalid payloads; only then enable asset_telemetry in build.json as a separate release. Disable the flag before reverting validators.
+- Release: run node tests/stability-regression.mjs and node scripts/check-release.mjs with the main base commit. The workflow exists on the work branch; required main branch status checks still need configuration. Verify the actual published resource versions and authenticated browser behavior after rollout.
+- Historical uncertain saves: do not replay without independent evidence.
