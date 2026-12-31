@@ -172,3 +172,18 @@ outcome=await logoutFactory("switch")();
 assert.equal(outcome.user,"B");assert.equal(outcome.signedout,0);assert.equal(outcome.recorded,0);
 assert.equal(outcome.busy,false);assert.equal(outcome.loggingOut,false);
 console.log("PASS: syntax, release manifest, read retry, auth rejection, stale results, cancellation, notice scope, scheduling/backoff, related markup, asset identifiers, logout classification and handler");
+
+const accountStart=album.indexOf("/* Account tools live independently");
+const accountEnd=album.indexOf("/* modal-scrollbar.js */",accountStart);
+assert.ok(accountStart>=0&&accountEnd>accountStart);
+const accountUI=album.slice(accountStart,accountEnd);
+assert.doesNotMatch(accountUI,/<details|<summary|aria-expanded|account-nickname-panel/);
+assert.match(accountUI,/account-profile.*account-profile-name/);
+assert.match(accountUI,/account-identity-section.*アルバムID/);
+assert.match(accountUI,/append\(document\.querySelector\("\.logout-identity"\)\)/);
+assert.match(accountUI,/actions\.append\(\$\("logout"\), \$\("account-delete-open"\)\)/);
+assert.match(qr,/account-quota-link/);
+assert.match(qr,/button\.onclick = openManager/);
+assert.match(album,/\$\("account-delete-open"\)\.onclick = \(\) => openAccountActionDialog\(true\)/);
+assert.match(album,/if \(elapsed >= 5000\)/);
+console.log("PASS: flat account settings, QR action and deletion safeguard");
