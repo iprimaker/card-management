@@ -5,7 +5,7 @@ import vm from "node:vm";
 import {fileURLToPath} from "node:url";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const read = p => fs.readFileSync(path.join(root,p),"utf8");
-for (const name of ["album","app","common","network","qr-tools","image-export"]) {
+for (const name of ["album","app","common","network","qr-tools","image-export","diagnostics"]) {
   new vm.Script(read("assets/js/"+name+".js"),{filename:name+".js"});
 }
 const network = read("assets/js/network.js");
@@ -100,4 +100,75 @@ const show=new Function("hint","$","panel","compact","query","needle","source","
 )(hint,()=>hint,{hidden:false},v=>v,"x","x","onegai","onegai",1,1,"himitsu");
 assert.doesNotThrow(()=>show(3));
 assert.equal(hint.hidden,true);
-console.log("PASS: syntax, release manifest, read retry, auth rejection, stale results, cancellation, notice scope, related markup");
+const diagnostics=read("assets/js/diagnostics.js");
+const ds=diagnostics.indexOf("  const assetPattern =");
+const de=diagnostics.indexOf("  const allowedOperation",ds);
+const as=diagnostics.indexOf("  const assetBuildPattern =");
+const ae=diagnostics.indexOf("  function sendReport",as);
+assert.ok(ds>=0&&de>ds&&as>=0&&ae>as);
+let nodes=[{src:"https://example.test/assets/js/qr-tools.js?v=v182r34"}];
+const {assetBuild,expectedLocalLogout}=new Function("location","document",
+ diagnostics.slice(ds,de)+diagnostics.slice(as,ae)+"\nreturn {assetBuild,expectedLocalLogout};"
+)({href:"https://example.test/index.html",origin:"https://example.test"},{querySelectorAll:()=>nodes});
+assert.equal(assetBuild("https://example.test/assets/js/qr-tools.js?v=v182r14","asset_qr_tools_js_l1660_c15"),"v182r14");
+assert.equal(assetBuild(null,"asset_qr_tools_js_l1660_c15"),"v182r34");
+nodes.push({src:"https://example.test/assets/js/qr-tools.js?v=v182r33"});
+assert.equal(assetBuild(null,"asset_qr_tools_js_l1660_c15"),"");
+assert.equal(assetBuild("https://other.test/a.js?v=v182r34","asset_qr_tools_js_l1660_c15"),"");
+assert.equal(assetBuild("https://example.test/assets/js/qr-tools.js?v=malformed","asset_qr_tools_js_l1660_c15"),"");
+assert.equal(expectedLocalLogout("auth_logout","local",403,"user_not_found"),true);
+assert.equal(expectedLocalLogout("auth_logout","global",403,"user_not_found"),false);
+assert.equal(expectedLocalLogout("auth_logout","local",403,"forbidden"),false);
+assert.equal(expectedLocalLogout("auth_logout","local",503,"user_not_found"),false);
+assert.equal(expectedLocalLogout("card_album_change_quantity","local",403,"user_not_found"),false);
+assert.equal(typeof JSON.parse(read("build.json")).asset_telemetry,"boolean");
+const sh=qr.indexOf("      function schedule() {\n        if (document.hidden || scheduled)");
+const se=qr.indexOf("      function render()",sh);
+assert.ok(sh>=0&&se>sh);
+let jobs=[],now=10000,attempts=0, failures=0,doc={hidden:false};
+const schedule=new Function("document","window","Date","setTimeout","render",
+ "let scheduled=false,renderTimer=null,renderRetryAt=0;"+qr.slice(sh,se)+"\nreturn schedule;"
+)(doc,{CARD_DIAGNOSTICS:{report(){failures++}}},{now:()=>now},
+ (fn,delay)=>{jobs.push({fn,delay});return jobs.length;},
+ ()=>{if(++attempts===1) throw Error("simulated render failure");});
+schedule();schedule();schedule();
+assert.equal(jobs.length,1);
+assert.equal(jobs[0].delay,50);
+jobs.shift().fn();
+assert.equal(failures,1);
+schedule();assert.equal(jobs[0].delay,5000);
+now+=5000;jobs.shift().fn();
+schedule();assert.equal(jobs[0].delay,50);jobs.shift().fn();
+doc.hidden=true;schedule();assert.equal(jobs.length,0);
+const ls=album.indexOf('    $("logout-confirm").onclick = async () => {');
+const le=album.indexOf("    async function deleteOwnAccount",ls);
+assert.ok(ls>=0&&le>ls);
+const logoutFactory=new Function("mode",`
+ const userA={user:{id:"A"},access_token:"a"}, userB={user:{id:"B"},access_token:"b"};
+ let session=userA, stored=userA, accountActionBusy=false, albumAuthOptions={};
+ let accountPresenceLoggingOut=false, accountPresencePending=Promise.resolve(), accountPresenceSent=0, accountPresenceRetryAt=0, accountPresenceFailures=0;
+ let recorded=0, signedout=0, messages=[], errorMessage="", presence=0;
+ const dialog={open:true,close(){this.open=false;}}, confirm={}, message={set textContent(v){errorMessage=v;}};
+ const $=id=>id==="logout-dialog"?dialog:id==="logout-confirm"?confirm:message;
+ const db={auth:{signOut:async()=>{
+   if(mode==="switch"){stored=session=userB;return {error:null};}
+   if(mode==="local-error"){stored=null;return {error:Error("network failure")};}
+   if(mode==="real-error")return {error:Error("network failure")};
+   stored=null;return {error:null};
+ },getSession:async()=>({data:{session:stored},error:null})}};
+ const setAccountBusy=v=>{accountActionBusy=v;},storedAlbumSession=()=>stored,
+ recordConfirmedLogout=async()=>{recorded++;},authChanged=async()=>{session=null;signedout++;},
+ recordAccountPresence=()=>{presence++;},toast=v=>messages.push(v),translatedError=e=>e.message;
+ `+album.slice(ls,le)+`
+ return async()=>{await confirm.onclick();return {user:session?.user.id,recorded,signedout,messages,errorMessage,presence,busy:accountActionBusy,loggingOut:accountPresenceLoggingOut}};
+ `);
+let outcome=await logoutFactory("success")();
+assert.equal(outcome.user,undefined);assert.equal(outcome.recorded,1);assert.equal(outcome.signedout,1);
+outcome=await logoutFactory("local-error")();
+assert.equal(outcome.user,undefined);assert.equal(outcome.recorded,0);assert.equal(outcome.messages.length,1);
+outcome=await logoutFactory("real-error")();
+assert.equal(outcome.user,"A");assert.equal(outcome.errorMessage,"network failure");
+outcome=await logoutFactory("switch")();
+assert.equal(outcome.user,"B");assert.equal(outcome.signedout,0);assert.equal(outcome.recorded,0);
+assert.equal(outcome.busy,false);assert.equal(outcome.loggingOut,false);
+console.log("PASS: syntax, release manifest, read retry, auth rejection, stale results, cancellation, notice scope, scheduling/backoff, related markup, asset identifiers, logout classification and handler");
