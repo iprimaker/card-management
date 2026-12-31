@@ -14007,112 +14007,59 @@ body.game-aipri .album-id-card:where(.style-album, .style-album *) {
   display: none !important;
 }
 .verse-related-search:where(.style-album, .style-album *) {
+  box-sizing: border-box;
+  position: relative;
   max-width: 560px;
-  margin: 0 auto 30px;
-  padding: 0 16px;
-  text-align: center;
-  color: var(--muted, #827587);
-}
-.verse-related-search p:where(.style-album, .style-album *) {
-  margin: 0 0 14px;
-  font-size: 13px;
-  line-height: 1.9;
-}
-.verse-related-search button:where(.style-album, .style-album *) {
-  max-width: 100%;
-  padding: 11px 18px;
-  border: 1px solid var(--line, #e4dfe9);
-  border-radius: 999px;
-  background: #fff;
-  color: var(--accent, #637eac);
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.6;
-  cursor: pointer;
-  overflow-wrap: anywhere;
-}
-.verse-related-search button:focus-visible:where(.style-album, .style-album *) {
-  outline: 2px solid var(--accent, #637eac);
-  outline-offset: 3px;
-}
-.verse-related-search small:where(.style-album, .style-album *) {
-  display: block;
-  margin-top: 11px;
-  font-size: 11px;
-  line-height: 1.8;
-}
-.verse-related-search:where(.style-album, .style-album *) {
-  max-width: 560px;
-  margin: 24px auto 30px;
-  padding: 18px 19px 16px;
-  border: 1px solid #d7eaf0;
-  border-radius: 18px;
-  background: linear-gradient(145deg, #f5fbfd 0%, #edf8fb 100%);
-  color: var(--text, #344b55);
+  margin: 24px auto 26px;
+  padding: 13px 14px 12px;
+  border: 1px solid #d9e5eb;
+  border-radius: 13px;
+  background: #f4f8fa;
+  color: #405965;
   text-align: left;
-  box-shadow: 0 5px 16px rgba(39, 126, 153, .06);
 }
 .verse-related-search .verse-related-heading:where(.style-album, .style-album *) {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  color: #286f89;
-  font-size: 14px;
+  margin: 0 0 10px;
+  color: #365c6e;
+  font-size: 13px;
   font-weight: 700;
   line-height: 1.5;
 }
-.verse-related-search .verse-related-mark:where(.style-album, .style-album *) {
-  display: grid;
-  flex: 0 0 27px;
-  width: 27px;
-  height: 27px;
-  place-items: center;
-  border-radius: 9px;
-  background: #dceff5;
-  color: #287f99;
-  font-size: 19px;
-  font-weight: 500;
-}
-.verse-related-search .verse-related-total:where(.style-album, .style-album *) {
-  margin-left: auto;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: #dceff5;
-  color: #286f89;
-  font-size: 11px;
-  font-weight: 700;
+.verse-related-search .verse-related-announcement:where(.style-album, .style-album *) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
-.verse-related-search p:where(.style-album, .style-album *) {
-  margin: 13px 0 16px;
-  color: var(--muted, #71858c);
-  font-size: 12px;
-  line-height: 1.75;
-  text-align: left;
-}
 .verse-related-search button:where(.style-album, .style-album *) {
+  box-sizing: border-box;
   display: flex;
   width: 100%;
-  min-height: 62px;
+  min-height: 48px;
   align-items: center;
-  gap: 11px;
-  padding: 12px 15px;
-  border: 1px solid #287f99;
-  border-radius: 14px;
-  background: #287f99;
-  color: #fff;
+  gap: 9px;
+  padding: 10px 12px;
+  border: 1px solid #bfd9e5;
+  border-radius: 9px;
+  background: #fff;
+  color: #286a86;
   font: inherit;
   font-size: 13px;
   font-weight: 700;
   line-height: 1.45;
   text-align: left;
   cursor: pointer;
-  box-shadow: 0 3px 0 #1d667d;
-  transition: transform .16s ease, box-shadow .16s ease, background .16s ease;
+  box-shadow: none;
+}
+.verse-related-search button:where(.style-album, .style-album *):hover {
+  background: #f0f8fb;
 }
 .verse-related-search button:where(.style-album, .style-album *):active {
-  transform: translateY(2px);
-  box-shadow: 0 1px 0 #1d667d;
+  background: #e4f1f6;
 }
 .verse-related-search .verse-related-button-label:where(.style-album, .style-album *) {
   flex: 1 1 auto;
@@ -14121,41 +14068,41 @@ body.game-aipri .album-id-card:where(.style-album, .style-album *) {
 }
 .verse-related-search .verse-related-button-count:where(.style-album, .style-album *) {
   flex: 0 0 auto;
-  padding: 4px 8px;
-  border: 1px solid rgba(255,255,255,.3);
-  border-radius: 999px;
-  background: rgba(255,255,255,.13);
-  color: #fff;
+  padding: 3px 8px;
+  border: 1px solid #cfe0e9;
+  border-radius: 6px;
+  background: #eaf4f8;
+  color: #365c6e;
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
 }
 .verse-related-search .verse-related-arrow:where(.style-album, .style-album *) {
   flex: 0 0 auto;
-  font-size: 25px;
-  font-weight: 400;
+  color: #306f87;
+  font-size: 21px;
+  font-weight: 500;
   line-height: 1;
 }
 .verse-related-search button:focus-visible:where(.style-album, .style-album *) {
-  outline: 3px solid #72b9cf;
-  outline-offset: 3px;
+  outline: 2px solid #286a86;
+  outline-offset: 2px;
 }
 .verse-related-search small:where(.style-album, .style-album *) {
   display: block;
-  margin-top: 12px;
-  color: var(--muted, #71858c);
+  margin-top: 8px;
+  color: #526b78;
   font-size: 10px;
-  line-height: 1.65;
-  text-align: center;
+  line-height: 1.55;
+  text-align: left;
 }
-.verse-related-search small span:where(.style-album, .style-album *) {
-  margin-right: 4px;
-  color: #477f91;
-  font-weight: 700;
-}
-@media (prefers-reduced-motion: reduce) {
+@media (max-width: 420px) {
+  .verse-related-search:where(.style-album, .style-album *) {
+    padding: 12px;
+  }
   .verse-related-search button:where(.style-album, .style-album *) {
-    transition: none;
+    padding: 9px 10px;
+    gap: 7px;
   }
 }
 .private-qr-dialog .primagi-verse-qr-warning:where(.style-album, .style-album *) {
