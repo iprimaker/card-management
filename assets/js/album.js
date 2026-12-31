@@ -4220,27 +4220,41 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       if (accountActionBusy || !session) return;
       setAccountBusy(true);
       try {
-        const logoutSession = session, logoutClient = db, scope = "local";
+        const logoutSession = session, logoutClient = db, logoutOptions = albumAuthOptions, scope = "local";
+        const sameLogoutContext = () => {
+          const matches = value => !value || value.user?.id === logoutSession.user.id &&
+            value.access_token === logoutSession.access_token;
+          return db === logoutClient && albumAuthOptions === logoutOptions &&
+            matches(session) && matches(storedAlbumSession(logoutOptions));
+        };
         accountPresenceLoggingOut = true;
         await accountPresencePending.catch(() => {});
-        if (session?.user.id !== logoutSession.user.id || db !== logoutClient)
+        if (!sameLogoutContext() || !session)
           throw Error("ログイン状態が変わりました。もう一度お試しください。");
         const { error } = await logoutClient.auth.signOut({ scope });
+        if (!sameLogoutContext()) return;
+        let localOnly = false;
         if (error) {
-          accountPresenceLoggingOut = false;
-          accountPresenceSent = accountPresenceRetryAt = accountPresenceFailures = 0;
-          recordAccountPresence();
+          // Verify local removal; do not report uncertain server revocation as success.
+          if (storedAlbumSession(logoutOptions)) throw error;
+          const checked = await logoutClient.auth.getSession();
+          if (!sameLogoutContext()) return;
+          if (checked.error || checked.data?.session) throw error;
+          localOnly = true;
+        } else {
+          await recordConfirmedLogout(logoutSession, scope === "global");
+          if (!sameLogoutContext()) return;
         }
-        if (error) throw error;
-        await recordConfirmedLogout(logoutSession, scope === "global");
-        $("logout-dialog").close();
-        await authChanged("SIGNED_OUT", null);
+        if ($("logout-dialog").open) $("logout-dialog").close();
+        if (session) await authChanged("SIGNED_OUT", null);
+        if (localOnly) toast("この端末のログインを解除しました。サーバー側の解除結果は確認できませんでした。");
       } catch (error) {
         accountPresenceLoggingOut = false;
         accountPresenceSent = accountPresenceRetryAt = accountPresenceFailures = 0;
         recordAccountPresence();
         $("account-action-message").textContent = translatedError(error);
       } finally {
+        accountPresenceLoggingOut = false;
         setAccountBusy(false);
       }
     };
