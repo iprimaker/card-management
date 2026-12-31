@@ -9318,23 +9318,23 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           (c.family === "primagi" && !status && !!c.metadata?.source_url && registeredParts.length > 0 &&
             registeredParts.every((part) => coordinatePartCodes(part).length && Number(part.buzz) > 0));
         const missingRefs = Math.max(0, expectedCount - registeredParts.length);
-        if (!String(c.code || "").trim()) pending.push("コーデコード");
+        if (!String(c.code || "").trim()) pending.push({ label: "コーデコード", detail: "未確定" });
         const missingCodes = registeredParts.filter((part) => !coordinatePartCodes(part).length).length + missingRefs;
         const missingBP = registeredParts.filter((part) => !(Number(part.buzz) > 0)).length + missingRefs;
-        if (missingCodes) pending.push("パーツコード（" + missingCodes + "部位）");
-        if (missingBP) pending.push((c.family === "primagi" ? "ワッチャ" : "BP") + "（" + missingBP + "部位）");
+        if (missingCodes) pending.push({ label: "パーツコード", detail: missingCodes + "部位" });
+        if (missingBP) pending.push({ label: c.family === "primagi" ? "ワッチャ" : "BP", detail: missingBP + "部位" });
         const uncertainStructure = !verifiedStructure || !expectedCount || missingRefs > 0;
-        if (uncertainStructure) pending.push("構成パーツ");
+        if (uncertainStructure) pending.push({ label: "パーツ構成", detail: "未確定" });
         if (!pending.length) return "";
         const slots = registeredParts.map((part) => String(part.slot || "").trim()).filter(Boolean);
         const structureNote = uncertainStructure
-          ? '<p class="verse-verification-description">現在の構成は確認中です。実際の構成と異なる場合があります。</p>' +
-            (slots.length ? '<p class="verse-verification-structure"><strong>現在の登録：</strong>' + esc(slots.join("・")) + '</p>' : "")
-          : '<p class="verse-verification-description">資料の確認ができ次第、情報を更新します。</p>';
+          ? '<p class="verse-verification-description">登録されている部位は、実際の構成と異なる場合があります。</p>' +
+            (slots.length ? '<p class="verse-verification-structure"><strong>登録部位</strong><span>' + esc(slots.join("・")) + '</span></p>' : "")
+          : '<p class="verse-verification-description">情報を確認でき次第、更新します。</p>';
         return '<aside class="verse-verification-notice" aria-label="コーデ情報の未確定項目">' +
-          '<div class="verse-verification-heading"><span class="verse-verification-icon" aria-hidden="true">!</span><strong>未確定の情報があります</strong></div>' +
-          '<ul class="verse-verification-fields">' + pending.map((label) => '<li>' + esc(label) + '</li>').join("") + '</ul>' +
-          structureNote + '<div class="verse-verification-footer"><span>正しい情報をご存じの方は</span><a href="./?view=contact">お問い合わせ<span aria-hidden="true">›</span></a></div></aside>';
+          '<div class="verse-verification-heading"><span class="verse-verification-icon" aria-hidden="true">i</span><strong>確認中の情報</strong><span class="verse-verification-count">' + pending.length + '項目</span></div>' +
+          '<ul class="verse-verification-fields">' + pending.map((item) => '<li><span>' + esc(item.label) + '</span><span class="verse-verification-value">' + esc(item.detail) + '</span></li>').join("") + '</ul>' +
+          structureNote + '<div class="verse-verification-footer"><a href="./?view=contact">情報の修正・追加を依頼する<span aria-hidden="true">›</span></a></div></aside>';
       }
       function renderDetail() {
         if (!selected || !dialog.open) return;
