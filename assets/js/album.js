@@ -1956,11 +1956,16 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         $("account").textContent = "";
         loadAlbumIdentity().catch(() => {});
         if (!callbackPending && !authResultShowing) screen("selection");
-        await Promise.all([
+        // Optional account reads do not invalidate a successful authentication.
+        const reads = await Promise.allSettled([
           loadOwnership(),
           loadPersonalMetadata(),
           loadFavorites(),
         ]);
+        if (session?.user.id !== next.user.id) return;
+        for (const result of reads)
+          if (result.status === "rejected")
+            window.CARD_DIAGNOSTICS?.report(result.reason);
         if (session?.user.id !== next.user.id) return;
         if (catalogFallback) await fetchCatalog();
       }
@@ -1980,49 +1985,52 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         art();
       }
     }
-    let catalogCheckedAt = 0;
+    let catalogCheckedAt = 0, catalogRequest = null;
     async function fetchCatalog(force = false) {
+      if (catalogRequest) return catalogRequest;
       if (
         !db ||
-        catalogLoading ||
         (!force && Date.now() - catalogCheckedAt < 60000) ||
         document.hidden
       )
         return false;
       catalogLoading = true;
-      updateSyncIndicator();
-      try {
-        const data = await window.PUBLIC_CATALOG_CACHE.load({ force });
-        catalogCheckedAt = Date.now();
-        catalogFallback = data;
-        adminOverrides.clear();
-        data.overrides.forEach((r) => adminOverrides.set(r.card_id, r.patch));
-        catalog = {
-          cards: data.cards.map((c) => ({ ...c })),
-          source: "live",
-          errors: [],
-          updatedAt: data.state.updated_at,
-          sync: { running: false },
-        };
-        applyPersonalMetadata();
-        art();
-        if (game) {
-          fillFilters();
-          render();
+      catalogRequest = Promise.resolve().then(async () => {
+        try {
+          updateSyncIndicator();
+          const data = await window.PUBLIC_CATALOG_CACHE.load({ force });
+          catalogCheckedAt = Date.now();
+          catalogFallback = data;
+          adminOverrides.clear();
+          data.overrides.forEach((r) => adminOverrides.set(r.card_id, r.patch));
+          catalog = {
+            cards: data.cards.map((c) => ({ ...c })),
+            source: "live",
+            errors: [],
+            updatedAt: data.state.updated_at,
+            sync: { running: false },
+          };
+          applyPersonalMetadata();
+          art();
+          if (game) {
+            fillFilters();
+            render();
+          }
+          return true;
+        } catch (e) {
+          catalog.errors = [e];
+          $("data-warning").textContent = window.CARD_ERROR.message(e);
+          $("data-warning").hidden = false;
+          return false;
+        } finally {
+          catalogLoading = false;
+          if (game) render();
+          updateSyncIndicator();
+          clearTimeout(poll);
+          poll = null;
         }
-        return true;
-      } catch (e) {
-        catalog.errors = [e];
-        $("data-warning").textContent = window.CARD_ERROR.message(e);
-        $("data-warning").hidden = false;
-        return false;
-      } finally {
-        catalogLoading = false;
-        if (game) render();
-        updateSyncIndicator();
-        clearTimeout(poll);
-        poll = null;
-      }
+      }).finally(() => { catalogRequest = null; });
+      return catalogRequest;
     }
     function applyPersonalMetadata() {
       for (const c of catalog.cards) {
@@ -3584,11 +3592,19 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       if (pendingReloadView && !restoringReloadView && $("selection")?.hidden) clearReloadView();
     });
     async function init() {
-      loadInitialCatalog();
-      if (!invitationPage) buildMarquee();
       try {
+        // Decorative cached catalog data cannot block initial authentication.
+        try {
+          loadInitialCatalog();
+          if (!invitationPage) buildMarquee();
+        } catch (error) {
+          window.CARD_DIAGNOSTICS?.report(error, {operation:"runtime",stage:"runtime"});
+        }
         configureAlbumAuth();
-        const catalogStartup = invitationPage ? null : fetchCatalog();
+        const catalogStartup = invitationPage ? null : fetchCatalog().catch(error => {
+          window.CARD_DIAGNOSTICS?.report(error, {operation:"runtime",stage:"runtime"});
+          return false;
+        });
         await window.CARD_MAINTENANCE.check();
         if (invitationPage) {
           const { data, error } = await db.auth.getSession();
@@ -8736,6 +8752,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         relatedController = null;
         relatedKey = key;
         const hint = $("verse-related-search");
+        if (!hint || !hint.isConnected) return;
         hint.hidden = true;
         if (!eligible || navigator.onLine === false || document.hidden) return;
         function show(count) {
@@ -8743,22 +8760,27 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
             ticket !== relatedSequence ||
             family !== source ||
             compact(query) !== needle ||
-            panel.hidden
+            panel.hidden || !hint.isConnected ||
+            $("verse-related-search") !== hint
           )
             return;
-          hint.hidden = !count;
-          if (!count) return;
+          if (!count) { hint.hidden = true; return; }
+          const message = hint.querySelector("[data-related-message]");
+          const link = hint.querySelector("[data-verse-related-family]");
+          const buttonLabel = link?.querySelector(".verse-related-button-label");
+          const countLabel = link?.querySelector("[data-related-count]");
+          // A replaced view or old cached markup must not raise an exception.
+          if (!message || !link || !buttonLabel || !countLabel) { hint.hidden = true; return; }
           const label =
             target === "himitsu"
               ? "ひみつのアイプリバース"
               : "おねがいアイプリバース";
-          hint.querySelector("[data-related-message]").textContent =
-            `${label}で${count}件見つかりました。`;
-          const link = hint.querySelector("[data-verse-related-family]");
+          message.textContent = `${label}で${count}件見つかりました。`;
           link.dataset.verseRelatedFamily = target;
-          link.querySelector(".verse-related-button-label").textContent = label;
-          link.querySelector("[data-related-count]").textContent = `${count}件`;
+          buttonLabel.textContent = label;
+          countLabel.textContent = `${count}件`;
           link.setAttribute("aria-label", `${label}の検索結果を見る（${count}件）`);
+          hint.hidden = false;
         }
         if (relatedCounts.has(key)) {
           show(relatedCounts.get(key));
