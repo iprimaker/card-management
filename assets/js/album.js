@@ -400,15 +400,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       if (!panel.open) return;
       const labels = [
         ...new Set(all.flatMap((group) => values(group.series))),
-      ].sort((a, b) =>
-        seriesRank(a) < 0
-          ? seriesRank(b) < 0
-            ? a.localeCompare(b, "ja")
-            : 1
-          : seriesRank(b) < 0
-            ? -1
-            : seriesRank(a) - seriesRank(b),
-      );
+      ].sort((a, b) => compareCatalogEditions(a, b));
       if (coordinateSeries !== "all" && !labels.includes(coordinateSeries))
         coordinateSeries = "all";
       const select = $("coordinate-series");
@@ -455,7 +447,9 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
                   group.members.every(Boolean) &&
                   !group.missing.length))),
       );
-      if (coordinateAPOrder)
+      if (!coordinateAPOrder)
+        groups.sort((a, b) => compareCatalogEditions(catalogEdition(a), catalogEdition(b)));
+      else
         groups.sort(
           (a, b) =>
             (a.ap === null) - (b.ap === null) ||
@@ -2334,8 +2328,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           );
         }
         return key === "series"
-          ? seriesRank(b) - seriesRank(a) ||
-              a.localeCompare(b, "ja", { numeric: true })
+          ? compareCatalogEditions(a, b)
           : a.localeCompare(b, "ja", { numeric: true });
       });
     }
@@ -2403,18 +2396,63 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         .toLowerCase()
         .replace(/[-‐‑‒–—―−\s]/g, "");
     }
+    // Standard order follows release editions, never internal catalog IDs.
+    // Reissued items are grouped under their newest known edition; extras stay after
+    // regular editions in either direction, with numbered volumes sorted naturally.
+    function catalogEditionKey(label) {
+      const text = String(label || "").normalize("NFKC").trim();
+      const volume = Number(text.match(/vol\.?\s*(\d+)/i)?.[1] || 0);
+      if (/グミ/.test(text)) return [1, 0, volume];
+      if (/ミルフィー/.test(text)) return [1, /ミルフィーカードR/i.test(text) ? 2 : 1, volume];
+      const number = text.match(/(\d+)\s*(?:だん|弾|章)/);
+      if (number) {
+        const year = Number(text.match(/(20\d{2})\s*シリーズ/)?.[1] || 0);
+        const stage = year ? year * 10
+          : /オールスター/.test(text) ? 40
+          : /スタジオ|おねがい/.test(text) ? 30
+          : /リング|星のツバサ|かがやきのジュエル|ドリームストーリー|ユニットステージ/.test(text) ? 20
+          : 10;
+        return [0, stage, Number(number[1])];
+      }
+      if (volume) return [1, 3, volume];
+      return [2, 0, 0];
+    }
+    function compareCatalogEditions(a, b, descending = true) {
+      const ak = catalogEditionKey(a), bk = catalogEditionKey(b);
+      const direction = descending ? -1 : 1;
+      return ak[0] - bk[0] ||
+        (ak[0] === 0 ? direction : 1) * (ak[1] - bk[1]) ||
+        direction * (ak[2] - bk[2]) ||
+        String(a || "").localeCompare(String(b || ""), "ja", { numeric: true });
+    }
+    function catalogEdition(row) {
+      const source = row.series?.length ? row.series
+        : row.appearances?.map(a => a.series) || row.details?.["弾数"] || [];
+      return (Array.isArray(source) ? source : [source]).filter(Boolean)
+        .sort((a, b) => compareCatalogEditions(a, b))[0] || "その他";
+    }
+    window.CARD_EDITION_ORDER = Object.freeze({
+      compare: compareCatalogEditions, edition: catalogEdition,
+    });
     function sortCatalogList(
       rows,
       order,
       quantity,
       character = (row) => row.character,
     ) {
-      if (!order || order === "official") return rows;
       const collator = new Intl.Collator("ja", { numeric: true });
       const compareText = (a, b) =>
         collator.compare(String(a || ""), String(b || ""));
       const compareCode = (a, b) => compareText(a.code, b.code);
 
+      if (!order || order === "official" || order === "official-asc") {
+        const descending = order !== "official-asc";
+        return rows.map(row => ({ row, edition: catalogEdition(row) }))
+          .sort((a, b) => compareCatalogEditions(a.edition, b.edition, descending) ||
+            Number(!a.row.code) - Number(!b.row.code) ||
+            compareCode(a.row, b.row) || compareText(a.row.name, b.row.name))
+          .map(({ row }) => row);
+      }
       if (order === "character") {
         return rows
           .map((row) => {
@@ -8574,7 +8612,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     <details id="verse-filters"><summary><span>コーデを絞り込む</span><span id="verse-filter-summary" class="filter-summary"></span><span class="verse-chevron" aria-hidden="true"></span></summary><div class="verse-disclosure"><label class="verse-search"><span>フリーワード検索<button type="button" class="filter-clear" data-verse-clear="query">解除</button></span><input id="verse-query" type="search" placeholder="コーデ名・コード・キャンペーン名" autocomplete="off"></label><div class="verse-filter-grid"><label id="primagi-verse-compat-field" hidden><span>アイプリバース対応<button type="button" class="filter-clear" data-verse-clear="primagi-verse-compat">解除</button></span><select id="primagi-verse-compat"><option value="">すべて</option><option value="supported">対応コーデ（全パーツ）</option><option value="partial">一部パーツのみ対応</option><option value="unlisted">公式一覧に掲載なし・未確認</option></select></label><label id="primagi-rarity-field" hidden><span>レアリティ<button type="button" class="filter-clear" data-verse-clear="primagi-rarity">解除</button></span><select id="primagi-rarity"></select></label><label><span>弾数<button type="button" class="filter-clear" data-verse-clear="series">解除</button></span><select id="verse-series"></select></label><label><span>ガチャ・キャンペーン<button type="button" class="filter-clear" data-verse-clear="group">解除</button></span><select id="verse-group"></select></label><label><span>お気に入り<button type="button" class="filter-clear" data-verse-clear="favorite">解除</button></span><select id="verse-favorite-filter"><option value="all">すべて</option><option value="only">お気に入りのみ</option></select></label><label><span>重複<button type="button" class="filter-clear" data-verse-clear="duplicate">解除</button></span><select id="verse-duplicate-filter"><option value="all">すべて</option><option value="only">重複あり</option></select></label><label id="verse-qr-filter" for="verse-qr-select"><span class="filter-label">QRコード<button type="button" class="filter-clear" data-qr-clear="coordinate">解除</button></span><select id="verse-qr-select" data-qr-filter="coordinate" disabled><option value="all">すべて</option><option value="yes">QR登録済み</option><option value="no">QR未登録</option></select></label></div><p id="primagi-verse-compat-source" hidden class="primagi-verse-compat-source">対応状況は公式の対象一覧（2026年10月30日確認）に基づきます。<a href="https://aipri.jp/verse/howto/6.html" target="_blank" rel="noopener noreferrer">公式情報</a></p><div class="verse-clear-row"><button id="verse-clear" type="button" class="text-button">すべての絞り込みを解除</button></div></div></details>
     <div id="verse-active-filters" class="verse-active-filters"></div>
     <div class="verse-owned-tabs owned-tabs" role="group" aria-label="コーデの所持状態"><span class="verse-owned-slider owned-tabs-slider" aria-hidden="true"></span><button type="button" data-verse-view="all">すべて</button><button type="button" data-verse-view="full">持っている</button><button type="button" data-verse-view="partial">一部持っている</button><button type="button" data-verse-view="none">持っていない</button></div>
-    <p id="verse-message" role="status"></p><div class="verse-list-toolbar"><h2 id="verse-found"></h2><div class="verse-display-controls"><label class="verse-display-count display-count"><span>並び順</span><select id="verse-sort" aria-label="コーデ一覧の並び順"><option value="official">標準順</option><option value="code">番号順</option><option value="name">コーデ名順</option><option value="character">キャラ順</option><option value="quantity">所持数順</option></select></label><label class="verse-display-count display-count"><span>表示件数</span><select id="verse-size"><option value="20">20件</option><option value="50">50件</option><option value="100">100件</option><option value="all">すべて</option></select></label><div class="verse-column-control"><span>コーデの並び</span><div class="verse-column-segment" role="group" aria-label="スマホのコーデ列数"><button type="button" data-verse-columns="2">2列</button><button type="button" data-verse-columns="3">3列</button></div></div></div></div>
+    <p id="verse-message" role="status"></p><div class="verse-list-toolbar"><h2 id="verse-found"></h2><div class="verse-display-controls"><label class="verse-display-count display-count"><span>並び順</span><select id="verse-sort" aria-label="コーデ一覧の並び順"><option value="official">標準順（降）</option><option value="official-asc">標準順（昇）</option><option value="code">番号順</option><option value="name">コーデ名順</option><option value="character">キャラ順</option><option value="quantity">所持数順</option></select></label><label class="verse-display-count display-count"><span>表示件数</span><select id="verse-size"><option value="20">20件</option><option value="50">50件</option><option value="100">100件</option><option value="all">すべて</option></select></label><div class="verse-column-control"><span>コーデの並び</span><div class="verse-column-segment" role="group" aria-label="スマホのコーデ列数"><button type="button" data-verse-columns="2">2列</button><button type="button" data-verse-columns="3">3列</button></div></div></div></div>
     <div id="verse-cards" class="verse-cards"></div><p id="verse-empty" hidden><strong>見つかりませんでした</strong><span>条件を変えて探してみてください</span></p>
     <section id="verse-related-search" class="verse-related-search" aria-label="別シリーズの検索結果" hidden><div class="verse-related-heading"><span>ほかのシリーズでも見つかりました</span></div><span class="verse-related-announcement" data-related-message role="status"></span><button type="button" data-verse-related-family><span class="verse-related-button-label"></span><span class="verse-related-button-count" data-related-count></span><span class="verse-related-arrow" aria-hidden="true">›</span></button><small>フリーワードは引き継ぎ、ほかの絞り込みは解除します。</small></section>
     <nav id="verse-pages" class="verse-pages" aria-label="コーデ一覧のページ"></nav>
@@ -8922,25 +8960,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         );
         const labels = [
           ...new Set(all.flatMap((c) => appearances(c).map((a) => a.series))),
-        ].sort((a, b) => {
-          const rank = (label) =>
-            family === "primagi"
-              ? window.CARD_PRIMAGI.chapterRank(label)
-              : label.includes("オールスター")
-                ? 300 + Number(label.match(/\d+/)?.[0] || 0)
-                : label.startsWith("スタジオ")
-                  ? 200 + Number(label.match(/\d+/)?.[0] || 0)
-                  : /^第\d+章/.test(label)
-                    ? Number(label.match(/\d+/)?.[0] || 0)
-                    : label.startsWith("おねがい")
-                      ? 100 + Number(label.match(/\d+/)?.[0] || 0)
-                      : label.startsWith("リング")
-                        ? 50 + Number(label.match(/\d+/)?.[0] || 0)
-                        : label.startsWith("ひみつ")
-                          ? Number(label.match(/\d+/)?.[0] || 0)
-                          : -1;
-          return rank(b) - rank(a) || a.localeCompare(b, "ja");
-        });
+        ].sort((a, b) => compareCatalogEditions(a, b));
         if (latest) {
           const beforeOA5 = Date.now() < Date.parse("2026-12-03T00:00:00+09:00");
           const eligibleRank = (label) => {
