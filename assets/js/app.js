@@ -353,9 +353,9 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "v182r1",
-    "album.js": "v182r32",
+    "album.js": "v182r33",
     "menu-motion.js": "v182r1",
-    "archive.js": "v182r7",
+    "archive.js": "v182r33",
     "common.js": "v182r7",
     "contact.js": "v182r14",
     "image-export.js": "v182r7",
