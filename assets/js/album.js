@@ -1991,7 +1991,20 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         art();
       }
     }
-    let catalogCheckedAt = 0, catalogRequest = null;
+    let catalogCheckedAt = 0, catalogRequest = null, catalogNeedsRetry = false,
+      catalogRetryTimer = null, catalogRetryAt = 0, catalogFailures = 0;
+    function scheduleCatalogRetry() {
+      clearTimeout(catalogRetryTimer);
+      if (!catalogNeedsRetry || !db || document.hidden || navigator.onLine === false) return;
+      catalogRetryTimer = setTimeout(() => {
+        if (!document.hidden && navigator.onLine !== false && catalogNeedsRetry) void fetchCatalog(true);
+      }, Math.max(1000,catalogRetryAt-Date.now()));
+    }
+    function resumeCatalog() {
+      if (catalogNeedsRetry && !document.hidden && navigator.onLine !== false) void fetchCatalog(true);
+    }
+    window.addEventListener("online",resumeCatalog);
+    document.addEventListener("visibilitychange",resumeCatalog);
     async function fetchCatalog(force = false) {
       if (catalogRequest) return catalogRequest;
       if (
@@ -2000,12 +2013,14 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         document.hidden
       )
         return false;
+      clearTimeout(catalogRetryTimer);
       catalogLoading = true;
       catalogRequest = Promise.resolve().then(async () => {
         try {
           updateSyncIndicator();
           const data = await window.PUBLIC_CATALOG_CACHE.load({ force });
           catalogCheckedAt = Date.now();
+          catalogNeedsRetry = false; catalogFailures = 0; catalogRetryAt = 0;
           catalogFallback = data;
           adminOverrides.clear();
           data.overrides.forEach((r) => adminOverrides.set(r.card_id, r.patch));
@@ -2024,6 +2039,8 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           }
           return true;
         } catch (e) {
+          catalogNeedsRetry = true;
+          catalogFailures=Math.min(4,catalogFailures+1);catalogRetryAt=Date.now()+Math.min(120000,15000*2**(catalogFailures-1));
           catalog.errors = [e];
           $("data-warning").textContent = window.CARD_ERROR.message(e);
           $("data-warning").hidden = false;
@@ -2035,7 +2052,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           clearTimeout(poll);
           poll = null;
         }
-      }).finally(() => { catalogRequest = null; });
+      }).finally(() => { catalogRequest = null; scheduleCatalogRetry(); });
       return catalogRequest;
     }
     function applyPersonalMetadata() {
@@ -3308,7 +3325,8 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       if (url.origin === new URL(window.APP_CONFIG.supabaseUrl).origin &&
           url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "refresh_token") {
         const storedToken = storedAlbumSession(authOptions)?.refresh_token;
-        const sentToken = JSON.parse(options.body || "{}").refresh_token;
+        let sentToken;
+        try { sentToken = JSON.parse(options.body || "{}").refresh_token; } catch { return retryableRefreshResponse(); }
         const stillCurrent = () => isCurrentClient() &&
           storedAlbumSession(authOptions)?.refresh_token === storedToken;
         if (!storedToken || storedToken !== sentToken || !stillCurrent())
@@ -3325,8 +3343,13 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         window.CARD_NETWORK?.trackDeadline(controller.signal, timeoutMs);
         let response;
         try {
-          response = await window.CARD_MAINTENANCE.fetch(input, {...options, signal:controller.signal});
-          if (controller.signal.aborted) return retryableRefreshResponse();
+          response = await window.CARD_NETWORK.raceAbort(window.CARD_MAINTENANCE.fetch(input, {...options, signal:controller.signal}),controller.signal);
+          if (controller.signal.aborted || !stillCurrent()) return retryableRefreshResponse();
+          // The SDK consumes the real response only after our deadline has
+          // covered its body; a stalled body must not hold the auth lock.
+          const bytes=await window.CARD_NETWORK.raceAbort(response.arrayBuffer(),controller.signal);
+          if (controller.signal.aborted || !stillCurrent()) return retryableRefreshResponse();
+          response=new Response(bytes.byteLength ? bytes : null,{status:response.status,statusText:response.statusText,headers:response.headers});
         } catch (error) {
           if (controller.signal.aborted || error?.name === "TypeError" || error?.name === "TimeoutError") return retryableRefreshResponse();
           throw error;
@@ -3479,6 +3502,8 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
             if (event === "TOKEN_REFRESHED" &&
                 (accountPresenceLoggingOut || stored?.access_token !== next?.access_token)) return;
             if (event === "SIGNED_OUT" && stored?.access_token) return;
+            if (event === "SIGNED_IN" && next?.access_token && stored?.access_token &&
+                stored.access_token !== next.access_token) return;
             void authChanged(event, next);
           }, 0);
         },
@@ -3738,8 +3763,13 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         return true;
       }).catch(error => {
         if (succeeded || startupReady) {
+          // Do not report a successful initialization when critical UI setup threw.
           window.CARD_DIAGNOSTICS?.report(error, {operation:"runtime",stage:"runtime"});
-          return true;
+          showStartupRetry("画面の初期化を完了できませんでした。ページを再読み込みしてください。");
+          startupButton.textContent="再読み込み";
+          startupButton.onclick=()=>location.reload();
+          window.CARD_SYSTEM_NOTICE?.show({id:"startup-ui-error",title:"画面の初期化を完了できませんでした",message:"ページを再読み込みしてください。",reload:true,priority:2});
+          return false;
         }
         startupFailures = Math.min(startupFailures + 1, 5);
         startupRetryAt = Date.now() + Math.min(120000, 15000 * 2 ** (startupFailures - 1));

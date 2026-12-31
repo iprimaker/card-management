@@ -48,7 +48,7 @@
       const playFilters = { card: false, coordinate: false };
       let owner = null,
         rows = new Map(),
-        loading = null, qrRevision = 0, qrReady = false,
+        loading = null, qrRevision = 0, qrReady = false, qrOwnerClient = null, qrRetryTimer = null, qrFailures = 0,
         stream = null,
         scanToken = 0,
         targets = [],
@@ -102,33 +102,45 @@
           } catch {
             continue;
           }
-          const yes = owner === uid() && rows.has(key(t));
+          const known = qrReady && owner === uid() && qrOwnerClient === db();
+          const yes = known && rows.has(key(t));
           b.classList.toggle("is-registered", yes);
-          b.setAttribute("aria-label", yes ? "QRコードを表示" : "QRコードを登録");
-          b.title = yes ? "QRコードを表示" : "QRコードを登録";
+          if (!known && loading) b.setAttribute("aria-disabled","true");
+          else b.removeAttribute("aria-disabled");
+          b.dataset.qrStatus = known ? (yes ? "registered" : "unregistered") : loading ? "checking" : "unknown";
+          const label = known ? (yes ? "QRコードを表示" : "QRコードを登録") : loading ? "QR登録状況を確認中" : "QR登録状況を再確認";
+          b.setAttribute("aria-label", label);
+          b.title = label;
           b.hidden = !uid();
         }
       }
+      function scheduleQrRetry() {
+        clearTimeout(qrRetryTimer);
+        if (qrReady || !uid() || document.hidden || navigator.onLine===false) return;
+        qrRetryTimer=setTimeout(()=>{if(!document.hidden && navigator.onLine!==false && !qrReady)void load().catch(()=>{});},Math.min(120000,15000*2**Math.max(0,qrFailures-1)));
+      }
       async function load() {
-        const u = uid();
-        if (u !== owner) {
-          owner = u;
+        const u = uid(), client = db();
+        if (u !== owner || client !== qrOwnerClient) {
+          owner = u; qrOwnerClient=client; qrFailures=0; clearTimeout(qrRetryTimer);
           rows.clear(); qrRevision++; qrReady=false; loading=null;
           playFilters.card = playFilters.coordinate = window.CARD_OWNERSHIP_MODE?.current() === "play";
           filters.card = filters.coordinate = playFilters.card ? "yes" : "all";
         }
         sync();
-        const client = db();
         if (!u || !client) return false;
+        if(document.hidden || navigator.onLine===false){qrReady=false;sync();return false;}
         if (loading?.user === u && loading.client === client) return loading.promise;
         const task = { user: u, client, revision:qrRevision, promise: null };
-        loading = task;
+        clearTimeout(qrRetryTimer);
+        loading = task; sync();
+        const wasReady=qrReady;
         task.promise = (async () => {
           const all = [];
           const current = () => loading === task && uid() === u && db() === client && task.revision===qrRevision;
           for (let offset = 0; ; offset += 500) {
             if (!current()) return false;
-            const r = await window.CARD_READ_RETRY(
+            const r = await window.CARD_NETWORK.readResult(
               () => client.rpc("card_qr_list", { p_offset: offset }),
               current,
             );
@@ -138,17 +150,18 @@
             if (r.data.length < 500) break;
           }
           if (!current()) return false;
-          qrReady=true;
+          qrReady=true;qrFailures=0;
           rows = new Map(all.map((r) => [r.kind + ":" + r.target_id, r.payload]));
-          sync();
-          document.dispatchEvent(new Event("private-qr-changed"));
           return true;
-        })().catch(e=>{if(loading===task)qrReady=false;throw e;}).finally(() => {
-          if (loading === task) loading = null;
+        })().catch(e=>{if(loading===task){qrReady=false;qrFailures=Math.min(4,qrFailures+1);}throw e;}).finally(() => {
+          if (loading === task) {
+            loading = null; sync(); scheduleQrRetry();
+            if(qrReady || wasReady)document.dispatchEvent(new Event("private-qr-changed"));
+          }
         });
         return task.promise;
       }
-      function invalidateQrRead(){qrRevision++;loading=null;qrReady=false;}
+      function invalidateQrRead(){qrRevision++;loading=null;qrReady=false;sync();}
       function knownWriteRejection(error){return Number(error?.status)>=400&&Number(error?.status)<500&&![408,429].includes(Number(error.status));}
       async function reconcileQrWrite(client,user,t,desired){
         if(uid()!==user||db()!==client)return false;
@@ -164,7 +177,8 @@
         b.className = "private-qr-button";
         b.dataset.privateQr = JSON.stringify(t);
         b.innerHTML = icon;
-        b.setAttribute("aria-label", "QRコードを登録");
+        b.dataset.qrStatus="checking";
+        b.setAttribute("aria-label", "QR登録状況を確認中");
         return b.outerHTML;
       }
       const limitPolicy = window.CARD_QR_POLICY;
@@ -428,6 +442,7 @@
         e.preventDefault();
         const user=uid(),c=db();
         if (!user) return;
+        if(b.dataset.qrStatus==="checking" && loading)return;
         const t = JSON.parse(b.dataset.privateQr);
         dialog.showModal();
         message("確認しています…");
@@ -440,20 +455,23 @@
           if(uid()===user&&db()===c&&dialog.open)showError(error);
         }
       });
-      window.addEventListener("online",()=>{if(uid()&&!qrReady)void load().catch(()=>{});});
+      const resumeQr=()=>{if(uid()&&!qrReady&&!document.hidden&&navigator.onLine!==false)void load().catch(()=>{});};
+      window.addEventListener("online",resumeQr);
+      document.addEventListener("visibilitychange",resumeQr);
+      window.addEventListener("pageshow",resumeQr);
       new MutationObserver(sync).observe(document.body, {
         childList: true,
         subtree: true,
       });
       window.CARD_PAGE_LIFECYCLE.watch(() => {
-        if (owner !== uid()) {
+        if (owner !== uid() || qrOwnerClient !== db()) {
           stop();
           if (dialog.open) dialog.close();
           load().catch(() => {});
         }
       });
       function matches(kind, id, parts = []) {
-        if (!uid() || filters[kind] === "all") return true;
+        if (!uid() || !qrReady || owner !== uid() || qrOwnerClient !== db() || filters[kind] === "all") return true;
         const yes =
           owner === uid() &&
           (rows.has(kind + ":" + id) ||
@@ -486,10 +504,16 @@
             if (label.htmlFor !== select.id) label.htmlFor = select.id;
             const hidden = !uid();
             if (label.hidden !== hidden) label.hidden = hidden;
-            if (select.disabled !== hidden) select.disabled = hidden;
-            if (select.value !== filters[kind]) select.value = filters[kind];
+            const known=qrReady && owner===uid() && qrOwnerClient===db();
+            const disabled=hidden || !known;
+            if(select.disabled!==disabled)select.disabled=disabled;
+            const allLabel=known?"すべて":loading?"QR確認中":"QR未確認";
+            if(select.options[0].textContent!==allLabel)select.options[0].textContent=allLabel;
+            const displayed=known?filters[kind]:"all";
+            if(select.value!==displayed)select.value=displayed;
+            label.title=known?"":"登録状況の確認が完了するまでQR絞り込みは適用されません。";
             select.onchange = () => {
-              if (!uid()) return;
+              if (!uid() || !qrReady || owner!==uid() || qrOwnerClient!==db()) return;
               playFilters[kind] = false;
               filters[kind] = select.value;
               document.dispatchEvent(new Event("private-qr-changed"));

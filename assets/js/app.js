@@ -360,21 +360,21 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "v182r1",
-    "album.js": "v182r36",
+    "album.js": "v182r37",
     "menu-motion.js": "v182r1",
     "archive.js": "v182r33",
-    "common.js": "v182r36",
+    "common.js": "v182r37",
     "contact.js": "v182r14",
-    "image-export.js": "v182r34",
+    "image-export.js": "v182r37",
     "image-share.js": "v182r7",
     "list.js": "v182r1",
     "login.js": "v182r1",
     "public.js": "v182r1",
     "qr-encoder.js": "v182r1",
-    "qr-tools.js": "v182r35",
+    "qr-tools.js": "v182r37",
     "qr.js": "v182r1",
     "supabase.js": "v182r1",
-    "album.css": "v182r36",
+    "album.css": "v182r37",
     "contact.css": "v182r1",
     "shared.css": "v182r1",
     "db-shards.js": "v182r9",
@@ -501,7 +501,7 @@ window.APP_CONFIG = Object.freeze({
           catch (error) { throw Object.assign(Error("機能を初期化できませんでした。ページを再読み込みしてください。"), {assetExecution:true, cause:error}); }
         })
         .catch((error) => {
-          if (!error.assetExecution && !error.assetTimeout) loaded.delete(name);
+          if (!error.assetExecution && !(error.assetTimeout && error.assetScript)) loaded.delete(name);
           throw error;
         });
       loaded.set(name, ready);
@@ -1459,6 +1459,28 @@ window.APP_CONFIG = Object.freeze({
     const preview = page === "album" && !invitationRoute
       ? script("startup.js").catch(() => {})
       : Promise.resolve();
+    let bootInteracted=false;
+    const markBootInteraction=()=>{bootInteracted=true;};
+    document.addEventListener("pointerdown",markBootInteraction,{once:true,capture:true});
+    document.addEventListener("keydown",markBootInteraction,{once:true,capture:true});
+    function clearBootInteraction() {
+      document.removeEventListener("pointerdown",markBootInteraction,true);
+      document.removeEventListener("keydown",markBootInteraction,true);
+    }
+    function recoverBootWhenOnline(error) {
+      if (page!=="album" || invitationRoute || signupHandoff || location.search || location.hash ||
+          error?.assetExecution || (!error?.assetTimeout && !error?.assetScript && error?.name!=="TypeError")) return;
+      // Never re-inject a script that may execute late. Only a fresh document
+      // can recover that case; don't discard form input or pending edits.
+      if (navigator.onLine!==false) return;
+      const key="card-album:boot-recovery:"+window.CARD_BUILD;
+      window.addEventListener("online",()=>{
+        if(bootInteracted || window.CARD_BOOT_READY || document.hidden) return;
+        try { if(sessionStorage.getItem(key))return;sessionStorage.setItem(key,"1"); }
+        catch{return;} // no persistent guard: no automatic reload
+        location.reload();
+      },{once:true});
+    }
     Promise.all([styles, dependencies, preview])
       .then(() =>
         ["album", "browse", "shared"].includes(page)
@@ -1505,6 +1527,7 @@ window.APP_CONFIG = Object.freeze({
         document.body.style.visibility = initialVisibility;
         window.CARD_SYSTEM_NOTICE?.checkLegalRevision?.();
         window.CARD_BOOT_READY = true;
+        clearBootInteraction();
         document.dispatchEvent(new Event("card-app-ready"));
       })
       .catch((error) => {
@@ -1536,7 +1559,16 @@ window.APP_CONFIG = Object.freeze({
           const status = document.createElement("p");
           status.setAttribute("role", "alert");
           status.textContent = window.CARD_ERROR.message(error);
-          if (window.CARD_SYSTEM_NOTICE) window.CARD_SYSTEM_NOTICE.show({id:"startup-error",title:"サイトを正常に起動できませんでした",message:status.textContent,reload:true,priority:2}); else { const d=document.createElement("dialog"); const h=document.createElement("h2"); h.textContent="システムからのお知らせ"; d.append(h,status); const b=document.createElement("button");b.textContent="閉じる";b.onclick=()=>d.close();d.append(b);document.body.append(d);d.showModal(); }
+          recoverBootWhenOnline(error);
+          if (window.CARD_SYSTEM_NOTICE) window.CARD_SYSTEM_NOTICE.show({id:"startup-error",title:"サイトを正常に起動できませんでした",message:status.textContent,reload:true,priority:2});
+          else {
+            const d=document.createElement("dialog"), h=document.createElement("h2");
+            h.textContent="サイトを正常に起動できませんでした";
+            d.append(h,status);
+            const b=document.createElement("button");b.textContent="再読み込み";b.onclick=()=>location.reload();
+            const close=document.createElement("button"); close.textContent="閉じる";close.onclick=()=>d.close();
+            d.append(b,close);document.body.append(d);d.showModal();
+          }
         }
       });
   })();

@@ -10,7 +10,7 @@
       const IMAGE_CACHE_LIMIT = 128;
       const RENDER_CACHE_LIMIT = 24;
       const RENDER_CACHE_BYTES = 8 * 1024 * 1024;
-      const IMAGE_CONCURRENCY = 8;
+      const IMAGE_CONCURRENCY = 4;
       let renderedBytes = 0;
 
       function trimImages() {
@@ -266,11 +266,11 @@
           return cached;
         }
         const images = new Map();
-        let next = 0,
-          done = 0,
-          failed = false;
+        let next = 0, done = 0;
+        const failed = new Set();
+        let firstError;
         const assertCurrent = () => {
-          if (failed || !current()) throw Error("画像の作成を中止しました。");
+          if (!current()) throw Object.assign(Error("画像の作成を中止しました。"),{name:"AbortError"});
         };
         await Promise.all(
           Array.from({ length: Math.min(IMAGE_CONCURRENCY, sources.length) }, async () => {
@@ -278,16 +278,18 @@
               assertCurrent();
               const source = sources[next++];
               try {
-                images.set(source, await loadPublicImage(source, () => !failed && current()));
+                images.set(source, await loadPublicImage(source, current));
               } catch (error) {
-                failed = true;
-                throw error;
+                if (!current() || error.name==="AbortError") throw error;
+                failed.add(source); firstError ||= error;
               }
               assertCurrent();
               progress(++done, sources.length);
             }
           }),
         );
+        assertCurrent();
+        if(failed.size)throw Object.assign(Error(failed.size+"件の画像を取得できませんでした。再試行すると取得済み画像を再利用します。"),{name:firstError?.name||"Error"});
         await waitForExportFonts();
         assertCurrent();
         const rows = Math.ceil(cards.length / COLS);

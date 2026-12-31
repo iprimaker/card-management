@@ -771,11 +771,14 @@ const CARD_ERROR_OPERATIONS_V180 = [
           operation: assetOperation(e.target.src || e.target.href), assetURL: e.target.src || e.target.href,
           stage: "resource",
         });
-      else if (e.error)
-        report(e.error, {
+      else if (e.error || e.filename) {
+        // Browser cross-origin script errors may hide Error objects. Record
+        // only the already-allowlisted asset and coordinate, not message/stack.
+        report(e.error || {name:"Error"}, {
           operation: assetOperation(e.filename, e.lineno, e.colno), assetURL: e.filename,
           stage: "runtime",
         });
+      }
     },
     true,
   );
