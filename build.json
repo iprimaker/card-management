@@ -1,4 +1,4 @@
 {
   "build": "v182r34",
-  "asset_telemetry": false
+  "asset_telemetry": true
 }
