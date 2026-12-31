@@ -21132,91 +21132,118 @@ html body :is(#verse-mobile-route,#verse-enter,#verse-back) :is(.verse-nav-image
   flex-direction: column;
   gap: 10px;
   margin: 20px 0 2px;
-  padding: 14px 15px 13px;
-  border: 1px solid #d6b981;
-  border-radius: 12px;
-  background: #fffaf0;
-  color: #56442a;
-  text-align: left;
-  line-height: 1.6;
+  padding: 14px;
+  border: 1px solid #d9e5eb;
+  border-radius: 13px;
+  background: #f4f8fa;
+  color: #405965;
   font-size: 12px;
+  line-height: 1.55;
+  text-align: left;
   overflow-wrap: anywhere;
 }
 #verse-detail .verse-verification-heading {
   display: flex;
   align-items: center;
-  gap: 9px;
-  color: #6b4a12;
+  gap: 8px;
+  min-width: 0;
+  color: #365c6e;
   font-size: 14px;
   line-height: 1.45;
 }
 #verse-detail .verse-verification-icon {
   display: inline-flex;
-  flex: 0 0 22px;
   align-items: center;
   justify-content: center;
-  height: 22px;
+  flex: 0 0 19px;
+  height: 19px;
   border-radius: 50%;
-  background: #f2dfb5;
-  color: #765009;
-  font-weight: 800;
-  font-size: 15px;
+  border: 1.5px solid currentColor;
+  font-weight: 700;
+  font-family: Georgia, serif;
+  font-size: 13px;
   line-height: 1;
 }
+#verse-detail .verse-verification-count {
+  margin-left: auto;
+  color: #587887;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
 #verse-detail .verse-verification-fields {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1px;
   list-style: none;
-  padding: 0;
+  padding: 1px;
   margin: 0;
+  border-radius: 9px;
+  background: #dce8ed;
+  overflow: hidden;
 }
 #verse-detail .verse-verification-fields li {
-  border: 1px solid #e5cfa8;
-  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  min-width: 0;
+  padding: 9px 10px;
   background: #fff;
-  padding: 3px 8px;
-  font-weight: 600;
-  color: #71511c;
   font-size: 11px;
-  line-height: 1.45;
+  color: #506a77;
+}
+#verse-detail .verse-verification-fields li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+#verse-detail .verse-verification-value {
+  font-weight: 700;
+  font-size: 13px;
+  color: #355e72;
 }
 #verse-detail .verse-verification-description,
 #verse-detail .verse-verification-structure {
   margin: 0;
-}
-#verse-detail .verse-verification-structure {
-  padding: 8px 9px;
-  border-radius: 6px;
-  background: #f7eedb;
+  color: #526b78;
   font-size: 11px;
 }
+#verse-detail .verse-verification-structure {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px 8px;
+}
+#verse-detail .verse-verification-structure strong {
+  flex: 0 0 auto;
+  font-weight: 600;
+  color: #456676;
+}
+#verse-detail .verse-verification-structure span {
+  flex: 1 1 150px;
+  min-width: 0;
+}
 #verse-detail .verse-verification-footer {
+  border-top: 1px solid #d9e5eb;
+  padding-top: 2px;
+}
+#verse-detail .verse-verification-footer a {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;
-  gap: 6px 10px;
-  border-top: 1px solid #e9d9bb;
-  padding-top: 9px;
-  font-size: 11px;
-}
-#verse-detail .verse-verification-footer a {
-  display: inline-flex;
-  align-items: center;
   gap: 8px;
-  padding: 7px 10px;
-  border: 1px solid #d6b981;
-  border-radius: 8px;
-  background: #fff;
-  color: #6b4a12;
-  font-weight: 700;
+  min-height: 36px;
+  color: #286a86;
+  font-weight: 600;
   font-size: 12px;
   text-decoration: none;
 }
+#verse-detail .verse-verification-footer a span {
+  font-size: 20px;
+  line-height: 1;
+}
 #verse-detail .verse-verification-footer a:focus-visible {
-  outline: 2px solid #8f621a;
+  outline: 2px solid #286a86;
   outline-offset: 2px;
+  border-radius: 4px;
 }
 #verse-detail .verse-part-code {
   margin: 0 0 9px;
@@ -21226,11 +21253,14 @@ html body :is(#verse-mobile-route,#verse-enter,#verse-back) :is(.verse-nav-image
   overflow-wrap: anywhere;
 }
 #verse-detail .verse-part-code.is-unconfirmed {
-  color: #866423;
+  color: #597787;
 }
 @media (max-width: 420px) {
   #verse-detail .verse-verification-notice {
     margin-top: 16px;
     padding: 12px;
+  }
+  #verse-detail .verse-verification-fields li {
+    padding: 8px 9px;
   }
 }
