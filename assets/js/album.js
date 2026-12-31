@@ -9317,17 +9317,24 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         const verifiedStructure = status === "supported_structure" || status.startsWith("confirmed_") ||
           (c.family === "primagi" && !status && !!c.metadata?.source_url && registeredParts.length > 0 &&
             registeredParts.every((part) => coordinatePartCodes(part).length && Number(part.buzz) > 0));
-        if (!String(c.code || "").trim()) pending.push("コーデコード未確定");
-        const missingCodes = registeredParts.filter((part) => !coordinatePartCodes(part).length).length;
-        const missingBP = registeredParts.filter((part) => !(Number(part.buzz) > 0)).length;
-        if (missingCodes) pending.push("パーツコード未確定（" + missingCodes + "部位）");
-        if (missingBP) pending.push((c.family === "primagi" ? "ワッチャ" : "BP") + "未確定（" + missingBP + "部位）");
-        const uncertainStructure = !verifiedStructure || !expectedCount || registeredParts.length !== expectedCount;
-        if (uncertainStructure) pending.push("構成パーツ未確定");
+        const missingRefs = Math.max(0, expectedCount - registeredParts.length);
+        if (!String(c.code || "").trim()) pending.push("コーデコード");
+        const missingCodes = registeredParts.filter((part) => !coordinatePartCodes(part).length).length + missingRefs;
+        const missingBP = registeredParts.filter((part) => !(Number(part.buzz) > 0)).length + missingRefs;
+        if (missingCodes) pending.push("パーツコード（" + missingCodes + "部位）");
+        if (missingBP) pending.push((c.family === "primagi" ? "ワッチャ" : "BP") + "（" + missingBP + "部位）");
+        const uncertainStructure = !verifiedStructure || !expectedCount || missingRefs > 0;
+        if (uncertainStructure) pending.push("構成パーツ");
         if (!pending.length) return "";
-        const note = uncertainStructure ? " 現在のパーツ構成は確認中です。実際の構成と異なる場合があります。" : "";
-        return '<p class="verse-data-unavailable verse-provisional-parts"><strong>未確定の情報：</strong>' +
-          esc(pending.join(" ／ ") + note) + ' 正しい情報をお持ちの場合は、<a href="./?view=contact">お問い合わせ</a>からお知らせください。</p>';
+        const slots = registeredParts.map((part) => String(part.slot || "").trim()).filter(Boolean);
+        const structureNote = uncertainStructure
+          ? '<p class="verse-verification-description">現在の構成は確認中です。実際の構成と異なる場合があります。</p>' +
+            (slots.length ? '<p class="verse-verification-structure"><strong>現在の登録：</strong>' + esc(slots.join("・")) + '</p>' : "")
+          : '<p class="verse-verification-description">資料の確認ができ次第、情報を更新します。</p>';
+        return '<aside class="verse-verification-notice" aria-label="コーデ情報の未確定項目">' +
+          '<div class="verse-verification-heading"><span class="verse-verification-icon" aria-hidden="true">!</span><strong>未確定の情報があります</strong></div>' +
+          '<ul class="verse-verification-fields">' + pending.map((label) => '<li>' + esc(label) + '</li>').join("") + '</ul>' +
+          structureNote + '<div class="verse-verification-footer"><span>正しい情報をご存じの方は</span><a href="./?view=contact">お問い合わせ<span aria-hidden="true">›</span></a></div></aside>';
       }
       function renderDetail() {
         if (!selected || !dialog.open) return;
@@ -9335,13 +9342,13 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         if (!c) return;
         const registeredParts = c.part_ids.map((id) => parts.get(id)).filter(Boolean);
         $("verse-detail-content").innerHTML =
-          `<div class="verse-modal-heading"><div class="verse-modal-full">${image(c, true)}</div><div class="verse-modal-info"><span class="verse-code">${esc(String(c.code || "").trim() || "コード未確定")}</span><h2>${esc(c.name)}</h2><dl><dt>シリーズ</dt><dd>${seriesName(c.family)}</dd><dt>レアリティ</dt><dd>${esc(c.rarity)}</dd><dt>${c.family === "primagi" ? "章" : "弾数"}</dt><dd>${esc(chapterDisplayLabel([...new Set(appearances(c).map((a) => a.series))].join(" ／ ")))}</dd><dt>${c.family === "primagi" ? "入手方法" : "ガチャ・キャンペーン"}</dt><dd>${esc(displayLabel([...new Set(appearances(c).map((a) => a.group))].join(" ／ ")))}</dd></dl><div class="verse-modal-total">${favoriteButton(c, true)}${ownControl(c)}<div class="qr-action-row">${trade()?.markup("coordinate", c.id) || ""}${window.CARD_QR?.button("coordinate", c.id, c.name, [], c.family) || ""}</div></div></div></div><h3 class="verse-parts-heading">パーツごとに管理</h3>${coordinateVerificationNotice(c, registeredParts)}<div class="verse-modal-parts">${
+          `<div class="verse-modal-heading"><div class="verse-modal-full">${image(c, true)}</div><div class="verse-modal-info"><span class="verse-code">${esc(String(c.code || "").trim() || "コード未確定")}</span><h2>${esc(c.name)}</h2><dl><dt>シリーズ</dt><dd>${seriesName(c.family)}</dd><dt>レアリティ</dt><dd>${esc(c.rarity)}</dd><dt>${c.family === "primagi" ? "章" : "弾数"}</dt><dd>${esc(chapterDisplayLabel([...new Set(appearances(c).map((a) => a.series))].join(" ／ ")))}</dd><dt>${c.family === "primagi" ? "入手方法" : "ガチャ・キャンペーン"}</dt><dd>${esc(displayLabel([...new Set(appearances(c).map((a) => a.group))].join(" ／ ")))}</dd></dl><div class="verse-modal-total">${favoriteButton(c, true)}${ownControl(c)}<div class="qr-action-row">${trade()?.markup("coordinate", c.id) || ""}${window.CARD_QR?.button("coordinate", c.id, c.name, [], c.family) || ""}</div></div></div></div><h3 class="verse-parts-heading">パーツごとに管理</h3><div class="verse-modal-parts">${
             c.part_ids
               .map((id) => {
                 const p = parts.get(id);
                 if (!p) return "";
                 const displayedCodes = coordinatePartCodes(p).join(" ／ ");
-                return `<article><span class="verse-part-image-frame">${window.CARD_PRIMAGI.verseImage(p.image) ? `<img src="${esc(window.CARD_PRIMAGI.verseImage(p.image))}" alt="${esc(p.slot)}" loading="eager" decoding="async">` : window.CARD_UI.coordinatePlaceholder(p.slot || "part")}</span><div class="verse-part-stats"><span class="verse-slot-tag">${esc(p.slot)}</span><strong>${!(Number(p.buzz) > 0) ? (c.family === "primagi" ? "ワッチャ未確定" : "BP未確定") : p.buzz + (c.family === "primagi" ? " ワッチャ" : " バズパワー")}</strong></div>${c.family === "primagi" ? `<p class="primagi-part-name">${esc(p.metadata?.name || "未取得")}</p><p class="primagi-part-code">${esc(displayedCodes || "コード未確定")} · ${esc(p.metadata?.rarity || "未取得")}</p>` : `<p class="primagi-part-code">${esc(displayedCodes || "コード未確定")}</p>`}${ownControl(c, id)}<div class="qr-action-row">${trade()?.markup("part", id) || ""}${
+                return `<article><span class="verse-part-image-frame">${window.CARD_PRIMAGI.verseImage(p.image) ? `<img src="${esc(window.CARD_PRIMAGI.verseImage(p.image))}" alt="${esc(p.slot)}" loading="eager" decoding="async">` : window.CARD_UI.coordinatePlaceholder(p.slot || "part")}</span><div class="verse-part-stats"><span class="verse-slot-tag">${esc(p.slot)}</span><strong>${!(Number(p.buzz) > 0) ? (c.family === "primagi" ? "ワッチャ未確定" : "BP未確定") : p.buzz + (c.family === "primagi" ? " ワッチャ" : " バズパワー")}</strong></div>${c.family === "primagi" ? `<p class="primagi-part-name">${esc(p.metadata?.name || "未取得")}</p><p class="primagi-part-code">${esc(displayedCodes || "コード未確定")} · ${esc(p.metadata?.rarity || "未取得")}</p>` : `<p class="verse-part-code${displayedCodes ? "" : " is-unconfirmed"}">${esc(displayedCodes || "コード未確定")}</p>`}${ownControl(c, id)}<div class="qr-action-row">${trade()?.markup("part", id) || ""}${
                   window.CARD_QR?.button(
                     "part",
                     id,
@@ -9358,7 +9365,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
               })
               .join("") ||
             '<p class="verse-data-unavailable">構成パーツ未取得。部位・番号・BPは確認でき次第追加します。</p>'
-          }</div>`;
+          }</div>${coordinateVerificationNotice(c, registeredParts)}`;
       }
       let coordinateDetailIds = [];
       function openDetail(id, trigger) {
