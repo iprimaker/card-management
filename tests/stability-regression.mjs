@@ -220,7 +220,7 @@ assert.ok(msStart>=0 && msEnd>msStart);
 let signals=[], statusMaintenance=false, statusCalls=0;
 const maintenanceWindow={
   APP_CONFIG:{supabaseUrl:"https://test.invalid",supabaseKey:"test"},
-  CARD_READ_RETRY:readRetry, CARD_PAGE_LIFECYCLE:{repeat(){}},addEventListener(){},
+  CARD_READ_RETRY:readRetry, CARD_NETWORK:{trackDeadline(){},raceAbort:new Function(network.slice(network.indexOf("  function raceAbort("),network.indexOf("  function sessionLock("))+";return raceAbort")()}, CARD_PAGE_LIFECYCLE:{repeat(){}},addEventListener(){},
   fetch:async(url,options)=>{
     if(!url.endsWith("card_album_site_status"))throw Error("unexpected protected request");
     statusCalls++;signals.push(options.signal);
@@ -242,7 +242,7 @@ assert.equal(statusCalls,3);
 
 // Recover from a rejected initial status read without reload or losing the session.
 const startRecovery=album.indexOf("    function showStartupRetry(");
-const endRecovery=album.indexOf("    startupButton.onclick",startRecovery);
+const endRecovery=album.indexOf("\n    startupButton.onclick = ",startRecovery);
 assert.ok(startRecovery>=0&&endRecovery>startRecovery);
 const recoveryFactory=new Function(`
  let normalStartup=true,startupReady=false,startupFlight=null,startupRetryTimer=null,startupFailures=0,startupRetryAt=0,startupSessionRead=null;
@@ -303,3 +303,74 @@ assert.match(privacyLine,/登録済みQRコード、セーブコード及びフ�
 assert.match(termsLine,/未利用アカウントの自動削除は停止しています/);
 assert.match(privacyLine,/GitHub Pages.*Supabase/);
 console.log("PASS: current terms and privacy disclosure");
+
+// A read that ignores AbortSignal still returns at its UI deadline, and
+// a late resolution cannot replace a later read.
+const raceAbort=new Function(network.slice(network.indexOf("  function raceAbort("),network.indexOf("  function sessionLock("))+";return raceAbort")();
+const stalledController=new AbortController();
+let lateResolve;
+const stalled=raceAbort(new Promise(resolve=>{lateResolve=resolve}),stalledController.signal);
+stalledController.abort(new DOMException("deadline","TimeoutError"));
+await assert.rejects(stalled,{name:"TimeoutError"});
+lateResolve("stale");
+assert.equal(await raceAbort(Promise.resolve("fresh"),new AbortController().signal),"fresh");
+const boundedTimers=new Map();let timerID=0,requests=0;
+const deadlineReader=new Function("window","navigator","document","deadlines","setTimeout","clearTimeout",
+ pre+network.slice(ns,ne)+"\nreturn readResult;"
+)(windowFake,navigatorFake,{hidden:false},new WeakMap(),(fn,ms)=>{if(ms<10000){queueMicrotask(fn);return 0;}boundedTimers.set(++timerID,fn);return timerID;},id=>boundedTimers.delete(id));
+const boundedResult=deadlineReader(()=>{requests++;return requests===1?new Promise(()=>{}):Promise.resolve({data:"recovered",error:null});});
+await Promise.resolve();
+assert.equal(requests,1);
+[...boundedTimers.values()][0]();
+assert.equal((await boundedResult).data,"recovered");
+assert.equal(requests,2);
+
+// Unconfirmed QR state must never be classified as unregistered or registered.
+// Both selected filters suspend while the authoritative read is unavailable.
+const qrStart=qr.indexOf("      function matches(kind, id, parts = [])");
+const qrEnd=qr.indexOf("      function mountFilters()",qrStart);
+assert.ok(qrStart>=0&&qrEnd>qrStart);
+const qrState=new Function(`
+ let user="A", owner="A", qrReady=false, currentClient={}, qrOwnerClient=currentClient;
+ const uid=()=>user,db=()=>currentClient,filters={card:"no",coordinate:"yes"};
+ const rows=new Map([["card:1","secret"],["part:7","secret"]]);
+ `+qr.slice(qrStart,qrEnd)+`
+ return {matches,ready:()=>{qrReady=true},switchClient:()=>{currentClient={}},switchUser:()=>{user="B"},filters};
+ `)();
+assert.equal(qrState.matches("card","1"),true);
+assert.equal(qrState.matches("card","2"),true);
+assert.equal(qrState.matches("coordinate","5",["8"]),true);
+qrState.ready();
+assert.equal(qrState.matches("card","1"),false);
+assert.equal(qrState.matches("card","2"),true);
+assert.equal(qrState.matches("coordinate","5",["7"]),true);
+assert.equal(qrState.matches("coordinate","5",["8"]),false);
+qrState.switchClient();
+assert.equal(qrState.matches("card","1"),true);
+assert.match(qr,/QR登録状況を再確認/);
+assert.match(qr,/window\.CARD_NETWORK\.readResult\(\s*\(\) => client\.rpc\("card_qr_list"/);
+assert.match(qr,/if\(qrReady \|\| wasReady\)document\.dispatchEvent/);
+
+// Recovery is limited to a fresh ordinary page, only once, and not after input.
+const bootStart=app.indexOf("    function recoverBootWhenOnline(");
+const bootEnd=app.indexOf("    Promise.all([styles, dependencies, preview])",bootStart);
+const bootFactory=new Function("mode",`
+ const page="album",invitationRoute=mode==="invite",signupHandoff=null;
+ let bootInteracted=mode==="edited",reloaded=0,handler;
+ const location={search:mode==="callback"?"?code=one-time":"",hash:"",reload(){reloaded++}};
+ const navigator={onLine:false},document={hidden:false};
+ const saved=new Map(),sessionStorage={getItem:k=>saved.get(k),setItem:(k,v)=>saved.set(k,v)};
+ const window={CARD_BUILD:"v182r37",CARD_BOOT_READY:false,addEventListener:(event,fn)=>{handler=fn}};
+ `+app.slice(bootStart,bootEnd)+`
+ return {run:()=>recoverBootWhenOnline({assetTimeout:true,assetScript:true}),online:()=>handler?.(),count:()=>reloaded};
+ `);
+const normalBoot=bootFactory("normal");normalBoot.run();normalBoot.online();normalBoot.online();assert.equal(normalBoot.count(),1);
+for(const mode of ["invite","callback","edited"]){const flow=bootFactory(mode);flow.run();flow.online();assert.equal(flow.count(),0);}
+assert.match(album,/window\.addEventListener\("online",resumeCatalog\)/);
+assert.match(album,/catalogNeedsRetry = false; catalogFailures = 0/);
+assert.match(album,/raceAbort\(response\.arrayBuffer\(\),controller\.signal\)/);
+assert.match(common,/画像変換サービス（wsrv\.nl）/);
+const imageExport=read("assets/js/image-export.js");
+assert.match(imageExport,/const IMAGE_CONCURRENCY = 4/);
+assert.match(imageExport,/if\(failed.size\)throw/);
+console.log("PASS: hard read deadline, QR status/filter safety, boot reconnect protection, catalog retry, policy and image safeguards");
