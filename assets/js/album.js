@@ -8576,7 +8576,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     <div class="verse-owned-tabs owned-tabs" role="group" aria-label="コーデの所持状態"><span class="verse-owned-slider owned-tabs-slider" aria-hidden="true"></span><button type="button" data-verse-view="all">すべて</button><button type="button" data-verse-view="full">持っている</button><button type="button" data-verse-view="partial">一部持っている</button><button type="button" data-verse-view="none">持っていない</button></div>
     <p id="verse-message" role="status"></p><div class="verse-list-toolbar"><h2 id="verse-found"></h2><div class="verse-display-controls"><label class="verse-display-count display-count"><span>並び順</span><select id="verse-sort" aria-label="コーデ一覧の並び順"><option value="official">標準順</option><option value="code">番号順</option><option value="name">コーデ名順</option><option value="character">キャラ順</option><option value="quantity">所持数順</option></select></label><label class="verse-display-count display-count"><span>表示件数</span><select id="verse-size"><option value="20">20件</option><option value="50">50件</option><option value="100">100件</option><option value="all">すべて</option></select></label><div class="verse-column-control"><span>コーデの並び</span><div class="verse-column-segment" role="group" aria-label="スマホのコーデ列数"><button type="button" data-verse-columns="2">2列</button><button type="button" data-verse-columns="3">3列</button></div></div></div></div>
     <div id="verse-cards" class="verse-cards"></div><p id="verse-empty" hidden><strong>見つかりませんでした</strong><span>条件を変えて探してみてください</span></p>
-    <section id="verse-related-search" class="verse-related-search" aria-label="別シリーズの検索結果" hidden><div class="verse-related-heading"><span class="verse-related-mark" aria-hidden="true">＋</span><span>ほかのシリーズでも見つかりました</span><span class="verse-related-total" data-related-total></span></div><p data-related-message role="status"></p><button type="button" data-verse-related-family><span class="verse-related-button-label"></span><span class="verse-related-button-count" data-related-count></span><span class="verse-related-arrow" aria-hidden="true">›</span></button><small><span>検索条件</span> フリーワードは引き継ぎ、ほかの絞り込みは解除します。</small></section>
+    <section id="verse-related-search" class="verse-related-search" aria-label="別シリーズの検索結果" hidden><div class="verse-related-heading"><span>ほかのシリーズでも見つかりました</span></div><span class="verse-related-announcement" data-related-message role="status"></span><button type="button" data-verse-related-family><span class="verse-related-button-label"></span><span class="verse-related-button-count" data-related-count></span><span class="verse-related-arrow" aria-hidden="true">›</span></button><small>フリーワードは引き継ぎ、ほかの絞り込みは解除します。</small></section>
     <nav id="verse-pages" class="verse-pages" aria-label="コーデ一覧のページ"></nav>
     <div class="verse-sync"><button id="verse-sync" type="button" class="catalog-update-text" aria-label="コーデ情報を更新する">コーデ情報の更新</button></div>`;
       $("collection").after(panel);
@@ -8715,12 +8715,12 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
               ? "ひみつのアイプリバース"
               : "おねがいアイプリバース";
           hint.querySelector("[data-related-message]").textContent =
-            `同じフリーワードに該当するコーデが、${label}で見つかりました。`;
+            `${label}で${count}件見つかりました。`;
           const link = hint.querySelector("[data-verse-related-family]");
           link.dataset.verseRelatedFamily = target;
-          link.querySelector(".verse-related-button-label").textContent = `${label}を見る`;
+          link.querySelector(".verse-related-button-label").textContent = label;
           link.querySelector("[data-related-count]").textContent = `${count}件`;
-          link.querySelector("[data-related-total]").textContent = `${count}件`;
+          link.setAttribute("aria-label", `${label}の検索結果を見る（${count}件）`);
         }
         if (relatedCounts.has(key)) {
           show(relatedCounts.get(key));
