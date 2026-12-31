@@ -6,6 +6,7 @@
   window.CARD_READ_RETRY = async (read, active = () => true) => {
     const receipts = new Map();
     let result;
+    const interrupted = () => ({data: null, error: {name: "AbortError", message: "Read superseded"}, status: 0});
     const finish = (attempt, outcome) => {
       for (const [receipt, firstAttempt] of receipts)
         window.CARD_DIAGNOSTICS?.retryOutcome?.(receipt, Math.max(0, attempt - firstAttempt), outcome);
@@ -13,15 +14,22 @@
     };
     for (let attempt = 0; attempt <= 2; attempt++) {
       if (!active() || navigator.onLine === false) {
-        finish(Math.max(0, attempt - 1), "failed");
-        return result || {data: null, error: {name: "AbortError", message: "Read superseded"}, status: 0};
+        result = interrupted();
+        return finish(Math.max(0, attempt - 1), "failed");
       }
       if (attempt) {
         await new Promise(resolve => setTimeout(resolve, 700 * 2 ** (attempt - 1) + Math.random() * 400));
-        if (!active() || navigator.onLine === false) return finish(attempt - 1, "failed");
+        if (!active() || navigator.onLine === false) {
+          result = interrupted();
+          return finish(attempt - 1, "failed");
+        }
       }
       try { result = await read(); }
       catch (error) {
+        if (error?.name === "AbortError" || !active()) {
+          result = interrupted();
+          return finish(attempt, "failed");
+        }
         if (error?.name !== "TypeError" && error?.name !== "TimeoutError") {
           finish(attempt, "failed");
           throw error;
@@ -30,6 +38,11 @@
       }
       const receipt = result?.error?.card_receipt;
       if (receipt && !receipts.has(receipt)) receipts.set(receipt, attempt);
+      // Never return data belonging to a superseded view/account.
+      if (!active()) {
+        result = interrupted();
+        return finish(attempt, "failed");
+      }
       // A missing response is not evidence that the read recovered.
       if (result && !result.error) return finish(attempt, "recovered");
       if (!result) result = {data: null, error: {name: "TypeError", message: "Missing read result"}, status: 0};
@@ -4122,7 +4135,9 @@
                     text.includes("CARD_ALBUM_MAINTENANCE") ||
                     text.includes("user_banned")
                   )
-                    await check({ force: true });
+                    // Keep the original server response (including its authentication
+                    // error/receipt). A failed status refresh must not replace it.
+                    await check({ force: true }).catch(() => {});
                 }
                 return response;
               }
