@@ -58,7 +58,7 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
 (() => {
   "use strict";
   if (window.CARD_NETWORK) return;
-  window.CARD_BUILD = "v182r33";
+  window.CARD_BUILD = "v182r34";
   const nativeFetch = window.fetch.bind(window);
   const cache = new Map();
   const flights = new Map();
@@ -101,10 +101,32 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
       if (i) await new Promise(r=>setTimeout(r,400*2**(i-1)+Math.random()*250));
       if (!current() || document.hidden || navigator.onLine === false) { result={error:{name:"AbortError",message:"Read interrupted"},status:0}; return finish(i,"failed"); }
       const c = new AbortController(), timer = setTimeout(()=>c.abort(Object.assign(new DOMException("CardAlbumDeadline","TimeoutError"),{timeoutMs:10000})),10000);
+      let callerSignal, detach = () => {};
       deadlines.set(c.signal,10000);
-      try { let request=makeRequest(); if (typeof request?.abortSignal==="function") request=request.abortSignal(c.signal); result=await request; }
-      catch (e) { result={error:e,status:0}; } finally { clearTimeout(timer); }
-      if (!current()) { result={error:{name:"AbortError",message:"Read interrupted"},status:0}; return finish(i,"failed"); }
+      try {
+        let request = makeRequest();
+        callerSignal = request?.signal;
+        if (callerSignal) {
+          const cancel = () => c.abort(callerSignal.reason || new DOMException("Read interrupted","AbortError"));
+          if (callerSignal.aborted) cancel();
+          else {
+            callerSignal.addEventListener("abort", cancel, {once:true});
+            detach = () => callerSignal.removeEventListener("abort", cancel);
+          }
+          const callerTimeout = deadlines.get(callerSignal);
+          if (callerTimeout > 0) deadlines.set(c.signal, Math.min(10000, callerTimeout));
+        }
+        if (c.signal.aborted) throw c.signal.reason;
+        if (typeof request?.abortSignal === "function") request = request.abortSignal(c.signal);
+        result = await request;
+      } catch (e) { result = {error:e,status:0}; }
+      finally { clearTimeout(timer); detach(); }
+      if (!current() || callerSignal?.aborted && callerSignal.reason?.name !== "TimeoutError") {
+        result={error:{name:"AbortError",message:"Read interrupted"},status:0};
+        return finish(i,"failed");
+      }
+      // A request resolving after its deadline is not a successful read.
+      if (c.signal.aborted && !result?.error) result = {error:c.signal.reason,status:0};
       if (result?.error?.card_receipt && !receipts.has(result.error.card_receipt)) receipts.set(result.error.card_receipt,i);
       if (result && !result.error) return finish(i,"recovered");
       if (!result) result={error:{name:"TypeError"},status:0};
@@ -371,7 +393,9 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
     },
     readResult, fetchRead, sessionLock,
     refreshSession(client, project, before, stored, current = () => true) {
-      if (refreshes.has(client)) return refreshes.get(client);
+      const existing = refreshes.get(client);
+      if (existing && existing.before?.user?.id === before?.user?.id &&
+          existing.before?.access_token === before?.access_token) return existing.promise;
       const refresh = async () => {
         if (!current()) return {data:{session:null},error:{name:"AbortError"}};
         const latest = stored?.();
@@ -386,8 +410,9 @@ window.CARD_PAGE_LIFECYCLE ||= (() => {
         return result;
       };
       const promise = sessionLock(project, refresh);
-      refreshes.set(client, promise);
-      promise.finally(() => { if (refreshes.get(client) === promise) refreshes.delete(client); }).catch(() => {});
+      const entry = {before, promise};
+      refreshes.set(client, entry);
+      promise.finally(() => { if (refreshes.get(client) === entry) refreshes.delete(client); }).catch(() => {});
       return promise;
     },
   });
