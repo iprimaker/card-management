@@ -194,7 +194,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     <details id="all-filter-panel" class="filter-panel"><summary>カードを絞り込む<span id="all-filter-summary" class="all-filter-count"></span></summary><div class="filter-content"><label class="search-label" for="all-query">フリーワード検索<input id="all-query" type="search" placeholder="カード名・コードなど" autocomplete="off"><button type="button" id="all-clear-query" class="filter-clear" data-all-clear="query" aria-label="フリーワード検索を解除">解除</button></label><div id="all-filter-fields" class="filter-grid"></div><div class="filter-footer"><button type="button" class="text-button" id="all-clear">すべての絞り込みを解除</button></div></div></details>
     <div id="all-active-filters" class="active-filters" aria-label="適用中の絞り込み" aria-live="polite"></div>
     <div class="ownership-toolbar"><div class="owned-tabs all-owned-tabs" role="group" aria-label="所持状況で絞り込む"><span class="owned-tabs-slider" aria-hidden="true"></span><button type="button" class="active" data-all-owned="all" aria-pressed="true">すべて</button><button type="button" data-all-owned="yes" aria-pressed="false">持っている</button><button type="button" data-all-owned="no" aria-pressed="false">持っていない</button></div></div>
-    <div class="results-heading"><h2 id="all-filtered-count"></h2><div class="results-controls card-display-toolbar"><label class="display-count"><span class="display-control-label">並び順</span><select id="all-sort"><option value="official">公式掲載順</option><option value="code">番号順</option><option value="name">カード名順</option><option value="character">キャラ順</option><option value="rarity">レアリティ順</option><option value="quantity">所持数順</option></select></label><label class="display-count"><span class="display-control-label">表示件数</span><select id="all-size"><option value="20">20枚</option><option value="50">50枚</option><option value="100">100枚</option><option value="all">すべて</option></select></label><div class="mobile-column-control" role="group" aria-label="カード一覧の列数"><span class="mobile-column-label">カードの並び</span><div class="mobile-column-buttons"><button type="button" data-all-columns="2" aria-pressed="false">2列</button><button type="button" data-all-columns="3" aria-pressed="true">3列</button></div></div></div></div>
+    <div class="results-heading"><h2 id="all-filtered-count"></h2><div class="results-controls card-display-toolbar"><label class="display-count"><span class="display-control-label">並び順</span><select id="all-sort"><option value="official">標準順（降）</option><option value="official-asc">標準順（昇）</option><option value="official-source">公式掲載順</option><option value="code">番号順</option><option value="name">カード名順</option><option value="character">キャラ順</option><option value="rarity">レアリティ順</option><option value="quantity">所持数順</option></select></label><label class="display-count"><span class="display-control-label">表示件数</span><select id="all-size"><option value="20">20枚</option><option value="50">50枚</option><option value="100">100枚</option><option value="all">すべて</option></select></label><div class="mobile-column-control" role="group" aria-label="カード一覧の列数"><span class="mobile-column-label">カードの並び</span><div class="mobile-column-buttons"><button type="button" data-all-columns="2" aria-pressed="false">2列</button><button type="button" data-all-columns="3" aria-pressed="true">3列</button></div></div></div></div>
     <p id="all-status" role="status" aria-live="polite"></p><div id="all-cards" class="card-grid" data-mobile-columns="3"></div><p id="all-empty" hidden><strong>見つかりませんでした</strong><span>条件を変えて探してみてください</span></p>
     <div class="pagination"><button type="button" id="all-prev">前のページ</button><nav id="all-page-numbers" aria-label="カード一覧のページ"></nav><button type="button" id="all-next">次のページ</button></div>
 `;
@@ -520,7 +520,9 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         const options = [...new Set(rows.flatMap((card) =>
           values(card, key).map((value) => value.normalize("NFKC")),
         ))].filter((value) => value && value !== "-")
-          .sort((a, b) => a.localeCompare(b, "ja", { numeric: true }));
+          .sort((a, b) => key === "だん数" && window.CARD_EDITION_ORDER
+            ? window.CARD_EDITION_ORDER.compare(a, b)
+            : a.localeCompare(b, "ja", { numeric: true }));
         return [
           { value: "", text: "すべて" },
           ...options.map((value) => ({ value, text: window.CARD_UI.value(key, value) })),
@@ -615,6 +617,11 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
                     ? 4
                     : 5;
         };
+        if (sort === "official" || sort === "official-asc") {
+          if (window.CARD_EDITION_ORDER)
+            cards = window.sortCatalogList(cards, sort, (card) => quantity(card.id));
+          return window.CARD_ADVANCED_SETTINGS.order(cards, card => favorites.has(card.id));
+        }
         if (sort === "character")
           return window.CARD_ADVANCED_SETTINGS.order(sortCatalogList(
             cards,
@@ -622,7 +629,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
             (card) => quantity(card.id),
             (card) => values(card, "キャラ名"),
           ), card => favorites.has(card.id));
-        if (sort !== "official")
+        if (sort !== "official-source")
           cards = [...cards].sort((a, b) =>
             sort === "quantity"
               ? quantity(b.id) - quantity(a.id) || compare(a.code, b.code)
