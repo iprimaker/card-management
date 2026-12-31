@@ -1253,8 +1253,14 @@
             (value.limit === null ? "件・上限なし" : " ／ " + n(value.limit) + "件");
           heading.append(label, amount);
           const hint = document.createElement("small");
-          hint.textContent = (value.limit === null ? "上限なし" : "あと" + n(Math.max(0, value.limit - value.count)) + "件登録できます") + " · 登録一覧を見る";
-          p.append(heading, quotaMeter(value), hint);
+          hint.textContent = value.limit === null ? "上限なし" : "あと" + n(Math.max(0, value.limit - value.count)) + "件登録できます";
+          const footer = document.createElement("span");
+          footer.className = "account-quota-footer";
+          const action = document.createElement("span");
+          action.className = "account-quota-link";
+          action.textContent = "登録一覧を見る";
+          footer.append(hint, action);
+          p.append(heading, quotaMeter(value), footer);
         } catch (error) {
           if (request === remainingRequest && user === uid() && settings.open){
             if(p.querySelector(".qr-quota-meter")){p.querySelector("[data-quota-stale]")?.remove();const note=document.createElement("small");note.dataset.quotaStale="";note.textContent="最新の登録数を確認できません。";p.append(note);}
