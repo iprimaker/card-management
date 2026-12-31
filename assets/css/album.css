@@ -21164,42 +21164,27 @@ html body :is(#verse-mobile-route,#verse-enter,#verse-back) :is(.verse-nav-image
   font-size: 13px;
   line-height: 1;
 }
-#verse-detail .verse-verification-count {
-  margin-left: auto;
-  color: #587887;
-  font-size: 11px;
-  font-weight: 600;
-  white-space: nowrap;
-}
 #verse-detail .verse-verification-fields {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 1px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px 6px;
   list-style: none;
-  padding: 1px;
+  padding: 0;
   margin: 0;
-  border-radius: 9px;
-  background: #dce8ed;
-  overflow: hidden;
 }
 #verse-detail .verse-verification-fields li {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
   min-width: 0;
-  padding: 9px 10px;
+  padding: 4px 8px;
+  border: 1px solid #cfe0e9;
+  border-radius: 6px;
   background: #fff;
+  color: #3d6477;
   font-size: 11px;
-  color: #506a77;
-}
-#verse-detail .verse-verification-fields li:last-child:nth-child(odd) {
-  grid-column: 1 / -1;
-}
-#verse-detail .verse-verification-value {
-  font-weight: 700;
-  font-size: 13px;
-  color: #355e72;
+  font-weight: 600;
+  line-height: 1.45;
 }
 #verse-detail .verse-verification-description,
 #verse-detail .verse-verification-structure {
@@ -21222,28 +21207,56 @@ html body :is(#verse-mobile-route,#verse-enter,#verse-back) :is(.verse-nav-image
   min-width: 0;
 }
 #verse-detail .verse-verification-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
   border-top: 1px solid #d9e5eb;
-  padding-top: 2px;
+  padding-top: 10px;
+}
+#verse-detail .verse-verification-footer p {
+  margin: 0;
+  color: #526b78;
+  font-size: 11px;
 }
 #verse-detail .verse-verification-footer a {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   gap: 8px;
-  min-height: 36px;
-  color: #286a86;
-  font-weight: 600;
+  min-height: 44px;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  border: 1px solid #306f87;
+  border-radius: 9px;
+  background: #306f87;
+  color: #fff;
   font-size: 12px;
+  font-weight: 700;
+  line-height: 1.45;
   text-decoration: none;
+  text-align: center;
 }
-#verse-detail .verse-verification-footer a span {
-  font-size: 20px;
+#verse-detail .verse-verification-footer a svg {
+  flex: 0 0 17px;
+  width: 17px;
+  height: 17px;
+}
+#verse-detail .verse-verification-footer a > span:not(.verse-verification-arrow) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+#verse-detail .verse-verification-footer a .verse-verification-arrow {
+  margin-left: auto;
+  flex: 0 0 auto;
+  font-size: 21px;
   line-height: 1;
+}
+#verse-detail .verse-verification-footer a:hover {
+  background: #285e73;
 }
 #verse-detail .verse-verification-footer a:focus-visible {
   outline: 2px solid #286a86;
-  outline-offset: 2px;
-  border-radius: 4px;
+  outline-offset: 3px;
 }
 #verse-detail .verse-part-code {
   margin: 0 0 9px;
@@ -21261,6 +21274,6 @@ html body :is(#verse-mobile-route,#verse-enter,#verse-back) :is(.verse-nav-image
     padding: 12px;
   }
   #verse-detail .verse-verification-fields li {
-    padding: 8px 9px;
+    padding: 4px 7px;
   }
 }
