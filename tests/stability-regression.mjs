@@ -288,3 +288,18 @@ assert.equal(sdkReads,1);
 releaseRead({data:{session:{user:{id:"test"}}}});
 assert.equal((await repeatedRead).data.session.user.id,"test");
 console.log("PASS: independent status deadlines, maintenance guard, startup recovery, SDK single-flight");
+
+ // Keep current sharing, contact, deletion and publication terms aligned.
+const termsLine=common.split("\n").find(line=>line.trim().startsWith('terms: {title:'));
+const privacyLine=common.split("\n").find(line=>line.trim().startsWith('privacy: {title:'));
+assert.ok(termsLine&&privacyLine);
+assert.match(termsLine,/最終改定日：2026年12月31日/);
+assert.match(privacyLine,/最終改定日：2026年12月31日/);
+assert.match(termsLine,/お気に入り及び譲渡・交換希望については、利用者が各項目の公開を有効にした場合に限り/);
+assert.match(privacyLine,/公開を有効にしていないお気に入り及び譲渡・交換希望/);
+assert.match(privacyLine,/ログイン中はアルバムIDにより受け付け/);
+assert.match(privacyLine,/対象シリーズの選択が必要/);
+assert.match(privacyLine,/登録済みQRコード、セーブコード及びフレンドカード、共有URL/);
+assert.match(termsLine,/未利用アカウントの自動削除は停止しています/);
+assert.match(privacyLine,/GitHub Pages.*Supabase/);
+console.log("PASS: current terms and privacy disclosure");
