@@ -1882,6 +1882,12 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       }
       if (maintenanceActive) next = null;
       const previous = session?.user.id;
+      // Explicit successful signup/login takes precedence over a failed
+      // ordinary startup. Do not restore a stale session over it later.
+      if (normalStartup && event === "SIGNED_IN" && next) {
+        startupReady = true;
+        clearStartupRetry();
+      }
       session = next;
       document.dispatchEvent(new Event("card-album-session-changed"));
       if (!next || (previous && previous !== next.user.id)) clearSessionFilters();
@@ -3307,7 +3313,27 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           storedAlbumSession(authOptions)?.refresh_token === storedToken;
         if (!storedToken || storedToken !== sentToken || !stillCurrent())
           return retryableRefreshResponse();
-        const response = await window.CARD_MAINTENANCE.fetch(input, options);
+        // The SDK owns refresh retries. Bound the transport so a stalled
+        // request cannot hold its session lock indefinitely.
+        const controller = new AbortController();
+        const callerSignal = options.signal || (input instanceof Request ? input.signal : null);
+        const abort = () => controller.abort(callerSignal.reason);
+        if (callerSignal?.aborted) abort();
+        else callerSignal?.addEventListener("abort", abort, { once: true });
+        const timeoutMs = 12000;
+        const timer = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), {timeoutMs})), timeoutMs);
+        window.CARD_NETWORK?.trackDeadline(controller.signal, timeoutMs);
+        let response;
+        try {
+          response = await window.CARD_MAINTENANCE.fetch(input, {...options, signal:controller.signal});
+          if (controller.signal.aborted) return retryableRefreshResponse();
+        } catch (error) {
+          if (controller.signal.aborted || error?.name === "TypeError" || error?.name === "TimeoutError") return retryableRefreshResponse();
+          throw error;
+        } finally {
+          clearTimeout(timer);
+          callerSignal?.removeEventListener("abort", abort);
+        }
         if (!stillCurrent()) return retryableRefreshResponse();
         if (response.ok || [502, 503, 504].includes(response.status)) return response;
         const body = await response.clone().json().catch(() => null);
@@ -3401,6 +3427,13 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       true,
     );
 
+    // Ordinary startup can be retried; one-time confirmation and invitation
+    // flows retain their existing single-use semantics.
+    const normalStartup = !invitationPage && !callbackPayload && !callbackError &&
+      !confirmationCallback && callbackType !== "recovery";
+    let startupReady = !normalStartup, startupFlight = null,
+      startupRetryTimer = null, startupFailures = 0, startupRetryAt = 0,
+      startupSessionRead = null;
     let albumAuthSubscription = null;
     let albumAuthOptions = null;
     let albumRememberSession = albumSessionStorage.remembered();
@@ -3433,10 +3466,15 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         void refreshSignupRegistrationStatus();
         if (signupIssueState === "unknown") void checkSignupIssue();
       }
+      const startupOwnsInitialSession = normalStartup && !startupReady;
       albumAuthSubscription = client.auth.onAuthStateChange(
         (event, next) => {
           setTimeout(() => {
             if (db !== client) return;
+            // The startup read is authoritative for this client's initial
+            // session. Do not apply a queued stale event before the gate opens.
+            if (startupOwnsInitialSession && event === "INITIAL_SESSION") return;
+            if (normalStartup && !startupReady) return;
             const stored = storedAlbumSession(authOptions);
             if (event === "TOKEN_REFRESHED" &&
                 (accountPresenceLoggingOut || stored?.access_token !== next?.access_token)) return;
@@ -3591,6 +3629,143 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     document.addEventListener("card-album-view-changed", () => {
       if (pendingReloadView && !restoringReloadView && $("selection")?.hidden) clearReloadView();
     });
+    const startupPanel = document.createElement("div");
+    startupPanel.id = "startup-retry-panel";
+    startupPanel.hidden = true;
+    startupPanel.innerHTML = '<p role="status" aria-live="polite"></p><button type="button">再試行</button>';
+    $("auth-message").before(startupPanel);
+    const startupText = startupPanel.querySelector("p"), startupButton = startupPanel.querySelector("button");
+    function showStartupRetry(message, busy = false) {
+      startupPanel.hidden = !message;
+      startupText.textContent = message;
+      startupButton.disabled = busy;
+      startupButton.textContent = busy ? "接続を確認中…" : "再試行";
+    }
+    function scheduleStartupRetry() {
+      clearTimeout(startupRetryTimer);
+      if (startupReady || document.hidden || navigator.onLine === false) return;
+      startupRetryTimer = setTimeout(() => {
+        if (!document.hidden && navigator.onLine !== false) void runNormalStartup();
+      }, Math.max(1000, startupRetryAt - Date.now()));
+    }
+    function clearStartupRetry() {
+      clearTimeout(startupRetryTimer);
+      startupFailures = 0;
+      startupRetryAt = 0;
+      showStartupRetry("");
+    }
+    function readStartupSession(client) {
+      let read = startupSessionRead;
+      if (!read || read.client !== client) {
+        read = {client, promise:null};
+        const entry = read;
+        read.promise = Promise.resolve().then(() => client.auth.getSession()).finally(() => {
+          if (startupSessionRead === entry) startupSessionRead = null;
+        });
+        startupSessionRead = read;
+      }
+      // A slow SDK session lock must not leave the startup UI spinning forever.
+      // Keep the underlying read single-flight even after the UI deadline.
+      let timer;
+      const deadline = new Promise((_, reject) => {
+        timer = setTimeout(() => reject(Object.assign(Error("ログイン状態の確認に時間がかかっています。"), {name:"TimeoutError"})), 25000);
+      });
+      return Promise.race([read.promise, deadline]).finally(() => clearTimeout(timer));
+    }
+    function runNormalStartup(force = false) {
+      if (!normalStartup || startupReady) return Promise.resolve(true);
+      if (startupFlight) return startupFlight;
+      if (document.hidden || navigator.onLine === false) {
+        showStartupRetry("通信が復旧すると、自動で接続を確認します。");
+        finishAuthCheck();
+        return Promise.resolve(false);
+      }
+      if (!force && Date.now() < startupRetryAt) {
+        scheduleStartupRetry();
+        return Promise.resolve(false);
+      }
+      clearTimeout(startupRetryTimer);
+      showStartupRetry("ログイン状態と利用状況を確認しています。", true);
+      let succeeded = false;
+      const pending = Promise.resolve().then(async () => {
+        if (!db) configureAlbumAuth();
+        const client = db;
+        const status = await window.CARD_MAINTENANCE.check({ force });
+        if (startupReady) { succeeded = true; return true; }
+        if (db !== client) return false;
+        if (status.maintenance) {
+          startupReady = succeeded = true;
+          clearStartupRetry();
+          return true;
+        }
+        const { data, error } = await readStartupSession(client);
+        if (startupReady) { succeeded = true; return true; }
+        if (db !== client || maintenanceActive) return false;
+        let next = data?.session || null;
+        if (error) {
+          // Only a definitively absent/expired session may become logged
+          // out; transient refresh failures never clear the saved credentials.
+          if (!storedAlbumSession(albumAuthOptions) &&
+              (terminalRefreshCodes.has(error.code) || error.name === "AuthSessionMissingError")) next = null;
+          else throw error;
+        }
+        if (!error && !next && storedAlbumSession(albumAuthOptions)?.refresh_token)
+          throw Object.assign(Error("ログイン状態を確認中です。"), {name:"TimeoutError"});
+        // Permit later auth events before the optional personal reads settle.
+        // The synchronous portion of authChanged installs the confirmed session.
+        startupReady = succeeded = true;
+        clearStartupRetry();
+        const catalogStartup = Promise.resolve().then(() => fetchCatalog()).catch(error => {
+          window.CARD_DIAGNOSTICS?.report(error, {operation:"runtime",stage:"runtime"});
+          return false;
+        });
+        const applied = authChanged("INITIAL_SESSION", next);
+        await applied;
+        if (db !== client || maintenanceActive) return true;
+        // Card catalog and restoring the previous view are not prerequisites
+        // of authentication. A failure here cannot turn login into startup failure.
+        void Promise.resolve().then(async () => {
+          await catalogStartup;
+          if (!session || db !== client || maintenanceActive) return;
+          if (startupProbabilityRoute) {
+            chooseGame(startupProbabilityRoute === "aikatsu" ? "aikatsu" : "aipri");
+            if (startupProbabilityRoute !== "aikatsu")
+              chooseFamily(startupProbabilityRoute === "onegai" ? "おねがい" : "ひみつ");
+            openProbabilities();
+          }
+          await restoreReloadView();
+        }).catch(error => window.CARD_DIAGNOSTICS?.report(error, {operation:"runtime",stage:"runtime"}));
+        return true;
+      }).catch(error => {
+        if (succeeded || startupReady) {
+          window.CARD_DIAGNOSTICS?.report(error, {operation:"runtime",stage:"runtime"});
+          return true;
+        }
+        startupFailures = Math.min(startupFailures + 1, 5);
+        startupRetryAt = Date.now() + Math.min(120000, 15000 * 2 ** (startupFailures - 1));
+        const detail = translatedError(error);
+        showStartupRetry("接続を確認できませんでした。通信が復旧すると自動で再試行します。" +
+          (detail ? " " + detail : ""));
+        return false;
+      }).finally(() => {
+        if (startupFlight === pending) startupFlight = null;
+        finishAuthCheck();
+        if (!succeeded && !startupReady) {
+          if (startupButton.disabled) showStartupRetry("接続を再確認します。");
+          scheduleStartupRetry();
+        }
+      });
+      startupFlight = pending;
+      return pending;
+    }
+    startupButton.onclick = () => void runNormalStartup(true);
+    function resumeNormalStartup() {
+      if (!normalStartup || startupReady || document.hidden || navigator.onLine === false) return;
+      void runNormalStartup(true);
+    }
+    window.addEventListener("online", resumeNormalStartup);
+    window.addEventListener("pageshow", event => { if (event.persisted) resumeNormalStartup(); });
+    document.addEventListener("visibilitychange", resumeNormalStartup);
     async function init() {
       try {
         // Decorative cached catalog data cannot block initial authentication.
@@ -3599,6 +3774,10 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           if (!invitationPage) buildMarquee();
         } catch (error) {
           window.CARD_DIAGNOSTICS?.report(error, {operation:"runtime",stage:"runtime"});
+        }
+        if (normalStartup) {
+          await runNormalStartup();
+          return;
         }
         configureAlbumAuth();
         const catalogStartup = invitationPage ? null : fetchCatalog().catch(error => {
@@ -3851,6 +4030,14 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       $("auth-submit").disabled = true;
       $("auth-message").textContent = "";
       try {
+        // An explicit login may supersede a failed saved-session read, but
+        // never bypasses the authoritative maintenance check.
+        if (normalStartup && !startupReady) {
+          const status = await window.CARD_MAINTENANCE.check({force:true});
+          if (status.maintenance || maintenanceActive || session) return;
+          startupReady = true;
+          clearStartupRetry();
+        }
         const remember = $("remember-session").checked;
         const identifier = $("email").value.normalize("NFKC").trim();
         const target = identifier.includes("@")

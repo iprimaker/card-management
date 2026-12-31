@@ -173,6 +173,7 @@ assert.equal(outcome.user,"B");assert.equal(outcome.signedout,0);assert.equal(ou
 assert.equal(outcome.busy,false);assert.equal(outcome.loggingOut,false);
 console.log("PASS: syntax, release manifest, read retry, auth rejection, stale results, cancellation, notice scope, scheduling/backoff, related markup, asset identifiers, logout classification and handler");
 
+ // Account settings are a flat overview; only actions open their existing dialogs.
 const accountStart=album.indexOf("/* Account tools live independently");
 const accountEnd=album.indexOf("/* modal-scrollbar.js */",accountStart);
 assert.ok(accountStart>=0&&accountEnd>accountStart);
@@ -186,4 +187,104 @@ assert.match(qr,/account-quota-link/);
 assert.match(qr,/button\.onclick = openManager/);
 assert.match(album,/\$\("account-delete-open"\)\.onclick = \(\) => openAccountActionDialog\(true\)/);
 assert.match(album,/if \(elapsed >= 5000\)/);
-console.log("PASS: flat account settings, QR action and deletion safeguard");
+const nickStart=album.indexOf("    function closeNicknameEditor()");
+const nickEnd=album.indexOf('    $("nickname-top-close")',nickStart);
+assert.ok(nickStart>=0&&nickEnd>nickStart);
+const nicknameFlow=new Function(`
+ const session={user:{user_metadata:{nickname:"検証"}}};
+ let maintenanceActive=false,menuClosed=0,focused=0;
+ const nodes={"nickname-dialog":{open:false,showModal(){this.open=true},close(){this.open=false}},
+ "account-settings-dialog":{open:true},"profile-nickname":{focus(){focused++}},
+ "nickname-message":{textContent:"old"},"edit-nickname":{}};
+ const $=id=>nodes[id],closeMenu=()=>{menuClosed++};
+ `+album.slice(nickStart,nickEnd)+`
+ return {nodes,closeNicknameEditor,counts:()=>({focused,menuClosed}),maintenance:()=>{maintenanceActive=true}};
+ `)();
+nicknameFlow.nodes["edit-nickname"].onclick();
+assert.equal(nicknameFlow.nodes["nickname-dialog"].open,true);
+assert.equal(nicknameFlow.nodes["profile-nickname"].value,"検証");
+assert.equal(nicknameFlow.nodes["nickname-message"].textContent,"");
+assert.deepEqual(nicknameFlow.counts(),{focused:1,menuClosed:0});
+nicknameFlow.closeNicknameEditor();
+assert.equal(nicknameFlow.nodes["nickname-dialog"].open,false);
+nicknameFlow.maintenance();
+nicknameFlow.nodes["edit-nickname"].onclick();
+assert.equal(nicknameFlow.nodes["nickname-dialog"].open,false);
+console.log("PASS: flat account settings, direct nickname editing, QR action and deletion safeguard");
+
+// A timeout must not poison the signal of the next maintenance-status attempt.
+const msStart=common.indexOf("/* maintenance.js */");
+const msEnd=common.indexOf("/* dropdowns.js */",msStart);
+const msCode=common.slice(common.indexOf("(() => {",msStart),common.indexOf("})();",msStart)+5);
+assert.ok(msStart>=0 && msEnd>msStart);
+let signals=[], statusMaintenance=false, statusCalls=0;
+const maintenanceWindow={
+  APP_CONFIG:{supabaseUrl:"https://test.invalid",supabaseKey:"test"},
+  CARD_READ_RETRY:readRetry, CARD_PAGE_LIFECYCLE:{repeat(){}},addEventListener(){},
+  fetch:async(url,options)=>{
+    if(!url.endsWith("card_album_site_status"))throw Error("unexpected protected request");
+    statusCalls++;signals.push(options.signal);
+    if(statusCalls===1)return new Promise((_,reject)=>options.signal.addEventListener("abort",()=>reject(options.signal.reason),{once:true}));
+    return Response.json({maintenance:statusMaintenance});
+  }
+};
+new Function("window","navigator","document","setTimeout","clearTimeout",msCode)(
+  maintenanceWindow,{onLine:true},{hidden:false},
+  (fn,delay)=>{if(delay===7000 && statusCalls===0)queueMicrotask(fn);return 1;},()=>{});
+const statusApi=maintenanceWindow.CARD_MAINTENANCE;
+assert.deepEqual(await Promise.all([statusApi.check(),statusApi.check()]),[{maintenance:false},{maintenance:false}]);
+assert.equal(statusCalls,2);assert.notEqual(signals[0],signals[1]);assert.equal(signals[0].aborted,true);assert.equal(signals[1].aborted,false);
+await statusApi.check();assert.equal(statusCalls,2);
+statusMaintenance=true;
+await statusApi.check({force:true});
+assert.equal((await statusApi.fetch("https://test.invalid/rest/v1/private")).status,403);
+assert.equal(statusCalls,3);
+
+// Recover from a rejected initial status read without reload or losing the session.
+const startRecovery=album.indexOf("    function showStartupRetry(");
+const endRecovery=album.indexOf("    startupButton.onclick",startRecovery);
+assert.ok(startRecovery>=0&&endRecovery>startRecovery);
+const recoveryFactory=new Function(`
+ let normalStartup=true,startupReady=false,startupFlight=null,startupRetryTimer=null,startupFailures=0,startupRetryAt=0,startupSessionRead=null;
+ let statusCalls=0,sessionCalls=0,applied=0,finished=0,session=null,maintenanceActive=false;
+ const startupPanel={},startupText={},startupButton={},startupProbabilityRoute=null,albumAuthOptions={};
+ const document={hidden:false},navigator={onLine:true};
+ const expected={user:{id:"test"},refresh_token:"saved"};
+ const db={auth:{getSession:async()=>{sessionCalls++;return {data:{session:expected}}}}};
+ const window={CARD_MAINTENANCE:{check:async()=>{if(++statusCalls===1)throw new TypeError("network");return {maintenance:false}}}};
+ const timers=new Map();let serial=0;
+ const setTimeout=(fn,delay)=>{timers.set(++serial,{fn,delay});return serial},clearTimeout=id=>timers.delete(id);
+ const storedAlbumSession=()=>expected,terminalRefreshCodes=new Set(),finishAuthCheck=()=>{finished++},
+ translatedError=e=>e.message,fetchCatalog=async()=>{},restoreReloadView=async()=>{},
+ authChanged=async(event,next)=>{applied++;session=next};
+ `+album.slice(startRecovery,endRecovery)+`
+ return {runNormalStartup,readStartupSession,timers,startupPanel,startupButton,
+ state:()=>({startupReady,statusCalls,sessionCalls,applied,finished,session}),document,navigator};
+ `)();
+const firstStartup=recoveryFactory.runNormalStartup();
+assert.equal(recoveryFactory.runNormalStartup(),firstStartup);
+assert.equal(await firstStartup,false);
+assert.equal(recoveryFactory.startupPanel.hidden,false);
+assert.equal(recoveryFactory.startupButton.disabled,false);
+assert.equal(recoveryFactory.state().applied,0);
+assert.ok([...recoveryFactory.timers.values()].some(timer=>timer.delay>=14000));
+assert.equal(await recoveryFactory.runNormalStartup(true),true);
+assert.equal(recoveryFactory.startupPanel.hidden,true);
+assert.equal(recoveryFactory.state().session.user.id,"test");
+assert.equal(recoveryFactory.state().applied,1);
+assert.equal(await recoveryFactory.runNormalStartup(true),true);
+assert.equal(recoveryFactory.state().statusCalls,2);
+
+// A UI deadline does not start another SDK refresh/session read.
+let releaseRead, sdkReads=0;
+const slowClient={auth:{getSession:()=>{sdkReads++;return new Promise(resolve=>{releaseRead=resolve})}}};
+const slowRead=recoveryFactory.readStartupSession(slowClient);
+await Promise.resolve();
+const deadline=[...recoveryFactory.timers.values()].find(timer=>timer.delay===25000);
+assert.ok(deadline);deadline.fn();
+await assert.rejects(slowRead,{name:"TimeoutError"});
+const repeatedRead=recoveryFactory.readStartupSession(slowClient);
+assert.equal(sdkReads,1);
+releaseRead({data:{session:{user:{id:"test"}}}});
+assert.equal((await repeatedRead).data.session.user.id,"test");
+console.log("PASS: independent status deadlines, maintenance guard, startup recovery, SDK single-flight");

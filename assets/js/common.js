@@ -4047,44 +4047,51 @@
                 if (!force && Date.now() < retryAt) throw lastError;
                 if (!force && Date.now() < freshUntil) return state;
                 pending = (async () => {
-                  const controller = new AbortController();
-                  const timeout = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs: 10000 })), 10000);
-          window.CARD_NETWORK?.trackDeadline(controller.signal, 10000);
-                  try {
                     const config = window.APP_CONFIG;
                     const result = await window.CARD_READ_RETRY(async () => {
-                      const response = await nativeFetch(
-                        config.supabaseUrl + "/rest/v1/rpc/card_album_site_status",
-                        {
-                          method: "POST",
-                          headers: {apikey: config.supabaseKey, "Content-Type": "application/json"},
-                          body: "{}", cache: "no-store", signal: controller.signal,
-                        },
-                      );
-                      return {response, status: response.status, error: response.ok ? null :
-                        await window.CARD_DIAGNOSTICS.responseError(response)};
-                    }, () => !controller.signal.aborted);
+                      // Each safe status read gets a new deadline. An expired
+                      // controller must never cancel all later retry attempts.
+                      const controller = new AbortController();
+                      const timeoutMs = 7000;
+                      const timeout = setTimeout(() => controller.abort(Object.assign(new DOMException("CardAlbumDeadline", "TimeoutError"), { timeoutMs })), timeoutMs);
+                      window.CARD_NETWORK?.trackDeadline(controller.signal, timeoutMs);
+                      try {
+                        const response = await nativeFetch(
+                          config.supabaseUrl + "/rest/v1/rpc/card_album_site_status",
+                          {
+                            method: "POST",
+                            headers: {apikey: config.supabaseKey, "Content-Type": "application/json"},
+                            body: "{}", cache: "no-store", signal: controller.signal,
+                          },
+                        );
+                        if (!response.ok) return {status: response.status, error: await window.CARD_DIAGNOSTICS.responseError(response)};
+                        const data = await response.json();
+                        if (controller.signal.aborted) throw controller.signal.reason;
+                        if (!data || typeof data.maintenance !== "boolean")
+                          throw Error("メンテナンス設定を確認できません。");
+                        return {data, status: response.status, error: null};
+                      } catch (error) {
+                        if (controller.signal.aborted) {
+                          return {status: 0, error: Object.assign(new Error("状態確認の応答待ち"), {name:"TimeoutError", card_receipt:error?.card_receipt})};
+                        }
+                        throw error;
+                      } finally {
+                        clearTimeout(timeout);
+                      }
+                    }, () => !document.hidden);
                     if (result.error) {
                       const error = result.error;
-                      // Carry the original receipt through SDK error conversion, so dependent
-                      // reads do not report the same status-check failure as separate API failures.
                       const message = "状態を確認できませんでした。時間をおいて再度お試しください。" +
                         (error.card_receipt ? " エラーコード：" + error.card_receipt : "");
-                      throw Object.assign(new Error(message), error, {message});
+                      throw Object.assign(new Error(message), error, {message, name:error.name || "Error"});
                     }
-                    const response = result.response;
-                    const data = await response.json();
-                    if (!data || typeof data.maintenance !== "boolean")
-                      throw Error("メンテナンス設定を確認できません。");
+                    const data = result.data;
                     state = data;
                     freshUntil = Date.now() + 30000 * (1 + Math.random() * 0.2);
                     failures = 0;
                     retryAt = 0;
                     notify(state);
                     return state;
-                  } finally {
-                    clearTimeout(timeout);
-                  }
                 })()
                   .catch((error) => {
                     lastError = error;
