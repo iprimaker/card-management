@@ -417,3 +417,12 @@ for(const file of ["index.html","view/index.html"]){
   reduced=true;click();assert.equal(panel.open,true);click();assert.equal(panel.open,false);
 }
 console.log("PASS: catalog clear controls, numeric count, preset placement and disclosure motion controller");
+
+// Menu-only visual treatment: preserve the clickable scrim without any dimming,
+// and keep the distinct dialog backdrop unchanged.
+const menuCss=read("assets/css/album.css");
+assert.match(menuCss,/\.album-menu-scrim \{[^}]*background:transparent;/);
+assert.match(menuCss,/body\.album-menu-open \.album-menu-scrim \{ opacity:1; visibility:visible; \}/);
+assert.match(menuCss,/\.album-modal-shade \{[^}]*background:#49323f32;/);
+assert.match(menuCss,/#nav#nav > :is\(\.album-menu-action,#game-switch\) \{[^}]*box-shadow:-3px 4px 14px #49323f24,0 1px 4px #49323f0d !important;/);
+console.log("PASS: transparent menu scrim, local menu shadows and preserved modal backdrop");

@@ -20828,7 +20828,7 @@ html body > header { z-index:1000; }
 .album-menu-symbol svg, .album-menu-modal-close svg { display:block; width:20px; height:20px; fill:none; stroke:currentColor; stroke-width:1.65; stroke-linecap:round; stroke-linejoin:round; }
 #nav .album-menu-action { display:inline-flex; align-items:center; gap:10px; }
 #nav .album-menu-action[hidden] { display:none !important; }
-.album-menu-scrim { position:fixed; inset:var(--album-menu-top,72px) 0 0; z-index:900; background:#4733410b; opacity:0; visibility:hidden; transition:opacity 220ms ease,visibility 220ms; }
+.album-menu-scrim { position:fixed; inset:var(--album-menu-top,72px) 0 0; z-index:900; background:transparent; opacity:0; visibility:hidden; transition:opacity 220ms ease,visibility 220ms; }
 body.album-menu-open .album-menu-scrim { opacity:1; visibility:visible; }
 .album-modal-shade { position:fixed; inset:0; z-index:2000; pointer-events:none; background:#49323f32; opacity:0; transition:opacity 290ms cubic-bezier(.4,0,.35,1); }
 body.album-modal-active .album-modal-shade { opacity:1; transition-duration:380ms; transition-timing-function:cubic-bezier(.22,.75,.23,1); }
@@ -20893,7 +20893,7 @@ html body dialog:is([data-menu-phase="opening"],[data-menu-phase="closing"]) .al
   html body #nav#nav > :is(.album-menu-action,#game-switch) {
     box-sizing:border-box; width:100% !important; min-width:0; max-width:none; min-height:48px; margin:0 !important;
     border:1px solid var(--line) !important; border-right:0 !important; border-radius:14px 0 0 14px !important;
-    background:#fff !important; box-shadow:-1px 2px 6px #86526b14 !important; color:inherit;
+    background:#fff !important; box-shadow:-3px 4px 14px #49323f24,0 1px 4px #49323f0d !important; color:inherit;
     opacity:0; visibility:hidden; transform:translateX(calc(100% + 20px)); pointer-events:none;
     transition:transform 300ms cubic-bezier(.22,.75,.23,1),opacity 200ms,visibility 300ms;
     transition-delay:var(--menu-delay,0ms);
