@@ -233,6 +233,96 @@
         document.querySelector(".registration-stats").setAttribute("aria-busy", "false");
       }
 
+      // Keep the original feed wording and typography. Only known series/name
+      // combinations become links; ambiguous historical notes remain plain text.
+      function registrationScope(label, coordinate) {
+        const onegai = /おねがい(?:アイプリ|[1-9１-９]だん)/.test(label);
+        const himitsu = /ひみつのアイプリ/.test(label);
+        if (onegai && himitsu) return "";
+        if (/ワッチャプリマジ|プリマジ/.test(label)) return "verse-primagi";
+        if (/アイカツ[！!]?アンコール/.test(label)) return "aikatsu";
+        if (onegai) return coordinate ? "verse-onegai" : "onegai";
+        if (himitsu) return coordinate ? "verse-himitsu" : "himitsu";
+        return "";
+      }
+
+      function appendRegistrationName(target, name, scope) {
+        if (!scope || !name.trim()) {
+          target.append(name);
+          return;
+        }
+        const url = new URL(rootURL);
+        url.searchParams.set("view", "browse");
+        url.searchParams.set("type", scope);
+        url.searchParams.set("q", name.trim());
+        const link = document.createElement("a");
+        link.href = url.href;
+        link.textContent = name;
+        link.style.setProperty("color", "inherit", "important");
+        link.style.setProperty("text-decoration", "none", "important");
+        link.style.setProperty("font", "inherit", "important");
+        link.style.setProperty("background", "transparent", "important");
+        link.style.setProperty("padding", "0", "important");
+        link.style.setProperty("border", "0", "important");
+        link.style.cursor = "pointer";
+        target.append(link);
+      }
+
+      function renderRegistrationLine(paragraph, line, context) {
+        const heading = line.match(/^(ひみつのアイプリ|おねがいアイプリ)(?:バース)?[：:]\s*\d+種(?:[・、].*)?$/);
+        if (heading) {
+          context.scope = registrationScope(heading[1], true);
+          context.coordinate = true;
+          paragraph.append(line);
+          return;
+        }
+        // The recent structure reviews contain one or two names per paragraph.
+        // Keep separators, part counts and edition annotations verbatim.
+        if (line.includes("部位登録）")) {
+          for (const segment of line.split(/(　／　)/)) {
+            const match = segment.match(/^(.+?)(（\d+部位登録）.*)$/);
+            if (match && context.scope) {
+              appendRegistrationName(paragraph, match[1], context.scope);
+              paragraph.append(match[2]);
+            } else paragraph.append(segment);
+          }
+          return;
+        }
+        let scope = context.scope;
+        let body = line;
+        const prefix = body.match(/^((?:ひみつのアイプリ|おねがいアイプリ)(?:バース)?(?:\s*\d+だん)?[：:]\s*)(.+)$/);
+        if (prefix) {
+          scope = registrationScope(prefix[1], context.coordinate);
+          body = prefix[2];
+        }
+        const code = body.match(/^((?:OA\d+|OP|OG\d+|OM\d+|AP\d*|APR\d+|V\d+|E\d*|EP)-\d+[A-Z0-9_]*)(?:([：:\s]+)(.+))?$/i);
+        if (code) {
+          const inferred = /^(?:APR|V\d)/i.test(code[1]) ? "verse-himitsu"
+            : /^(?:OA|OP|OG|OM)/i.test(code[1]) ? (context.coordinate ? "verse-onegai" : "onegai")
+            : /^AP/i.test(code[1]) ? (context.coordinate ? "verse-himitsu" : "himitsu")
+            : /^E/i.test(code[1]) ? "aikatsu" : "";
+          scope = scope || inferred;
+          if (prefix) paragraph.append(prefix[1]);
+          if (!code[3]) {
+            appendRegistrationName(paragraph, code[1], scope);
+            return;
+          }
+          paragraph.append(code[1], code[2]);
+          body = code[3];
+        } else if (prefix) paragraph.append(prefix[1]);
+        // Do not turn prose, section headings, mechanical power values or
+        // unclear mixed-series entries into misleading search links.
+        if (!scope || /[。！？：:]|^\s*【[^】]+】\s*$|^\s*[★☆\d]|(?:しました|しています|です[。]?|を追加|を更新|を登録|を修正|の画像|対象シリーズ|対象カード|チャンスコード対応|カード\d+枚|コーデ\d+種|\d+BP)/.test(body)) {
+          paragraph.append(body);
+          return;
+        }
+        const suffix = body.match(/^(.+?)(（[^（）]+）)$/);
+        if (suffix) {
+          appendRegistrationName(paragraph, suffix[1], scope);
+          paragraph.append(suffix[2]);
+        } else appendRegistrationName(paragraph, body, scope);
+      }
+
       function renderEntry(entry) {
         const details = document.createElement("details");
         details.className = "registration-entry";
@@ -284,9 +374,16 @@
         summary.append(meta, title, expand);
         const content = document.createElement("div");
         content.className = "registration-entry-content";
-        for (const text of Array.isArray(entry.details) ? entry.details : []) {
+        const coordinate = /コーデ|バース|プリマジ/.test(titleText) && !/カード[・と]コーデ/.test(titleText);
+        const context = {
+          coordinate,
+          scope: /カード[・と]コーデ/.test(titleText) ? "" : registrationScope(titleText, coordinate),
+        };
+        const lines = Array.isArray(entry.details) ? entry.details : [];
+        for (const [index, text] of lines.entries()) {
           const paragraph = document.createElement("p");
-          paragraph.textContent = String(text);
+          if (index === 0) paragraph.textContent = String(text);
+          else renderRegistrationLine(paragraph, String(text), context);
           content.append(paragraph);
         }
         if (!content.childNodes.length) content.textContent = "詳細はありません。";
