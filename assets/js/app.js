@@ -359,25 +359,25 @@ window.APP_CONFIG = Object.freeze({
   "use strict";
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
-    "account-tools.js": "v182r39",
-    "album.js": "v182r40",
+    "account-tools.js": "v182r40",
+    "album.js": "v182r41",
     "menu-motion.js": "v182r1",
-    "archive.js": "v182r33",
+    "archive.js": "v182r40",
     "common.js": "v182r37",
     "contact.js": "v182r14",
     "image-export.js": "v182r37",
     "image-share.js": "v182r7",
-    "list.js": "v182r1",
+    "list.js": "v182r40",
     "login.js": "v182r1",
     "public.js": "v182r1",
     "qr-encoder.js": "v182r1",
     "qr-tools.js": "v182r37",
     "qr.js": "v182r1",
     "supabase.js": "v182r1",
-    "album.css": "v182r39",
+    "album.css": "v182r40",
     "contact.css": "v182r1",
     "shared.css": "v182r1",
-    "db-shards.js": "v182r40",
+    "db-shards.js": "v182r41",
   };
   const moduleFiles = {
     "menu-motion.js": "menu-motion.js",

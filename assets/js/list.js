@@ -587,7 +587,7 @@
 
 /* Compact state headers for browse and shared-image filters. */
 (() => {
-  const fields = '#filters > label, #all-filter-fields > label, #public-fields > label, #verse .verse-filter-grid > label, #filter-panel .search-label, #all-filter-panel .search-label, #verse .verse-search, .public-filters > div > label, .ownership-image-dialog [data-filter-panel] .ownership-image-filter-field, #trade-filter-panel .ownership-image-filter-field';
+  const fields = '#filters > label, #all-filter-fields > label, #public-fields > label, #verse .verse-filter-grid > label, .catalog-search-layout > .catalog-search-field, #filter-panel .search-label, #all-filter-panel .search-label, #verse .verse-search, .public-filters > div > label, .ownership-image-dialog [data-filter-panel] .ownership-image-filter-field, #trade-filter-panel .ownership-image-filter-field';
   const states = new WeakMap();
   let frame = 0;
   const schedule = () => { if (!frame) frame = requestAnimationFrame(refresh); };
