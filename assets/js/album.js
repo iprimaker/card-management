@@ -2778,7 +2778,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         (favoriteFilter ? 1 : 0) +
         (duplicateFilter ? 1 : 0) +
         (window.CARD_TRADE?.entry("card") ? 1 : 0)
-          ? `適用中 ${Object.values(filters).filter(Boolean).length + ($("query").value.trim() ? 1 : 0) + (favoriteFilter ? 1 : 0) + (duplicateFilter ? 1 : 0) + (window.CARD_TRADE?.entry("card") ? 1 : 0)}件`
+          ? String(Object.values(filters).filter(Boolean).length + ($("query").value.trim() ? 1 : 0) + (favoriteFilter ? 1 : 0) + (duplicateFilter ? 1 : 0) + (window.CARD_TRADE?.entry("card") ? 1 : 0))
           : "";
       document
         .querySelectorAll("[data-clear-filter]")
@@ -8858,7 +8858,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     <div class="progress-card verse-progress"><div><span>コーデ総取得率</span><strong id="verse-percent">—</strong></div><div class="progress-track"><span id="verse-progress-bar"></span></div><div class="progress-bottom"><p id="verse-count"></p><button id="verse-progress-details" class="text-button" type="button" aria-expanded="false" aria-controls="verse-series-progress" aria-label="弾ごとの取得率を表示"><span class="progress-chevron" aria-hidden="true"></span></button></div><div id="verse-series-progress" hidden></div><div id="verse-filtered-rate"></div></div>
     <details id="verse-collection"><summary><span>コーデ収集状況</span><span id="verse-collection-count"></span><span class="verse-chevron" aria-hidden="true"></span></summary><div class="verse-disclosure"><label class="verse-collection-select">弾数<select id="verse-collection-series"></select></label><div class="verse-collection-options"><button type="button" data-verse-collection="complete" aria-pressed="false">収集済のみ</button><button type="button" data-verse-collection="one-away" aria-pressed="false">あと1つで完成</button></div><div id="verse-collection-list"></div><p id="verse-collection-empty" hidden>該当するコーデがありません</p></div></details>
     <div class="catalog-search-layout">
-<label class="verse-search catalog-search-field"><span>フリーワード検索<button type="button" class="filter-clear" data-verse-clear="query">解除</button></span><input aria-label="フリーワード検索" id="verse-query" type="search" placeholder="コーデ名・コード・キャンペーン名" autocomplete="off"></label>
+<label class="verse-search catalog-search-field"><span>フリーワード検索</span><input aria-label="フリーワード検索" id="verse-query" type="search" placeholder="コーデ名・コード・キャンペーン名" autocomplete="off"><button type="button" class="filter-clear catalog-query-clear" data-verse-clear="query" aria-label="フリーワード検索を解除" disabled>×</button></label>
 <details id="verse-filters"><summary><span class="catalog-filter-title">絞り込み</span><span id="verse-filter-summary" class="filter-summary"></span><span class="verse-chevron" aria-hidden="true"></span></summary><div class="verse-disclosure"><div class="verse-filter-grid"><label id="primagi-verse-compat-field" hidden><span>アイプリバース対応<button type="button" class="filter-clear" data-verse-clear="primagi-verse-compat">解除</button></span><select id="primagi-verse-compat"><option value="">すべて</option><option value="supported">対応コーデ（全パーツ）</option><option value="partial">一部パーツのみ対応</option><option value="unlisted">公式一覧に掲載なし・未確認</option></select></label><label id="primagi-rarity-field" hidden><span>レアリティ<button type="button" class="filter-clear" data-verse-clear="primagi-rarity">解除</button></span><select id="primagi-rarity"></select></label><label><span>弾数<button type="button" class="filter-clear" data-verse-clear="series">解除</button></span><select id="verse-series"></select></label><label><span>ガチャ・キャンペーン<button type="button" class="filter-clear" data-verse-clear="group">解除</button></span><select id="verse-group"></select></label><label><span>お気に入り<button type="button" class="filter-clear" data-verse-clear="favorite">解除</button></span><select id="verse-favorite-filter"><option value="all">すべて</option><option value="only">お気に入りのみ</option></select></label><label><span>重複<button type="button" class="filter-clear" data-verse-clear="duplicate">解除</button></span><select id="verse-duplicate-filter"><option value="all">すべて</option><option value="only">重複あり</option></select></label><label id="verse-qr-filter" for="verse-qr-select"><span class="filter-label">QRコード<button type="button" class="filter-clear" data-qr-clear="coordinate">解除</button></span><select id="verse-qr-select" data-qr-filter="coordinate" disabled><option value="all">すべて</option><option value="yes">QR登録済み</option><option value="no">QR未登録</option></select></label></div><p id="primagi-verse-compat-source" hidden class="primagi-verse-compat-source">対応状況は公式の対象一覧（2026年10月30日確認）に基づきます。<a href="https://aipri.jp/verse/howto/6.html" target="_blank" rel="noopener noreferrer">公式情報</a></p><div class="verse-clear-row"><button id="verse-clear" type="button" class="text-button">すべての絞り込みを解除</button></div></div></details>
 </div>
     <div id="verse-active-filters" class="verse-active-filters"></div>
@@ -9366,7 +9366,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       function renderActiveFilters() {
         const entries = activeVerseFilters();
         $("verse-filter-summary").textContent = entries.length
-          ? `適用中 ${entries.length}件`
+          ? String(entries.length)
           : "";
         $("verse-active-filters").innerHTML = entries.length
           ? '<span class="active-filters-label">適用中</span>' +

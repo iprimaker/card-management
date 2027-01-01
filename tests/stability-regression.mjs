@@ -374,3 +374,44 @@ const imageExport=read("assets/js/image-export.js");
 assert.match(imageExport,/const IMAGE_CONCURRENCY = 4/);
 assert.match(imageExport,/if\(failed.size\)throw/);
 console.log("PASS: hard read deadline, QR status/filter safety, boot reconnect protection, catalog retry, policy and image safeguards");
+
+// Catalog layout: the new disclosure controller reverses from the current
+// measured height, honors native programmatic collapse, and respects reduced motion.
+const catalogList=read("assets/js/list.js");
+const catalogMotion=catalogList.slice(catalogList.indexOf("/* Catalog disclosures:"));
+const catalogCss=read("assets/css/catalog-search-layout.css");
+const advanced=read("assets/js/advanced-settings.js");
+assert.match(catalogCss,/background-color: #fff !important/);
+assert.match(catalogCss,/\.catalog-query-clear/);
+assert.match(advanced,/bar\.before\(row\)/);
+assert.match(advanced,/const keyword=panel\.closest\('\.catalog-search-layout'\)/);
+assert.match(album,/\? String\(entries\.length\)/);
+assert.match(read("assets/js/archive.js"),/\? String\(entries\.length\)/);
+assert.match(read("assets/js/public.js"),/active \? String\(active\)/);
+for(const file of ["index.html","view/index.html"]){
+  const html=read(file);
+  assert.ok(html.includes("catalog-search-layout.css?v="+manifest));
+  assert.ok(html.includes("advanced-settings.js?v="+manifest));
+  assert.match(html,/data-public-clear="query"[^>]*>×<\/button>/);
+}
+{
+  const listeners={}; let reduced=false, currentHeight=180, currentPadding="12px", currentOpacity="1", lastAnimation;
+  let panel;
+  const body={hidden:false,style:{overflow:""},getBoundingClientRect:()=>({height:currentHeight}),
+    animate(frames){return lastAnimation={frames,cancelled:false,cancel(){this.cancelled=true;currentHeight=180;currentPadding="12px";currentOpacity="1";}}}};
+  panel={open:false,dataset:{},querySelector:()=>body,matches:()=>true,removeAttribute(){delete this.dataset.catalogMotion;}};
+  const summary={parentElement:panel};
+  vm.runInNewContext(catalogMotion,{
+    document:{addEventListener:(type,fn)=>{listeners[type]=fn;}},
+    getComputedStyle:()=>({opacity:currentOpacity,marginTop:"8px",paddingTop:currentPadding,paddingBottom:currentPadding,borderTopWidth:"1px",borderBottomWidth:"1px"}),
+    matchMedia:()=>({matches:reduced})
+  });
+  const click=()=>listeners.click({target:{closest:()=>summary},preventDefault(){},stopPropagation(){}});
+  click();assert.equal(panel.open,true);assert.equal(lastAnimation.frames[0].height,"0px");assert.equal(lastAnimation.frames[1].height,"180px");
+  const opening=lastAnimation;currentHeight=70;currentPadding="5px";currentOpacity=".5";click();assert.equal(opening.cancelled,true);assert.equal(lastAnimation.frames[0].height,"70px");assert.equal(lastAnimation.frames[1].height,"0px");assert.equal(panel.dataset.catalogMotion,"closing");
+  currentHeight=40;click();assert.equal(lastAnimation.frames[0].height,"40px");lastAnimation.onfinish();assert.equal(panel.open,true);assert.equal(body.style.overflow,"");
+  click();lastAnimation.onfinish();assert.equal(panel.open,false);assert.equal(panel.dataset.catalogMotion,undefined);
+  click();const interrupted=lastAnimation;panel.open=false;listeners.toggle({target:panel});assert.equal(interrupted.cancelled,true);assert.equal(body.style.overflow,"");
+  reduced=true;click();assert.equal(panel.open,true);click();assert.equal(panel.open,false);
+}
+console.log("PASS: catalog clear controls, numeric count, preset placement and disclosure motion controller");

@@ -192,7 +192,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     <div class="family-tabs all-system-tabs" role="group" aria-label="作品を切り替える">${systems.map(([id, title, short]) => `<button type="button" data-all-system="${id}" aria-pressed="false" title="${title}"><strong>${short}</strong></button>`).join("")}</div>
     <div class="progress-card"><div><span>総取得率</span><strong id="all-percent">—</strong></div><div class="progress-track"><span id="all-progress-bar"></span></div><div class="progress-bottom"><p id="all-progress-count"></p><button type="button" class="text-button" id="all-progress-details" aria-label="弾ごとの取得率を表示" aria-controls="all-series-progress" aria-expanded="false"><span class="progress-chevron" aria-hidden="true"></span></button></div><div id="all-series-progress" class="series-progress" hidden></div><div id="all-filtered-rate" aria-live="polite"></div></div>
     <div class="catalog-search-layout">
-<label class="search-label catalog-search-field" for="all-query">フリーワード検索<input aria-label="フリーワード検索" id="all-query" type="search" placeholder="カード名・コードなど" autocomplete="off"><button type="button" id="all-clear-query" class="filter-clear" data-all-clear="query" aria-label="フリーワード検索を解除">解除</button></label>
+<label class="search-label catalog-search-field" for="all-query">フリーワード検索<input aria-label="フリーワード検索" id="all-query" type="search" placeholder="カード名・コードなど" autocomplete="off"><button type="button" id="all-clear-query" class="filter-clear catalog-query-clear" data-all-clear="query" aria-label="フリーワード検索を解除" disabled>×</button></label>
 <details id="all-filter-panel" class="filter-panel"><summary><span class="catalog-filter-title">絞り込み</span><span id="all-filter-summary" class="all-filter-count"></span></summary><div class="filter-content"><div id="all-filter-fields" class="filter-grid"></div><div class="filter-footer"><button type="button" class="text-button" id="all-clear">すべての絞り込みを解除</button></div></div></details>
 </div>
     <div id="all-active-filters" class="active-filters" aria-label="適用中の絞り込み" aria-live="polite"></div>
@@ -807,7 +807,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
             )
             .join("");
         panel.querySelector(".all-filter-count").textContent = entries.length
-          ? entries.length + "件適用中"
+          ? String(entries.length)
           : "";
         byId("all-clear").disabled = !entries.length && ownedFilter === "all";
         panel.querySelectorAll(".filter-clear[data-all-clear]").forEach((b) => {
