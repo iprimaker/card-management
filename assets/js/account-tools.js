@@ -510,6 +510,26 @@
         paragraph.append(trailing);
       }
 
+      function addRegistrationSearchHint(content) {
+        const links = [...content.querySelectorAll("a")];
+        if (!links.length) return;
+        const coordinate = links.some(link => new URL(link.href).searchParams.get("type")?.startsWith("verse-"));
+        const card = links.some(link => !new URL(link.href).searchParams.get("type")?.startsWith("verse-"));
+        const codeOnly = links.every(link => /^[A-Z0-9_‐‑–—―-]+$/i.test(link.textContent.trim()));
+        const label = coordinate && card ? "カード・コーデ名"
+          : coordinate ? (codeOnly ? "コーデコード" : "コーデ名")
+          : (codeOnly ? "カード番号" : "カード名");
+        const hint = document.createElement("div");
+        hint.className = "registration-search-hint";
+        const icon = document.createElement("span");
+        icon.className = "registration-search-hint-icon";
+        icon.setAttribute("aria-hidden", "true");
+        const message = document.createElement("span");
+        message.textContent = label + "をタップすると、一覧で確認できます。";
+        hint.append(icon, message);
+        content.firstElementChild.insertAdjacentElement("afterend", hint);
+      }
+
       function renderEntry(entry) {
         const details = document.createElement("details");
         details.className = "registration-entry";
@@ -585,6 +605,7 @@
             content.append(paragraph);
           }
           if (!content.childNodes.length) content.textContent = "詳細はありません。";
+          else addRegistrationSearchHint(content);
         };
         renderBody();
         if (Number(entry.display_number) > 223 && (mode === "mixed" ||
