@@ -343,9 +343,11 @@
           throw Error("このアルバムは削除されています。");
         if (typeof result.data !== "string" || !result.data.includes("@"))
           throw Error("IDまたはパスワードが異なります。");
+        const captcha = await window.CARD_CAPTCHA.options(target.database.key, options.captchaAnchor);
         const signed = await client.auth.signInWithPassword({
           email: result.data,
           password,
+          options: captcha,
         });
         if (signed.error) throw signed.error;
         if (!signed.data?.session || !signed.data?.user)

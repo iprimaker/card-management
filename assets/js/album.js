@@ -1633,7 +1633,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       } else clearTimeout(signupRegistrationTimer);
     }
     function translatedError(e) {
-      return window.CARD_ERROR.message(e);
+      return window.CARD_CAPTCHA?.errorMessage(e) || window.CARD_ERROR.message(e);
     }
 
     let ownershipRequest = null;
@@ -3905,15 +3905,25 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           "新規登録手続きをしてから再送してください。";
         return;
       }
-      if (!db) return;
-      const { error } = await db.auth.resend({
-        type: "signup",
-        email,
-        options: { emailRedirectTo: authRedirect("confirm") },
-      });
-      $("auth-message").textContent = error
-        ? translatedError(error)
-        : "確認メールを再送しました。最新のメール内のリンクを開いてください。";
+      if (!db || $("resend").disabled) return;
+      const client = db;
+      const key = window.CARD_DB.key;
+      $("resend").disabled = true;
+      try {
+        const captcha = await window.CARD_CAPTCHA.options(key, $("resend"));
+        if (client !== db || pendingSignupEmail !== email) return;
+        const { error } = await client.auth.resend({
+          type: "signup",
+          email,
+          options: { emailRedirectTo: authRedirect("confirm"), ...captcha },
+        });
+        if (error) throw error;
+        $("auth-message").textContent = "確認メールを再送しました。最新のメール内のリンクを開いてください。";
+      } catch (error) {
+        $("auth-message").textContent = translatedError(error);
+      } finally {
+        $("resend").disabled = false;
+      }
     };
     $("login-tab").onclick = () => authMode("login");
     $("signup-tab").onclick = () => authMode("signup");
@@ -3987,9 +3997,12 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           email = data;
         }
         const loginClient = db;
+        const captcha = await window.CARD_CAPTCHA.options(window.CARD_DB.key, $("auth-submit"));
+        if (db !== loginClient) throw Error("ログイン画面を再度開いてください。");
         const { data, error } = await loginClient.auth.signInWithPassword({
           email,
           password: body.password,
+          options: captcha,
         });
         if (error) throw error;
         if (
@@ -4029,10 +4042,15 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       const reservationHash = [...new Uint8Array(bytes)]
         .map((b) => b.toString(16).padStart(2, "0"))
         .join("");
-      const { data, error } = await db.auth.signUp({
+      const signupClient = db;
+      const captcha = await window.CARD_CAPTCHA.options(window.CARD_DB.key, $("album-create"));
+      if (db !== signupClient || signupReservation?.reservation_token !== body.reservation_token)
+        throw Error("新規登録画面を再度開いてください。");
+      const { data, error } = await signupClient.auth.signUp({
         email: body.album_id.toLowerCase() + "@album.card-album.invalid",
         password: body.password,
         options: {
+          ...captcha,
           data: {
             nickname: body.nickname,
             album_registration_hash: reservationHash,
@@ -4056,7 +4074,10 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     }
     $("auth-form").onsubmit = async (event) => {
       event.preventDefault();
-      if (!db || !validateAuthForm()) return;
+      if (!db || $("auth-submit").disabled || !validateAuthForm()) return;
+      const password = $("password").value;
+      const identifier = $("email").value.normalize("NFKC").trim();
+      const remember = $("remember-session").checked;
       $("auth-submit").disabled = true;
       $("auth-message").textContent = "";
       try {
@@ -4068,16 +4089,15 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           startupReady = true;
           clearStartupRetry();
         }
-        const remember = $("remember-session").checked;
-        const identifier = $("email").value.normalize("NFKC").trim();
         const target = identifier.includes("@")
           ? "main"
           : window.CARD_DB.parse(identifier).database.key;
         if (target !== window.CARD_DB.key) {
           if ((await window.CARD_MAINTENANCE.check()).maintenance)
             throw Error("ただ今メンテナンス中です。");
-          await window.CARD_DB.signIn(identifier, $("password").value, {
+          await window.CARD_DB.signIn(identifier, password, {
             remember,
+            captchaAnchor: $("auth-submit"),
           });
           $("password").value = "";
           window.CARD_DB.navigate(target);
@@ -4086,12 +4106,12 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         albumSessionStorage.choose(remember);
         if (remember !== albumRememberSession) configureAlbumAuth(remember);
         const result = await albumAuth({
-          action: $("email").value.includes("@") ? "legacy" : "login",
+          action: identifier.includes("@") ? "legacy" : "login",
           album_id: identifier.includes("@")
             ? ""
             : window.CARD_DB.parse(identifier).id,
-          email: $("email").value.trim(),
-          password: $("password").value,
+          email: identifier,
+          password,
         });
         await applyAlbumSession(result);
         $("password").value = "";

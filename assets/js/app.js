@@ -360,7 +360,7 @@ window.APP_CONFIG = Object.freeze({
   const bundleURL = new URL(document.currentScript.src);
   const assetVersions = {
     "account-tools.js": "v182r39",
-    "album.js": "v182r37",
+    "album.js": "v182r40",
     "menu-motion.js": "v182r1",
     "archive.js": "v182r33",
     "common.js": "v182r37",
@@ -377,7 +377,7 @@ window.APP_CONFIG = Object.freeze({
     "album.css": "v182r39",
     "contact.css": "v182r1",
     "shared.css": "v182r1",
-    "db-shards.js": "v182r9",
+    "db-shards.js": "v182r40",
   };
   const moduleFiles = {
     "menu-motion.js": "menu-motion.js",
