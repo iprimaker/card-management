@@ -851,7 +851,7 @@
           });
         const active =
           Object.values(filters).filter(Boolean).length + ($("public-query").value.trim() ? 1 : 0);
-        $("public-filter-count").textContent = active ? `適用中 ${active}件` : "";
+        $("public-filter-count").textContent = active ? String(active) : "";
         $("public-tags").innerHTML =
           Object.entries(filters)
             .filter(([, v]) => v)

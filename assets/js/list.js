@@ -624,6 +624,12 @@
       heading.append(clear);
     }
     if (clear) {
+      if (field.classList.contains('catalog-search-field')) {
+        // Search has its own inline clear control, independent of generic field headings.
+        field.append(clear);
+        clear.textContent = '×';
+        clear.classList.add('catalog-query-clear');
+      }
       clear.classList.add('filter-state-clear');
       clear.setAttribute('aria-label', title.textContent.trim() + 'の絞り込みを解除');
     }
@@ -631,7 +637,7 @@
     badge.className = 'filter-state-badge';
     badge.textContent = '選択中';
     badge.hidden = true;
-    heading.insertBefore(badge, clear);
+    heading.insertBefore(badge, clear?.parentElement === heading ? clear : null);
     heading.classList.add('filter-state-heading');
     field.classList.add('filter-state-field');
     const state = {control, heading, title, badge, clear, publicKey};
@@ -647,7 +653,9 @@
       const {control, heading, title, badge, clear, publicKey} = state;
       const value = control.value.trim();
       const defaultValue = control.dataset.imageDefault ?? control.dataset.tradeDefault ?? '';
-      const selected = clear && !publicKey ? !clear.disabled : value !== defaultValue && value !== 'all';
+      const search = field.classList.contains('catalog-search-field');
+      const selected = search ? control.value.length > 0 : clear && !publicKey ? !clear.disabled : value !== defaultValue && value !== 'all';
+      if (search && clear && clear.disabled === selected) clear.disabled = !selected;
       const count = control.tagName === 'SELECT' && control.multiple
         ? [...control.selectedOptions].filter(option => option.value && option.value !== 'all').length : 1;
       const caption = count > 1 ? `選択中 ${count}件` : '選択中';
@@ -655,6 +663,10 @@
       if (badge.hidden === selected) badge.hidden = !selected;
       if (clear && clear.hidden === selected) clear.hidden = !selected;
       field.classList.toggle('filter-state-active', selected);
+      if (search) {
+        field.classList.remove('filter-state-wide');
+        continue;
+      }
       // Measure against a single grid column even when this field currently spans both.
       const grid = field.parentElement;
       const style = getComputedStyle(grid);
@@ -679,4 +691,71 @@
     subtree: true, childList: true, attributes: true, attributeFilter: ['disabled', 'selected', 'hidden'],
   });
   schedule();
+})();
+
+
+/* Catalog disclosures: animate the actual panel in both directions, with native
+   details semantics and a fixed summary beside the keyword field. This is
+   deliberately scoped to catalog lists (not collection/progress/other panels). */
+(() => {
+  const selector = '.catalog-search-layout > details';
+  const running = new WeakMap();
+  const properties = ['height', 'opacity', 'marginTop', 'paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'];
+  const snapshot = body => {
+    const style = getComputedStyle(body);
+    return Object.fromEntries(properties.map(key => [key, key === 'height' ? body.getBoundingClientRect().height + 'px' : style[key]]));
+  };
+  const zero = Object.fromEntries(properties.map(key => [key, key === 'opacity' ? '0' : '0px']));
+  function cancel(panel, state) {
+    if (!state) return;
+    state.animation?.cancel();
+    state.body.style.overflow = state.overflow;
+    running.delete(panel);
+    panel.removeAttribute('data-catalog-motion');
+  }
+  function finish(panel, state) {
+    if (running.get(panel) !== state) return;
+    if (!state.expanded) panel.open = false;
+    cancel(panel, state);
+  }
+  document.addEventListener('click', event => {
+    const summary = event.target.closest('.catalog-search-layout > details > summary');
+    if (!summary) return;
+    const panel = summary.parentElement;
+    const body = panel.querySelector(':scope > :is(.filter-content,.verse-disclosure)');
+    if (!body) return;
+    // Replace the older per-list reveal handlers, without changing filter events.
+    event.preventDefault();
+    event.stopPropagation();
+    const old = running.get(panel);
+    const expanded = !(old?.expanded ?? panel.open);
+    const from = panel.open ? snapshot(body) : zero;
+    cancel(panel, old);
+    body.hidden = false;
+    if (expanded) panel.open = true;
+    if (!body.animate || matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      panel.open = expanded;
+      return;
+    }
+    const to = expanded ? snapshot(body) : zero;
+    const state = { expanded, body, overflow: body.style.overflow, animation: null };
+    running.set(panel, state);
+    panel.dataset.catalogMotion = expanded ? 'opening' : 'closing';
+    body.style.overflow = 'hidden';
+    try {
+      state.animation = body.animate([from, to], {
+        duration: expanded ? 280 : 240,
+        easing: 'cubic-bezier(.22,.72,.25,1)',
+        fill: 'both',
+      });
+      state.animation.onfinish = () => finish(panel, state);
+    } catch {
+      finish(panel, state);
+    }
+  }, true);
+  // A series switch can close the native details programmatically.
+  document.addEventListener('toggle', event => {
+    const panel = event.target;
+    if (panel.matches?.(selector) && !panel.open) cancel(panel, running.get(panel));
+  }, true);
 })();
