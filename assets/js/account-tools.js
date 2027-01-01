@@ -251,6 +251,9 @@
         if (registrationLookupFlight) return registrationLookupFlight;
         registrationLookupFlight = Promise.allSettled([
           (async () => {
+            // The registration page does not initialize card visibility at
+            // startup. Load its existing public catalog reader only on demand.
+            if (!window.CARD_VISIBILITY) await loadModule("card-visibility.js");
             const visibility = window.CARD_VISIBILITY;
             if (!visibility) return;
             if (!visibility.cache()) await visibility.refresh();
