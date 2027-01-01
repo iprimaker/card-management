@@ -227,3 +227,41 @@ html body .catalog-search-layout .catalog-preset-reset + .album-preset-buttons {
 html body .catalog-search-layout > :is(#filter-panel,#all-filter-panel,#verse-filters,.public-filters):not([open]) { border-width: 0; padding: 0; margin: 0; }
 
 html body .catalog-search-layout > .catalog-search-field > :is(#query,#all-query,#verse-query,#public-query)[type="search"]:placeholder-shown { padding-right: 10px; }
+
+/* Compact active catalog conditions only. Trade and image-export filters are unaffected. */
+html body :is(#active-filters,#all-active-filters,#verse-active-filters,#public-tags) {
+  gap: 5px;
+  margin: -7px 0 9px;
+  min-height: 0;
+}
+html body :is(#active-filters,#all-active-filters,#verse-active-filters,#public-tags) > :is(.active-filters-label,.no-active-filters),
+html body :is(#active-filters,#all-active-filters,#verse-active-filters,#public-tags):not(:has(> .filter-chip)) {
+  display: none !important;
+}
+html body :is(#active-filters,#all-active-filters,#verse-active-filters,#public-tags) > .filter-chip {
+  box-sizing: border-box;
+  min-height: 28px !important;
+  height: auto !important;
+  padding: 3px 7px 3px 8px !important;
+  gap: 5px;
+  border-radius: 8px;
+  box-shadow: none;
+  font-size: 12px;
+  line-height: 1.3 !important;
+}
+html body :is(#active-filters,#all-active-filters,#verse-active-filters) > .filter-chip > span:first-child {
+  padding: 0 !important;
+  line-height: 1.3 !important;
+}
+html body :is(#active-filters,#all-active-filters,#verse-active-filters) > .filter-chip:is([data-remove-condition="series"],[data-all-clear="series"],[data-verse-clear="series"]) > span:first-child {
+  font-size: 0;
+}
+html body :is(#active-filters,#all-active-filters,#verse-active-filters) > .filter-chip:is([data-remove-condition="series"],[data-all-clear="series"],[data-verse-clear="series"]) > span:first-child > strong {
+  font-size: 12px;
+}
+html body :is(#active-filters,#all-active-filters,#verse-active-filters,#public-tags) > .filter-chip > :is(.filter-chip-close,span[aria-hidden="true"]) {
+  flex: 0 0 15px;
+  width: 15px;
+  height: 15px;
+  background: transparent;
+}
