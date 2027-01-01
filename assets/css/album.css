@@ -12562,6 +12562,57 @@ body.display-grayscale
   font-size: 10px;
   line-height: 1.9;
 }
+
+.registration-search-hint:where(.style-album, .style-album *) {
+  grid-column: 1 / -1;
+  justify-self: start;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 100%;
+  box-sizing: border-box;
+  margin: 0 0 7px;
+  padding: 6px 9px;
+  border: 1px solid #efe2eb;
+  border-radius: 6px;
+  background: #faf4f8;
+  color: #815b71;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1.6;
+  white-space: normal;
+}
+.registration-search-hint-icon:where(.style-album, .style-album *) {
+  position: relative;
+  flex: 0 0 12px;
+  width: 12px;
+  height: 12px;
+  color: #936b85;
+}
+.registration-search-hint-icon:where(.style-album, .style-album *)::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border: 1.4px solid currentColor;
+  border-radius: 50%;
+}
+.registration-search-hint-icon:where(.style-album, .style-album *)::after {
+  content: "";
+  position: absolute;
+  top: 7px;
+  left: 7px;
+  width: 5px;
+  height: 1.4px;
+  border-radius: 1px;
+  background: currentColor;
+  transform-origin: left center;
+  transform: rotate(45deg);
+}
+
 .registration-more:where(.style-album, .style-album *) {
   display: block;
   min-height: 42px;
