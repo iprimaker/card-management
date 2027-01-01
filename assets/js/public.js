@@ -857,7 +857,7 @@
             .filter(([, v]) => v)
             .map(
               ([key, value]) =>
-                `<button class="filter-chip" type="button" data-public-clear="${esc(key)}">${esc(fields().find(([k]) => k === key)?.[1] || ({ duplicate: "重複", favorite: "お気に入り", trade: "譲渡関係" }[key] || key))}：${esc(window.CARD_MULTI_FILTER.text(value, (choice) => ["duplicate", "favorite", "trade"].includes(key)
+                `<button class="filter-chip" type="button" data-public-clear="${esc(key)}">${key === "series" ? "" : esc(fields().find(([k]) => k === key)?.[1] || ({ duplicate: "重複", favorite: "お気に入り", trade: "譲渡関係" }[key] || key)) + "："}${esc(window.CARD_MULTI_FILTER.text(value, (choice) => ["duplicate", "favorite", "trade"].includes(key)
                   ? ({ duplicate: "重複あり", favorite: "☆ お気に入りのみ", trade: choice === "offer" ? "譲れるもの" : "求めるもの" }[key])
                   : window.CARD_UI.value(key, key === "series" ? chapterLabel(choice) : choice)))}<span aria-hidden="true">×</span></button>`,
             )
