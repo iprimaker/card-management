@@ -383,6 +383,8 @@ const catalogCss=read("assets/css/catalog-search-layout.css");
 const advanced=read("assets/js/advanced-settings.js");
 assert.match(catalogCss,/background-color: #fff !important/);
 assert.match(catalogCss,/\.catalog-query-clear/);
+assert.match(catalogCss,/summary::after \{ content: none; display: none; \}/);
+assert.doesNotMatch(catalogCss,/summary::after \{[^}]*rotate\(/);
 assert.match(advanced,/bar\.before\(row\)/);
 assert.match(advanced,/const keyword=panel\.closest\('\.catalog-search-layout'\)/);
 assert.match(album,/\? String\(entries\.length\)/);
