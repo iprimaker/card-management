@@ -233,6 +233,283 @@
         document.querySelector(".registration-stats").setAttribute("aria-busy", "false");
       }
 
+      // Exact historical catalog matches supplement the series-aware parser.
+      // Future entries need no separate list when their series or code is stated.
+      const registrationKnownNames = new Map(Object.entries({"アイドルチェッククール":["himitsu","verse-himitsu"],"アイドルチェッククールモカベージュ":["himitsu","verse-himitsu"],"アイドルチェックラブリー":["himitsu","verse-himitsu"],"アイドルチェックラブリーパステル":["himitsu","verse-himitsu"],"アイプリすきすき":["onegai","verse-onegai"],"アイプリすきすきレッド":["onegai","verse-onegai"],"アイプリバースラブマイミュージック":["himitsu","verse-himitsu"],"アイプリバースラブマイミュージックイエロー":["himitsu","verse-himitsu"],"アイプリバースロゼッション":["himitsu","verse-himitsu"],"アイプリバースロゼッションレッド":["himitsu","verse-himitsu"],"アイプリゆめゆめ":["onegai","verse-onegai"],"アイプリゆめゆめブルー":["onegai","verse-onegai"],"アクティブダンス":["verse-primagi"],"アクティブダンスイエロー":["onegai","verse-onegai","verse-primagi"],"アニマルバズリウムパンサー":["himitsu","verse-himitsu"],"アニマルバズリウムパンサービビッド":["himitsu","verse-himitsu"],"アニマルロックピンク":["himitsu","verse-himitsu"],"あめぽつぽつ":["himitsu","verse-himitsu"],"あめぽつぽつゆうやけオレンジ":["himitsu","verse-himitsu"],"アメリカンダイナー":["onegai","verse-onegai","verse-primagi"],"イースターフリル":["onegai","verse-onegai"],"イースターフリルグリーン":["onegai","verse-onegai"],"インフルブルームあじさいブルー":["himitsu","verse-himitsu"],"インフルブルームあじさいホワイト":["himitsu","verse-himitsu"],"ウィンタースノー":["himitsu","verse-himitsu"],"ウィンターパープルバタフライ":["himitsu","verse-himitsu"],"ウィンターファンタジースノー":["onegai","verse-onegai"],"ウィンターファンタジーフラワー":["onegai","verse-onegai"],"うらないし":["himitsu","verse-himitsu"],"うらないしピンク":["himitsu","verse-himitsu"],"エターナルアイプリ":["himitsu","verse-himitsu"],"エターナルアイプリさくらピンク":["verse-himitsu"],"エターナルアニマルビビアンチィ":["himitsu"],"エターナルアニマルビビアンチィフローラ":["himitsu","verse-himitsu"],"エターナルジュエルシークレットフレンズ∞":["himitsu","verse-himitsu"],"エターナルジュエルブルーピンク":["himitsu","verse-himitsu"],"エターナルスペースジャンピンロケットクール":["himitsu","verse-himitsu"],"エターナルスペースジャンピンロケットクールレッド":["himitsu","verse-himitsu"],"エターナルスペースジャンピンロケットラブリー":["himitsu","verse-himitsu"],"エターナルスペースジャンピンロケットラブリーパープル":["himitsu","verse-himitsu"],"エターナルフラワールミナスフローラ":["himitsu"],"エターナルフラワールミナスフローラノーブル":["himitsu","verse-himitsu"],"エプロンブーケパステルグリーン":["verse-onegai"],"エプロンブーケライトピンク":["onegai","verse-onegai"],"エプロンブーケレトロ":["verse-onegai"],"エレガントクリスタルホワイトブルー":["verse-onegai"],"エレガントクリスタルミント":["onegai","verse-onegai"],"エレガントクリスタルレッド":["verse-onegai"],"エレガントジュエル":["verse-himitsu","verse-primagi"],"エレガントジュエルオレンジ":["himitsu","verse-himitsu"],"エレガントジュエルグリーン":["himitsu","verse-himitsu"],"エレガントジュエルピンク":["verse-himitsu"],"エンジェルアイス":["onegai","verse-onegai","verse-primagi"],"エンジェルスポーツ":["onegai","verse-onegai"],"エンジェルスポーツイエロー":["onegai","verse-onegai"],"エンジェルバブル":["verse-himitsu","verse-primagi"],"エンジェルバブルパープル":["verse-onegai"],"オーロラスノーグランプリ":["himitsu","verse-himitsu"],"オーロラスノーグランプリプレミアム":["himitsu","verse-himitsu"],"おしょうがつミント":["himitsu","verse-himitsu"],"おとぎばなしかぐやひめ":["himitsu","verse-himitsu"],"おとぎばなしかぐやひめレッド":["onegai","verse-onegai"],"おとぎばなししらゆきひめ":["himitsu","verse-himitsu"],"おとぎばなししらゆきひめホワイト":["himitsu","verse-himitsu"],"おとぎばなしシンデレラ":["himitsu","verse-himitsu"],"おとぎばなしシンデレラグリーン":["himitsu","verse-himitsu"],"おとぎばなしワンダーランド":["himitsu","verse-himitsu"],"おとぎばなしワンダーランドピンク":["himitsu","verse-himitsu"],"おとめざみつきブルー":["himitsu","verse-himitsu"],"オフショルニット":["onegai","verse-onegai","verse-primagi"],"ガーデンラビット":["onegai","verse-onegai"],"ガーデンラビットのはらグリーン":["onegai","verse-onegai"],"ガーリーニット":["onegai","verse-onegai","verse-primagi"],"ガーリーニットイエロー":["onegai","verse-onegai","verse-primagi"],"ガーリーニットホワイト":["onegai","verse-onegai","verse-primagi"],"カラフルシャインブラック":["verse-himitsu"],"カラフルシャインレッド":["himitsu","verse-himitsu"],"カルテットスターバズリウムハート":["himitsu","verse-himitsu"],"カルテットスターバズリウムハートピンク":["himitsu","verse-himitsu"],"カルテットレジェンド":["himitsu","verse-himitsu"],"カルテットレジェンドピンク":["himitsu","verse-himitsu"],"カワイイあめちゃん":["himitsu","verse-himitsu"],"カワイイあめちゃんげんきオレンジ":["himitsu","verse-himitsu"],"カワイイあめちゃんポップ":["verse-himitsu"],"ギフトリボン":["himitsu","onegai","verse-himitsu"],"ギフトリボンゴールド":["himitsu","verse-himitsu"],"きぼうのクリスタルバズリウム":["onegai","verse-onegai"],"きぼうのクリスタルバズリウムコズミック":["verse-onegai"],"きぼうのクリスタルバズリウムミント":["onegai","verse-onegai"],"きらきらくらげオレンジ":["himitsu","verse-himitsu"],"きらきらくらげラブリー":["verse-onegai"],"きらきらくらげレッド":["himitsu","verse-himitsu"],"キルティングハートカーデ":["onegai","verse-onegai","verse-primagi"],"キルティングハートカーデメロン":["onegai","verse-onegai","verse-primagi"],"ギンガムジャンパー":["verse-primagi"],"ギンガムジャンパーグリーン":["onegai","verse-onegai","verse-primagi"],"クラシックライブラリー":["himitsu","verse-himitsu"],"クラシックライブラリークール":["onegai","verse-onegai"],"グレースドット":["verse-primagi"],"グレースドットレッド":["onegai","verse-onegai","verse-primagi"],"げんきチェック":["verse-primagi"],"げんきチェックテディベアブラウン":["onegai","verse-onegai","verse-primagi"],"ゴーストゴシックブラック":["onegai","verse-onegai"],"こあくまロック":["himitsu","verse-himitsu"],"こあくまロックグリーンパープル":["verse-himitsu"],"ゴシックフレアピンク":["onegai","verse-onegai"],"ゴシックベアパープル":["himitsu","verse-himitsu"],"ゴシックベアブルー":["himitsu","verse-himitsu"],"サイバーストリートホワイト":["onegai","verse-onegai"],"サニースカイ":["himitsu","verse-himitsu"],"シークレット":["onegai"],"シーサイドフェスしんかいブルー":["onegai","verse-onegai"],"シーサイドフェスホワイト":["onegai","verse-onegai"],"シールぺったんチアトゥインクル":["onegai","verse-onegai"],"シールぺったんチアハッピー":["verse-onegai"],"シールぺったんチアホワイトブルー":["onegai","verse-onegai"],"シャイニービジュー":["himitsu","verse-himitsu"],"ジューシーサマーパープル":["onegai","verse-onegai"],"ジュエルバズリウムサファイア":["himitsu","verse-himitsu"],"ジュエルバズリウムサファイアピュアホワイト":["verse-himitsu"],"ジュエルバズリウムルビー":["himitsu","verse-himitsu"],"ジュエルバズリウムルビーイエロー":["himitsu","verse-himitsu"],"ジュエルバズリウムルビーピュアホワイト":["verse-himitsu"],"じょうねつゴシックバズリウム":["onegai","verse-onegai"],"じょうねつゴシックバズリウムコズミック":["verse-onegai"],"ショルダーフリル":["verse-primagi"],"ショルダーフリルベリーぺリー":["onegai","verse-onegai"],"しらゆきひめ":["verse-primagi"],"シンデレラ":["verse-primagi"],"スイートいちご":["onegai","verse-onegai"],"スイートいちごグリーン":["onegai","verse-onegai"],"すきすきハートバズリウム":["onegai","verse-onegai"],"すきすきハートバズリウムあおいブルー":["onegai","verse-onegai"],"すきすきハートバズリウムパープル":["onegai","verse-onegai"],"すきすきハートバズリウムピュアピンク":["verse-onegai"],"すきすきハートバズリウムピンクブルー":["onegai","verse-onegai"],"すきのクリスタルいのりピンク":["onegai","verse-onegai"],"スクールチェックネイビー":["himitsu","verse-himitsu"],"スクールメイツラブリー":["himitsu","verse-himitsu"],"スクールメイツラブリーコズミック":["verse-himitsu"],"スターカウガール":["himitsu","verse-himitsu"],"スターカウガールブラウン":["himitsu","verse-himitsu"],"スターリースカイ":["himitsu","verse-himitsu"],"スペースダイナー":["himitsu","verse-himitsu"],"スペースダイナーミント":["himitsu","verse-himitsu"],"スペースバズリウムギャラクシー":["himitsu","verse-himitsu"],"スペースバズリウムギャラクシーレッド":["himitsu","verse-himitsu"],"スペースバズリウムスターズメモリー":["verse-himitsu"],"スペースバズリウムプラネット":["himitsu","verse-himitsu"],"スペースバズリウムプラネットミント":["verse-himitsu"],"スペシャルクリスマスピンク":["himitsu","verse-himitsu"],"スポーティバレエコア":["himitsu","verse-himitsu"],"スポーティバレエコアブルー":["himitsu","verse-himitsu"],"スマイルハートバズリウム ディアクラウン":["verse-onegai"],"スマイルハートバズリウムブルー":["onegai","verse-onegai"],"セーラーカジュアルパープル":["himitsu","verse-himitsu"],"たなばたおねがい":["onegai","verse-onegai"],"たなばたおねがいパステル":["onegai","verse-onegai"],"たなばたおねがいミント":["onegai","verse-onegai"],"チェックセットアップ":["verse-primagi"],"チェックセットアップピンク":["onegai","verse-onegai","verse-primagi"],"ツートンジャケット":["onegai","verse-onegai","verse-primagi"],"デザートフェスイエロー":["onegai","verse-onegai"],"デザートフェスグリーン":["onegai","verse-onegai"],"デザートフェスパープル":["onegai","verse-onegai"],"デザートフェスピンク":["onegai","verse-onegai"],"デザートフェスブルー":["onegai","verse-onegai"],"デザートフェスレッド":["onegai","verse-onegai"],"ドーナツパティシエール":["himitsu","verse-himitsu"],"ドーナツパティシエールパープル":["himitsu","verse-himitsu"],"トゥインクルスター":["himitsu","verse-himitsu"],"トキメキトゥインクルグリーン":["onegai","verse-onegai"],"トキメキトゥインクルパープル":["verse-onegai"],"トキメキトゥインクルミックス":["onegai","verse-onegai"],"ときめきハロウィンローズレッド":["verse-onegai"],"トランプレディ":["verse-onegai"],"トランプレディホワイト":["verse-onegai"],"トレジャーパイレーツ":["onegai","verse-onegai"],"トレジャーパイレーツイエロー":["onegai","verse-onegai"],"トレジャーパイレーツピンク":["onegai","verse-onegai"],"ドレッシーシャツ":["onegai","verse-onegai","verse-primagi"],"とんがりぼうしまほうつかい":["verse-onegai"],"とんがりぼうしまほうつかいネイビー":["verse-onegai"],"とんがりぼうしまほうつかいピンク":["verse-onegai"],"ネオンハードチェック":["onegai","verse-onegai","verse-primagi"],"ハードチェック":["verse-primagi"],"ハートプリントプルオーバー":["onegai","verse-onegai","verse-primagi"],"ハートメロディ":["himitsu","verse-himitsu"],"ハートメロディゴールドシルバー":["himitsu","verse-himitsu"],"ハーバリウム":["himitsu","verse-himitsu"],"ハーバリウムピンク":["himitsu","verse-himitsu"],"パステルパッチワーク":["verse-onegai"],"パステルパッチワークピンク":["onegai","verse-onegai"],"パステルマカロン":["verse-primagi"],"パステルマカロンオレンジ":["onegai","verse-onegai","verse-primagi"],"バタフライマジック":["himitsu","verse-himitsu"],"バタフライマジックキュート":["himitsu","verse-himitsu"],"はつねミクコーデ":["himitsu","verse-himitsu"],"ハッピーチアパープル":["himitsu","verse-himitsu"],"バルーンフェスイエロー":["onegai","verse-onegai"],"バルーンフェスいのりピンク":["onegai","verse-onegai"],"パレードバズリウムホワイト":["verse-onegai"],"バレンタインクラシック":["onegai","verse-onegai","verse-primagi"],"バレンタインレターパープル":["himitsu","verse-himitsu"],"パンキッシュペンギン":["himitsu","verse-himitsu"],"パンキッシュペンギンホワイト":["himitsu","verse-himitsu"],"パンキッシュペンギンレッド":["himitsu","verse-himitsu"],"パンプキンハロウィンネオン":["verse-onegai"],"ビーチマリン":["onegai","verse-onegai"],"ビーチマリンスカイ":["onegai","verse-onegai"],"ひみつのアイプリ":["himitsu"],"ひみつのクリスマスイエロー":["himitsu","verse-himitsu"],"ひみつのはつねミクコーデ":["verse-himitsu"],"ピュアハートバズリウムプリズムストーン":["verse-onegai"],"ピュアパレードバズリウム":["onegai","verse-onegai"],"ピュアパレードバズリウムパープル":["onegai","verse-onegai"],"ぴょんぴょんうさぎ":["himitsu","verse-himitsu"],"ぴょんぴょんうさぎファンシー":["himitsu","verse-himitsu"],"ビリーブマーチブラックピンク":["verse-onegai"],"ビリーブマーチレッド":["verse-onegai"],"ファンタジースノー":["himitsu","verse-himitsu"],"ファンタジーハート":["himitsu","verse-himitsu"],"ファンタジームーン":["himitsu","verse-himitsu"],"ファンタジーリング":["himitsu","verse-himitsu"],"フィーバーエンジェル":["himitsu","verse-himitsu"],"フィーバーエンジェルパープル":["verse-himitsu"],"フェザーグランプリクールピンク":["himitsu","verse-himitsu"],"フォーチュおやすみ":["onegai","verse-onegai"],"フォーチュンコスメタロット":["himitsu","verse-himitsu"],"ふっくらパン":["onegai","verse-onegai"],"ふっくらパンチョコ":["onegai","verse-onegai"],"フラワーバズリウムカンパニュラ":["himitsu","verse-himitsu"],"フラワーバズリウムカンパニュラピンク":["himitsu","verse-himitsu"],"フラワーブーケオレンジ":["onegai","verse-onegai"],"フラワーブーケピンク":["onegai","verse-onegai"],"フラワーペイント":["himitsu","verse-himitsu"],"フラワーマーチバズリウム":["himitsu","verse-himitsu","verse-onegai"],"フラワーマーチバズリウムシークレットフレンズ∞":["himitsu","verse-himitsu"],"フラワーマーチバズリウムブルー":["himitsu","verse-himitsu"],"フラワーマーチプリンセスバズリウム":["himitsu","verse-himitsu"],"フラワーマーチプリンセスバズリウムひみつ":["verse-himitsu"],"フラワーマーチプリンセスバズリウムピンク":["himitsu","verse-himitsu"],"フラワーメモリー":["himitsu","verse-himitsu"],"フラワーメモリーピンク":["verse-himitsu"],"プリうさおでかけ":["himitsu","verse-himitsu"],"プリうさおでかけブルー":["himitsu","verse-himitsu"],"プリズムハートパープル":["onegai","verse-onegai"],"プリズムハートピンク":["onegai","verse-onegai"],"プリズムハートブルー":["onegai","verse-onegai"],"プリンセスアイプリバズリウム":["himitsu","verse-himitsu"],"プリンセスアイプリバズリウムピンク":["himitsu","verse-himitsu"],"プリンセスアイプリバズリウムブルー":["himitsu","verse-himitsu"],"プリンセスバズリウムナイトブルー":["verse-himitsu"],"プリンセスバズリウムハートイエロー":["himitsu","verse-himitsu"],"プリンセスバズリウムポッピンドリーミン":["himitsu","verse-himitsu"],"プリンセスバズリウムムーンミルキーパープル":["himitsu","verse-himitsu"],"ブルーソーダ":["onegai","verse-onegai"],"ぷるるんゼリーイエロー":["verse-onegai"],"フレッシュフラワー":["verse-primagi"],"フレッシュフラワーピンク":["onegai","verse-onegai","verse-primagi"],"フレッシュレモンパープル":["verse-himitsu"],"フレッシュレモンゆめかわ":["himitsu","verse-himitsu"],"フレッシュレモンゆめかわブルー":["verse-onegai"],"フレンチチェックブルー":["himitsu","verse-himitsu"],"フレンドスターグランプリパステル":["himitsu","verse-himitsu"],"ふわもこパンダ":["onegai","verse-onegai"],"ふわもこパンダスカイブルー":["onegai","verse-onegai"],"ベリキューデニム":["himitsu","verse-himitsu"],"ベリキューデニムラブ":["himitsu","verse-himitsu"],"ベリキューデニムラブパープル":["himitsu","verse-himitsu"],"ほしぞらのまほうつかいブラック":["himitsu","verse-himitsu"],"ほしぞらのまほうつかいブルー":["himitsu","verse-himitsu"],"ほしのゆうびんやさん":["onegai","verse-onegai"],"ほしのゆうびんやさんイエロー":["onegai","verse-onegai"],"ポッピンハートバズリウム":["himitsu","verse-himitsu","verse-onegai"],"ポッピンハートバズリウムシークレットフレンズ∞":["himitsu","verse-himitsu"],"ポッピンハートバズリウムネオン":["verse-onegai"],"ポッピンハートバズリウムブルー":["himitsu","verse-himitsu"],"ポップンマシュマロ":["onegai","verse-onegai"],"ポップンマシュマロいちごチョコ":["onegai","verse-onegai"],"ポップンマシュマロピンク":["onegai","verse-onegai"],"マーチングブリティッシュ":["onegai","verse-onegai","verse-primagi"],"マーメイドグランプリパープル":["himitsu","verse-himitsu"],"マジカルカラット":["himitsu","verse-himitsu"],"マジカルカラットゴールド":["himitsu","verse-himitsu"],"マジカルミラクル":["onegai","verse-onegai"],"マジカルミラクルゴシックピンク":["onegai","verse-onegai"],"マジカルミラクルライトブルー":["onegai","verse-onegai"],"マジシャンキャット":["himitsu","verse-himitsu"],"マジシャンキャットイエロー":["himitsu","verse-himitsu"],"ミステリーファントム":["onegai","verse-onegai"],"ミステリーファントムエメラルド":["onegai","verse-onegai"],"ミステリーファントムホワイト":["onegai","verse-onegai"],"ミステリアスバタフライ":["onegai","verse-onegai"],"ミステリアスバタフライレッド":["onegai","verse-onegai"],"ミラクルダイヤモンド":["onegai","verse-onegai"],"ミラクルムーンバズリウム":["himitsu","verse-himitsu","verse-onegai"],"ミラクルムーンバズリウムシークレットフレンズ∞":["himitsu","verse-himitsu"],"ミラクルムーンバズリウムネオン":["verse-onegai"],"ミラクルムーンバズリウムピンク":["himitsu","verse-himitsu"],"ミルキーウェイ":["himitsu","verse-himitsu"],"ミルキーウェイピンク":["himitsu","verse-himitsu"],"メモリアルクロック":["onegai","verse-onegai"],"メモリアルクロックパープル":["onegai","verse-onegai"],"メルヘンフェスパープル":["onegai","verse-onegai"],"メルヘンフェスレッド":["onegai","verse-onegai"],"メロディバズリウムアンサンブルミルキーブルー":["himitsu","verse-himitsu"],"やきたてクッキー":["onegai","verse-onegai"],"やきたてクッキーいちごミルク":["onegai","verse-onegai"],"ゆうきのフラワーバズリウム":["onegai","verse-onegai"],"ゆうきのフラワーバズリウムぐみグリーン":["onegai","verse-onegai"],"ゆうきのフラワーバズリウムブルー":["onegai","verse-onegai"],"ゆうきのフラワーバズリウムレイニーパープル":["verse-onegai"],"ゆうじょうさくらツイン グリーン":["verse-himitsu"],"ゆうじょうスイーツバズリウム":["onegai","verse-onegai"],"ゆうじょうスイーツバズリウムおりびあイエロー":["onegai","verse-onegai"],"ゆうじょうスイーツバズリウムレイニーパープル":["verse-onegai"],"ゆうじょうスイーツバズリウムレッド":["onegai","verse-onegai"],"ゆきうさぎケープアイスブルー":["himitsu","verse-himitsu"],"ゆきうさぎケープミルキーピンク":["himitsu","verse-himitsu"],"ゆめかわレインボー":["onegai","verse-onegai"],"ゆめかわレインボーナイト":["verse-onegai"],"ゆめみるリカちゃんピンクドレス":["himitsu","verse-himitsu"],"ゆめみるリカちゃんブルードレス":["himitsu","verse-himitsu"],"ゆめみるリカちゃんホワイトドレス":["himitsu","verse-himitsu"],"ゆめゆめスターバズリウム":["onegai","verse-onegai"],"ゆめゆめスターバズリウムいのりピンク":["onegai","verse-onegai"],"ゆめゆめスターバズリウムピュアブルー":["verse-onegai"],"ラブリーマーガレット":["onegai","verse-onegai"],"ラブリーマーガレットイエロー":["onegai","verse-onegai"],"リカちゃんシャイニングブルードレス":["himitsu","verse-himitsu"],"リカちゃんフラワードレス":["himitsu","verse-himitsu"],"リトルフェアリー":["himitsu","verse-himitsu"],"リトルフェアリーパープル":["verse-himitsu"],"リボンアイドルパステル":["onegai","verse-onegai"],"リボンバレリーナオーロラピンク":["onegai","verse-onegai"],"リボンバレリーナしんかいネイビー":["onegai","verse-onegai"],"レインボースカイ":["himitsu","verse-himitsu"],"レトロガール":["verse-primagi"],"レトロガールカナリア":["onegai","verse-onegai","verse-primagi"],"ロイヤルフェザー":["onegai","verse-onegai"],"ロイヤルフェザーピンク":["onegai","verse-onegai"],"ロマンスシャンデリア":["himitsu","verse-himitsu"],"ロマンスシャンデリアブラック":["verse-onegai"],"ロマンスルージュ":["himitsu","verse-himitsu"],"ロマンスルージュピンク":["himitsu","verse-himitsu"],"ロマンチックリボンリボン":["himitsu","verse-himitsu"],"ロマンチックリボンリボンピュアホワイト":["himitsu","verse-himitsu"],"わくわくベーカリー":["himitsu","verse-himitsu"],"わくわくベーカリーレッド":["onegai","verse-onegai"],"ワッペンデニム":["onegai","verse-onegai","verse-primagi"],"ワッペンパーカー":["onegai","verse-onegai","verse-primagi"],"ワンダーランドピンク":["verse-primagi"],"ワンダーランドブルー":["onegai","verse-onegai","verse-primagi"],"わんわん アリ・リオ コーデ":["himitsu","verse-himitsu"]}));
+
+      const registrationLiveNames = new Map();
+      let registrationLookupFlight;
+      function cacheRegistrationName(name, scope) {
+        if (!name || !scope) return;
+        const scopes = registrationLiveNames.get(name) || [];
+        if (!scopes.includes(scope)) registrationLiveNames.set(name, [...scopes, scope]);
+      }
+      // Ambiguous future entries can resolve against the existing public catalog
+      // caches when opened. No extra request is made for historical or explicitly
+      // scoped entries, and a failed lookup never prevents reading the feed.
+      function loadRegistrationNames() {
+        if (registrationLookupFlight) return registrationLookupFlight;
+        registrationLookupFlight = Promise.allSettled([
+          (async () => {
+            // The registration page does not initialize card visibility at
+            // startup. Load its existing public catalog reader only on demand.
+            if (!window.CARD_VISIBILITY) await loadModule("card-visibility.js");
+            const visibility = window.CARD_VISIBILITY;
+            if (!visibility) return;
+            if (!visibility.cache()) await visibility.refresh();
+            for (const card of visibility.cache()?.cards || []) {
+              const scope = card.game === "aikatsu" ? "aikatsu"
+                : card.game === "aipri" && ["onegai", "おねがい"].includes(card.family) ? "onegai"
+                : card.game === "aipri" && ["himitsu", "ひみつ"].includes(card.family) ? "himitsu" : "";
+              cacheRegistrationName(card.name, scope);
+            }
+          })(),
+          ...["onegai", "himitsu"].map(async family => {
+            const catalog = window.CARD_VERSE_CATALOG;
+            if (!catalog || !db) return;
+            const data = catalog.peek(family) || await catalog.load(db, { family });
+            for (const coordinate of data?.coordinates || []) {
+              if (coordinate.family === family)
+                cacheRegistrationName(coordinate.name, "verse-" + family);
+            }
+          }),
+        ]);
+        return registrationLookupFlight;
+      }
+
+      function registrationScope(label, coordinate) {
+        const onegai = /おねがい/.test(label);
+        const himitsu = /ひみつのアイプリ|ひみつ\s*\d+弾/.test(label);
+        if (onegai && himitsu) return "";
+        if (/ワッチャプリマジ|プリマジ/.test(label)) return "verse-primagi";
+        if (/アイカツ[！!]?アンコール/.test(label)) return "aikatsu";
+        if (/アイカツアカデミー/.test(label)) return "all-academy";
+        if (/アイカツプラネット/.test(label)) return "all-planet";
+        if (/アイカツオンパレード/.test(label)) return "all-onparade";
+        if (/アイカツフレンズ/.test(label)) return "all-friends";
+        if (/アイカツスターズ/.test(label)) return "all-stars";
+        if (/アイカツ[！!]/.test(label)) return "all-cardlist";
+        if (onegai) return coordinate ? "verse-onegai" : "onegai";
+        if (himitsu) return coordinate ? "verse-himitsu" : "himitsu";
+        return "";
+      }
+
+      function appendRegistrationName(target, name, scope, keyword = name) {
+        if (!scope || !keyword.trim() || !name.trim()) {
+          target.append(name);
+          return;
+        }
+        const url = new URL(rootURL);
+        url.searchParams.set("view", "browse");
+        url.searchParams.set("type", scope);
+        url.searchParams.set("q", keyword.trim());
+        const link = document.createElement("a");
+        link.href = url.href;
+        link.textContent = name;
+        link.style.setProperty("color", "inherit", "important");
+        link.style.setProperty("text-decoration", "none", "important");
+        link.style.setProperty("font", "inherit", "important");
+        link.style.setProperty("background", "transparent", "important");
+        link.style.setProperty("padding", "0", "important");
+        link.style.setProperty("border", "0", "important");
+        link.style.cursor = "pointer";
+        target.append(link);
+      }
+
+      function registrationCodeScope(code, mode) {
+        const upper = code.normalize("NFKC").toUpperCase();
+        if (/^(?:E\d*|EP|TEST)-/.test(upper)) return "aikatsu";
+        if (/^APR/.test(upper)) return mode === "card" ? "himitsu" : "verse-himitsu";
+        if (/^(?:V\d|APF)/.test(upper)) return "verse-himitsu";
+        if (/^OAF/.test(upper)) return "verse-onegai";
+        if (/^(?:OA|OP|OG|OM|OTOY)/.test(upper))
+          return mode === "coordinate" ? "verse-onegai" : "onegai";
+        if (/^(?:AP|G\d|M\d|R\d)/.test(upper))
+          return mode === "coordinate" ? "verse-himitsu" : "himitsu";
+        return "";
+      }
+
+      function registrationNameScope(name, scope, mode, code = "") {
+        const codeScope = code && registrationCodeScope(code, mode);
+        if (codeScope) {
+          if (scope && mode === "card" && !scope.startsWith("verse-")) return scope;
+          // A card code can also describe a chance coordinate: the explicit
+          // coordinate scope wins unless the code itself identifies the verse.
+          if (scope?.startsWith("verse-") && mode === "coordinate" &&
+              !/^(?:APR|V\d|OAF|APF)/i.test(code)) return scope;
+          return codeScope;
+        }
+        let known = (!scope && registrationLiveNames.get(name)) || registrationKnownNames.get(name) || [];
+        if (mode === "coordinate") known = known.filter(s => s.startsWith("verse-") && (s !== "verse-primagi" || scope === s));
+        if (mode === "card") known = known.filter(s => !s.startsWith("verse-"));
+        if (scope && (known.length === 0 || known.includes(scope))) return scope;
+        return known.length === 1 ? known[0] : "";
+      }
+
+      function renderRegistrationLine(paragraph, line, context) {
+        const trimmed = line.trim();
+        // A feed detail can contain hundreds of newline-separated rows.
+        // Preserve the exact text, including whitespace and line breaks.
+        if (!trimmed) { paragraph.append(line); return; }
+        if (/^【構成パーツ】/.test(trimmed)) {
+          context.parts = true;
+          paragraph.append(line);
+          return;
+        }
+        if (/^【フルコーデ\s*[／/]/.test(trimmed)) {
+          context.parts = false;
+          context.mode = "coordinate";
+          paragraph.append(line);
+          return;
+        }
+        const section = trimmed.match(/^(?:【)?((?:ひみつのアイプリ|おねがいアイプリ)(?:バース)?|ワッチャプリマジ[！!]?)\s*(?:[：:]\s*\d+種(?:類)?|（\d+種(?:類)?）|】|[：:])?(?:】)?$/);
+        if (section) {
+          context.scope = registrationScope(section[1], /バース/.test(section[1]) || context.mode === "coordinate");
+          if (/バース|プリマジ/.test(section[1])) context.mode = "coordinate";
+          context.parts = false;
+          paragraph.append(line);
+          return;
+        }
+        if (/^【[^】]*】(?:（[^）]*）)?$/.test(trimmed) || /^【【.*】】$/.test(trimmed) || context.parts) {
+          paragraph.append(line);
+          return;
+        }
+        if (line.includes("　／　")) {
+          for (const segment of line.split(/(　／　)/)) {
+            if (segment === "　／　") paragraph.append(segment);
+            else renderRegistrationLine(paragraph, segment, context);
+          }
+          return;
+        }
+
+        // Keep bullets, codes, suffixes, prose and descriptions unchanged.
+        const leading = line.match(/^\s*(?:[・●○]\s*)?/)[0];
+        const trailing = line.match(/\s*$/)[0];
+        let body = line.slice(leading.length, line.length - trailing.length || line.length);
+        paragraph.append(leading);
+        let scope = context.scope;
+        let mode = context.mode;
+        const prefix = body.match(/^((?:ひみつのアイプリ|おねがいアイプリ)(?:バース)?(?:\s*[0-9０-９]+だん)?[：:]\s*)(.+)$/);
+        if (prefix) {
+          scope = registrationScope(prefix[1], /バース/.test(prefix[1]) || mode === "coordinate");
+          paragraph.append(prefix[1]);
+          body = prefix[2];
+        }
+        if (mode === "mixed") {
+          if (/裏面画像|カード画像/.test(body)) mode = "card";
+          else if (/コーデ画像|構成パーツ|パーツ情報|一覧画像|OA\d+-\d+[〜～]/.test(body)) mode = "coordinate";
+          if (mode !== "mixed") scope = registrationScope(context.title, mode === "coordinate");
+        }
+        const codeMatch = body.match(/^((?:(?:[A-Z][A-Z0-9０-９]*[-‐‑–—―][A-Z0-9０-９_-]+)|SP))(?:(\s+|[：:]\s*)(.+))?$/i);
+        let code = "";
+        if (codeMatch) {
+          code = codeMatch[1];
+          if (!codeMatch[3]) {
+            appendRegistrationName(paragraph, code, registrationNameScope("", scope, mode, code),
+              code.replace(/_(?:N|R|PR|ER|CP|SP)(?:_P\d+)?$/i, ""));
+            paragraph.append(trailing);
+            return;
+          }
+          paragraph.append(code, codeMatch[2]);
+          body = codeMatch[3];
+        }
+        const part = body.match(/^(.+?)(（\d+部位登録）.*)$/);
+        if (part) {
+          appendRegistrationName(paragraph, part[1], registrationNameScope(part[1], scope, "coordinate", code));
+          paragraph.append(part[2], trailing);
+          return;
+        }
+
+        // Mixed entries can explicitly name each item with its own code.
+        // This also works for future names not present in the historical index.
+        if (mode === "mixed" || mode === "coordinate" || mode === "card") {
+          const list = /(?:^|[・／、])([^・／、（）]+?)（((?:[A-Z][A-Z0-9]*-\d+[A-Z0-9_-]*)(?:[〜～]\d+)?）)/gi;
+          const matches = [...body.matchAll(list)];
+          if (matches.length) {
+            let pos = 0, linked = false;
+            for (const m of matches) {
+              const name = m[1];
+              const rawCode = m[2].slice(0, -1);
+              const itemMode = /[〜～]|^OAF|^V\d/.test(rawCode) ? "coordinate" : mode;
+              const resolved = registrationNameScope(name, scope, itemMode, rawCode.split(/[〜～]/)[0]);
+              if (!resolved) continue;
+              const start = m.index + m[0].indexOf(name);
+              paragraph.append(body.slice(pos, start));
+              appendRegistrationName(paragraph, name, resolved);
+              pos = start + name.length;
+              linked = true;
+            }
+            if (linked) {
+              paragraph.append(body.slice(pos), trailing);
+              return;
+            }
+          }
+        }
+
+        // Exact catalog names in compound historical sentences. Match complete
+        // names from the beginning or a list separator; never link substrings
+        // of a longer, unrelated name.
+        function appendKnownCompound(text) {
+          const candidates = [...new Set([...registrationKnownNames.keys(), ...(!scope ? registrationLiveNames.keys() : [])])]
+            .filter(name => text.includes(name))
+            .sort((a, b) => b.length - a.length);
+          let position = 0, found = false;
+          while (position < text.length) {
+            let best = null;
+            for (const name of candidates) {
+              let index = text.indexOf(name, position);
+              while (index !== -1) {
+                const before = text.slice(0, index);
+                const after = text.slice(index + name.length);
+                const boundaryBefore = index === 0 || /[・／、：:\s]$/.test(before);
+                const boundaryAfter = !after || /^(?:（|［|[・／、]|の(?:裏面画像|一覧画像|コーデ画像|カード画像|構成|レアリティ)|を(?:登録|追加|更新|修正))/.test(after);
+                if (boundaryBefore && boundaryAfter) {
+                  const afterCode = after.match(/^（([A-Z]+\d*(?:-[A-Z0-9]+)+)/i)?.[1] || "";
+                  const resolved = registrationNameScope(name, scope, mode, afterCode);
+                  if (resolved && (!best || index < best.index || (index === best.index && name.length > best.name.length)))
+                    best = { index, name, scope: resolved };
+                  break;
+                }
+                index = text.indexOf(name, index + 1);
+              }
+            }
+            if (!best) break;
+            paragraph.append(text.slice(position, best.index));
+            appendRegistrationName(paragraph, best.name, best.scope);
+            position = best.index + best.name.length;
+            found = true;
+          }
+          if (found) paragraph.append(text.slice(position));
+          return found;
+        }
+        const prose = /[。：:]|(?:しました|しています|です$|を追加|を更新|を登録|を修正|を統一|の画像|対象シリーズ|対象カード|チャンスコード対応|カード\d+枚|コーデ\d+種|\d+BP|^キャラクター|^楽曲)/.test(body) && !code;
+        // Explicit code rows can contain /character/rarity/BP after the name.
+        const suffix = body.match(/^(.+?)(（[^（）]+）|／.+)$/);
+        const name = suffix ? suffix[1] : body;
+        if (!prose && !/^\s*(?:[★☆\d]|ワンピ(?:ース)?$|トップス$|ボトムス$|シューズ$|アクセ$)/.test(name) &&
+            (!name.includes("／") || code)) {
+          // Aikatsu's older bundle entries list several distinct card names.
+          if (name.includes("／") && !code) {
+            for (const piece of body.split(/(／)/)) {
+              if (piece === "／") paragraph.append(piece);
+              else appendRegistrationName(paragraph, piece, registrationNameScope(piece, scope, mode));
+            }
+          } else if (body.includes("／") && !code && scope === "aikatsu") {
+            for (const piece of body.split(/(／)/)) {
+              if (piece === "／") paragraph.append(piece);
+              else appendRegistrationName(paragraph, piece, scope);
+            }
+          } else {
+            const resolved = registrationNameScope(name, scope, mode, code);
+            if (resolved) {
+              appendRegistrationName(paragraph, name, resolved);
+              if (suffix) paragraph.append(suffix[2]);
+            } else if (!appendKnownCompound(body)) paragraph.append(body);
+          }
+        } else if (!appendKnownCompound(body)) paragraph.append(body);
+        paragraph.append(trailing);
+      }
+
       function renderEntry(entry) {
         const details = document.createElement("details");
         details.className = "registration-entry";
@@ -284,12 +561,41 @@
         summary.append(meta, title, expand);
         const content = document.createElement("div");
         content.className = "registration-entry-content";
-        for (const text of Array.isArray(entry.details) ? entry.details : []) {
-          const paragraph = document.createElement("p");
-          paragraph.textContent = String(text);
-          content.append(paragraph);
+        const lead = String(entry.details?.[0] || "");
+        const mode = /カード(?:[・と、]|および|及び)コーデ/.test(titleText) ? "mixed"
+          : /コーデ|バース|プリマジ/.test(titleText + lead) ? "coordinate" : "card";
+        const renderBody = () => {
+          content.replaceChildren();
+          const context = {
+            title: titleText,
+            mode,
+            scope: mode === "mixed" && !/アイカツ/.test(titleText) ? "" : registrationScope(titleText, mode === "coordinate"),
+            parts: false,
+          };
+          const lines = Array.isArray(entry.details) ? entry.details : [];
+          for (const [index, text] of lines.entries()) {
+            const paragraph = document.createElement("p");
+            if (index === 0) paragraph.textContent = String(text);
+            else {
+              for (const line of String(text).split(/(\r\n|\n|\r)/)) {
+                if (/^[\r\n]+$/.test(line)) paragraph.append(line);
+                else renderRegistrationLine(paragraph, line, context);
+              }
+            }
+            content.append(paragraph);
+          }
+          if (!content.childNodes.length) content.textContent = "詳細はありません。";
+        };
+        renderBody();
+        if (Number(entry.display_number) > 223 && (mode === "mixed" ||
+            !registrationScope(titleText, mode === "coordinate"))) {
+          details.addEventListener("toggle", () => {
+            if (details.open && !details.dataset.nameLookup) {
+              details.dataset.nameLookup = "1";
+              loadRegistrationNames().then(() => renderBody()).catch(() => {});
+            }
+          });
         }
-        if (!content.childNodes.length) content.textContent = "詳細はありません。";
         details.append(summary, content);
         document.getElementById("registration-entries").append(details);
       }
