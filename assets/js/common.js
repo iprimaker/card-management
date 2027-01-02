@@ -4193,10 +4193,10 @@
               let query = "";
               let queryTimer;
 
-              function close(restoreFocus = false) {
+              function close(restoreFocus = false, immediate = false) {
                 if (!active) return;
                 const { button, menu } = active;
-                window.CARD_UI_MOTION?.depart(menu);
+                if (!immediate) window.CARD_UI_MOTION?.depart(menu);
                 active = null;
                 if (typeof menu.hidePopover === "function") {
                   try {
@@ -4209,6 +4209,14 @@
                 if (restoreFocus && button.isConnected) button.focus();
                 query = "";
                 clearTimeout(queryTimer);
+              }
+
+              function closeWithin(panel) {
+                if (active && panel.contains(active.select)) {
+                  const restore = active.menu.contains(document.activeElement) || active.button === document.activeElement;
+                  close(false, true);
+                  if (restore) panel.querySelector(":scope > summary")?.focus({preventScroll: true});
+                }
               }
 
               function sync(select) {
@@ -4272,7 +4280,8 @@
 
               function open(select) {
                 close();
-                if (select.disabled) return;
+                if (select.disabled ||
+                    select.closest('.catalog-search-layout > details:not([open]), .catalog-search-layout > details[data-catalog-motion="closing"]')) return;
                 const { button } = enhanced.get(select);
                 const options = Array.from(select.options);
                 if (!options.length) return;
@@ -4484,7 +4493,7 @@
                 if (root.matches?.("select")) enhance(root);
                 root.querySelectorAll("select").forEach(enhance);
               }
-              window.CARD_SELECTS = Object.freeze({ refresh });
+              window.CARD_SELECTS = Object.freeze({ refresh, closeWithin });
               refresh();
               new MutationObserver((records) => {
                 if (
@@ -4519,8 +4528,10 @@
                   active &&
                   !active.menu.contains(event.target) &&
                   !active.button.contains(event.target)
-                )
-                  close();
+                ) {
+                  const panel = event.target.closest?.('.catalog-search-layout > details > summary')?.parentElement;
+                  close(false, !!panel && panel.contains(active.select));
+                }
               });
               for (const type of ["wheel", "touchmove"])
                 document.addEventListener(

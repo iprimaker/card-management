@@ -398,25 +398,56 @@ for(const file of ["index.html","view/index.html"]){
 }
 {
   const listeners={}; let reduced=false, currentHeight=180, currentPadding="12px", currentOpacity="1", lastAnimation;
-  let panel;
-  const body={hidden:false,style:{overflow:""},getBoundingClientRect:()=>({height:currentHeight}),
+  let panel, dropdownCloses=[];
+  const body={hidden:false,style:{overflow:""},getBoundingClientRect:()=>({height:currentHeight,width:360}),
     animate(frames){return lastAnimation={frames,cancelled:false,cancel(){this.cancelled=true;currentHeight=180;currentPadding="12px";currentOpacity="1";}}}};
   panel={open:false,dataset:{},querySelector:()=>body,matches:()=>true,removeAttribute(){delete this.dataset.catalogMotion;}};
-  const summary={parentElement:panel};
+  const summary={parentElement:panel,getBoundingClientRect:()=>({width:116})};
   vm.runInNewContext(catalogMotion,{
+    window:{CARD_MULTI_FILTER:{closeWithin:p=>dropdownCloses.push(["multi",p])},CARD_SELECTS:{closeWithin:p=>dropdownCloses.push(["single",p])}},
     document:{addEventListener:(type,fn)=>{listeners[type]=fn;}},
     getComputedStyle:()=>({opacity:currentOpacity,marginTop:"8px",paddingTop:currentPadding,paddingBottom:currentPadding,borderTopWidth:"1px",borderBottomWidth:"1px"}),
     matchMedia:()=>({matches:reduced})
   });
   const click=()=>listeners.click({target:{closest:()=>summary},preventDefault(){},stopPropagation(){}});
   click();assert.equal(panel.open,true);assert.equal(lastAnimation.frames[0].height,"0px");assert.equal(lastAnimation.frames[1].height,"180px");
+  assert.match(lastAnimation.frames[0].clipPath,/244px/);
+  assert.equal(lastAnimation.frames[1].clipPath,"inset(0px 0px 0px 0px round 14px)");
+  assert.equal(dropdownCloses.length,0);
   const opening=lastAnimation;currentHeight=70;currentPadding="5px";currentOpacity=".5";click();assert.equal(opening.cancelled,true);assert.equal(lastAnimation.frames[0].height,"70px");assert.equal(lastAnimation.frames[1].height,"0px");assert.equal(panel.dataset.catalogMotion,"closing");
+  assert.deepEqual(dropdownCloses.map(x=>x[0]),["multi","single"]);
+  assert.match(lastAnimation.frames[1].clipPath,/244px/);
   currentHeight=40;click();assert.equal(lastAnimation.frames[0].height,"40px");lastAnimation.onfinish();assert.equal(panel.open,true);assert.equal(body.style.overflow,"");
   click();lastAnimation.onfinish();assert.equal(panel.open,false);assert.equal(panel.dataset.catalogMotion,undefined);
-  click();const interrupted=lastAnimation;panel.open=false;listeners.toggle({target:panel});assert.equal(interrupted.cancelled,true);assert.equal(body.style.overflow,"");
-  reduced=true;click();assert.equal(panel.open,true);click();assert.equal(panel.open,false);
+  click();const interrupted=lastAnimation;panel.open=false;const beforeToggle=dropdownCloses.length;listeners.toggle({target:panel});assert.equal(interrupted.cancelled,true);assert.equal(body.style.overflow,"");
+  assert.equal(dropdownCloses.length,beforeToggle+2);
+  reduced=true;click();assert.equal(panel.open,true);const beforeReduced=dropdownCloses.length;click();assert.equal(panel.open,false);assert.equal(dropdownCloses.length,beforeReduced+2);
 }
-console.log("PASS: catalog clear controls, numeric count, preset placement and disclosure motion controller");
+console.log("PASS: catalog clear controls, numeric count, preset placement, anchored disclosure motion, and coordinated dropdown close");
+{
+  // Actual menu teardown: close only the menu belonging to the collapsed catalog.
+  for (const [source, start, end, multi] of [
+    [catalogList,"      function closeMenu(restoreFocus = false, immediate = false)","      function positionMenu()",true],
+    [common,"              function close(restoreFocus = false, immediate = false)","              function sync(select)",false],
+  ]) {
+    const a=source.indexOf(start), b=source.indexOf(end,a);
+    assert.ok(a>=0&&b>a);
+    let departed=0, removed=0, hidden=0, focused=0, expanded="true";
+    const select={value:"selected"};
+    const menu={hasAttribute:()=>true,hidePopover:()=>hidden++,remove:()=>removed++,contains:()=>true};
+    const button={isConnected:true,setAttribute:(name,value)=>{if(name==="aria-expanded")expanded=value;},removeAttribute(){}};
+    const active=multi?{select,button,list:menu,wrapper:{removeAttribute(){}}}:{select,button,menu};
+    const api=new Function("initial","window","document","clearTimeout",
+      "let active=initial,query='',queryTimer;"+source.slice(a,b)+";return {closeWithin,active:()=>active};"
+    )(active,{CARD_UI_MOTION:{depart:()=>departed++}},{activeElement:{}},()=>{});
+    api.closeWithin({contains:()=>false});
+    assert.equal(api.active(),active);
+    api.closeWithin({contains:x=>x===select,querySelector:()=>({focus:()=>focused++})});
+    assert.equal(api.active(),null);assert.equal(expanded,"false");assert.equal(hidden,1);
+    assert.equal(removed,1);assert.equal(departed,0);assert.equal(focused,1);assert.equal(select.value,"selected");
+  }
+}
+console.log("PASS: single/multiple dropdown closure without ghost or selection mutation");
 
 // Menu-only visual treatment: preserve the clickable scrim without any dimming,
 // and keep the distinct dialog backdrop unchanged.

@@ -286,6 +286,7 @@
         setOptions,
         enhance,
         edition,
+        closeWithin,
       });
 
       const selector = [
@@ -307,10 +308,10 @@
       let active = null;
       let serial = 0;
 
-      function closeMenu(restoreFocus = false) {
+      function closeMenu(restoreFocus = false, immediate = false) {
         if (!active) return;
         const previous = active;
-        window.CARD_UI_MOTION?.depart(previous.list);
+        if (!immediate) window.CARD_UI_MOTION?.depart(previous.list);
         active = null;
         if (previous.list.hasAttribute("popover")) {
           try {
@@ -324,10 +325,19 @@
           previous.button.focus({ preventScroll: true });
       }
 
+      function closeWithin(panel) {
+        if (active && panel.contains(active.select)) {
+          const restore = active.list.contains(document.activeElement) || active.button === document.activeElement;
+          closeMenu(false, true);
+          if (restore) panel.querySelector(":scope > summary")?.focus({preventScroll: true});
+        }
+      }
+
       function positionMenu() {
         if (!active) return;
         const { button, list, select } = active;
-        if (!button.isConnected || select.disabled) {
+        if (!button.isConnected || select.disabled ||
+            select.closest('.catalog-search-layout > details:not([open]), .catalog-search-layout > details[data-catalog-motion="closing"]')) {
           closeMenu();
           return;
         }
@@ -354,7 +364,8 @@
 
       function openMenu(state) {
         closeMenu();
-        if (state.select.disabled || !state.select.options.length) return;
+        if (state.select.disabled || !state.select.options.length ||
+            state.select.closest('.catalog-search-layout > details:not([open]), .catalog-search-layout > details[data-catalog-motion="closing"]')) return;
         state.sync();
         const { select, button, list, wrapper } = state;
         const theme = getComputedStyle(button);
@@ -701,11 +712,25 @@
   const selector = '.catalog-search-layout > details';
   const running = new WeakMap();
   const properties = ['height', 'opacity', 'marginTop', 'paddingTop', 'paddingBottom', 'borderTopWidth', 'borderBottomWidth'];
+  const fullClip = 'inset(0px 0px 0px 0px round 14px)';
   const snapshot = body => {
     const style = getComputedStyle(body);
-    return Object.fromEntries(properties.map(key => [key, key === 'height' ? body.getBoundingClientRect().height + 'px' : style[key]]));
+    return {
+      ...Object.fromEntries(properties.map(key => [key, key === 'height' ? body.getBoundingClientRect().height + 'px' : style[key]])),
+      clipPath: style.clipPath && style.clipPath !== 'none' ? style.clipPath : fullClip,
+    };
   };
-  const zero = Object.fromEntries(properties.map(key => [key, key === 'opacity' ? '0' : '0px']));
+  const zero = Object.fromEntries(properties.map(key => [key, key === 'opacity' ? '.65' : '0px']));
+  const collapsed = (body, summary) => {
+    const width = body.getBoundingClientRect().width || 0;
+    const buttonWidth = summary.getBoundingClientRect?.().width || width;
+    return {...zero, clipPath: 'inset(0px 0px 0px ' + Math.max(0, width - buttonWidth) + 'px round 14px)'};
+  };
+  function closeDropdowns(panel) {
+    // Menus live in document.body / the top layer, outside the animated panel.
+    window.CARD_MULTI_FILTER?.closeWithin?.(panel);
+    window.CARD_SELECTS?.closeWithin?.(panel);
+  }
   function cancel(panel, state) {
     if (!state) return;
     state.animation?.cancel();
@@ -729,7 +754,8 @@
     event.stopPropagation();
     const old = running.get(panel);
     const expanded = !(old?.expanded ?? panel.open);
-    const from = panel.open ? snapshot(body) : zero;
+    const from = panel.open ? snapshot(body) : null;
+    if (!expanded) closeDropdowns(panel);
     cancel(panel, old);
     body.hidden = false;
     if (expanded) panel.open = true;
@@ -737,15 +763,16 @@
       panel.open = expanded;
       return;
     }
-    const to = expanded ? snapshot(body) : zero;
+    const folded = collapsed(body, summary);
+    const to = expanded ? snapshot(body) : folded;
     const state = { expanded, body, overflow: body.style.overflow, animation: null };
     running.set(panel, state);
     panel.dataset.catalogMotion = expanded ? 'opening' : 'closing';
     body.style.overflow = 'hidden';
     try {
-      state.animation = body.animate([from, to], {
-        duration: expanded ? 280 : 240,
-        easing: 'cubic-bezier(.22,.72,.25,1)',
+      state.animation = body.animate([from || folded, to], {
+        duration: expanded ? 300 : 260,
+        easing: expanded ? 'cubic-bezier(.19,.72,.22,1)' : 'cubic-bezier(.4,0,.23,1)',
         fill: 'both',
       });
       state.animation.onfinish = () => finish(panel, state);
@@ -756,6 +783,9 @@
   // A series switch can close the native details programmatically.
   document.addEventListener('toggle', event => {
     const panel = event.target;
-    if (panel.matches?.(selector) && !panel.open) cancel(panel, running.get(panel));
+    if (panel.matches?.(selector) && !panel.open) {
+      closeDropdowns(panel);
+      cancel(panel, running.get(panel));
+    }
   }, true);
 })();
