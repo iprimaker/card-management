@@ -9,7 +9,7 @@ for (const search of ["", "?captcha-preview=0", "?captcha-preview=1", "?db=A&cap
   const w = {location: {search}};
   vm.runInNewContext(config, {window: w, URLSearchParams});
   assert.equal(w.CARD_CAPTCHA_CONFIG.main.enabled, true);
-  assert.equal(w.CARD_CAPTCHA_CONFIG.A.enabled, new URLSearchParams(search).get("captcha-preview") === "1");
+  assert.equal(w.CARD_CAPTCHA_CONFIG.A.enabled, true);
   assert.equal(w.CARD_CAPTCHA_CONFIG.admin.enabled, false);
 }
 const nodes = [];
