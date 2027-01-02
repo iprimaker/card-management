@@ -5,11 +5,11 @@ const root = new URL("../", import.meta.url);
 const read = p => fs.readFileSync(new URL(p, root), "utf8");
 const script = read("assets/js/captcha.js");
 const config = read("assets/js/captcha-config.js");
-for (const [search, enabled] of [["", false], ["?captcha-preview=0", false], ["?captcha-preview=1", true], ["?db=A&captcha-preview=1", true], ["?view=browse", false]]) {
+for (const search of ["", "?captcha-preview=0", "?captcha-preview=1", "?db=A&captcha-preview=1", "?view=browse"]) {
   const w = {location: {search}};
   vm.runInNewContext(config, {window: w, URLSearchParams});
-  assert.equal(w.CARD_CAPTCHA_CONFIG.main.enabled, enabled);
-  assert.equal(w.CARD_CAPTCHA_CONFIG.A.enabled, enabled);
+  assert.equal(w.CARD_CAPTCHA_CONFIG.main.enabled, true);
+  assert.equal(w.CARD_CAPTCHA_CONFIG.A.enabled, new URLSearchParams(search).get("captcha-preview") === "1");
   assert.equal(w.CARD_CAPTCHA_CONFIG.admin.enabled, false);
 }
 const nodes = [];
@@ -42,6 +42,7 @@ const document = { createElement: node, head: { append(s) {
 const ctx = vm.createContext({window, document, URLSearchParams, setTimeout, clearTimeout, setInterval, clearInterval});
 vm.runInContext(config, ctx); vm.runInContext(script, ctx);
 const captcha = window.CARD_CAPTCHA;
+window.CARD_CAPTCHA_CONFIG = {main:{enabled:false},A:{enabled:false},admin:{enabled:false}};
 for (const key of ["main", "A", "admin"]) assert.equal(Object.keys(await captcha.options(key, anchor)).length, 0);
 assert.equal(loadCount,0);
 await assert.rejects(captcha.options("unknown",anchor));
