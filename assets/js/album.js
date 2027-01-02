@@ -860,6 +860,15 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
     const callbackQuery = new URLSearchParams(location.search),
       callbackHash = new URLSearchParams(location.hash.slice(1));
     const callbackType = callbackHash.get("type") || callbackQuery.get("type");
+    // Registration links are independent of auth callback parameters.
+    const registrationTypes = new Set(["aikatsu", "onegai", "himitsu",
+      "verse-onegai", "verse-himitsu", "verse-primagi", "all-cardlist",
+      "all-stars", "all-friends", "all-onparade", "all-planet", "all-academy"]);
+    function readRegistrationTarget(params) {
+      const type = params.get("registrationType"), query = (params.get("registrationQuery") || "").trim();
+      return registrationTypes.has(type) && query && query.length <= 500 ? {type, query} : null;
+    }
+    let registrationTarget = readRegistrationTarget(callbackQuery);
     const callbackError =
       callbackHash.get("error_description") ||
       callbackQuery.get("error_description") ||
@@ -2264,7 +2273,14 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         return;
       }
       screen("collection", options);
-      restoreCardFilters();
+      if (typeof options.query === "string" && options.query.trim()) {
+        // A registration link starts from an unrestricted list, not a saved edition/preset.
+        $("query").value = options.query.trim();
+      } else restoreCardFilters();
+      if (typeof options.query === "string" && options.query.trim()) {
+        cardFilterKey = sessionFilterPrefix + session.user.id + ":card:" + game +
+          (game === "aipri" ? ":" + aipriFamily : "");
+      }
       resetReveal($("filter-panel").querySelector(".filter-content"), false);
       $("filter-panel").open = false;
       resetReveal($("series-progress"), true);
@@ -3697,6 +3713,53 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       });
       return Promise.race([read.promise, deadline]).finally(() => clearTimeout(timer));
     }
+    async function openRegistrationTarget() {
+      const target = registrationTarget;
+      if (!target || !normalStartup || maintenanceActive || callbackPending || authResultShowing || recovering) return false;
+      if (!session) {
+        // Called only after the normal startup read definitively resolved no session.
+        registrationTarget = null;
+        const url = new URL(siteBase);
+        url.searchParams.set("view", "browse");
+        url.searchParams.set("type", target.type);
+        url.searchParams.set("q", target.query);
+        location.replace(url.href);
+        return true;
+      }
+      const user = session.user.id;
+      const consume = () => {
+        if (registrationTarget !== target) return;
+        registrationTarget = null;
+        const url = new URL(location.href);
+        url.searchParams.delete("registrationType");
+        url.searchParams.delete("registrationQuery");
+        history.replaceState(history.state, "", url.pathname + url.search + url.hash);
+        clearReloadView();
+      };
+      const stillOpening = () => registrationTarget === target && session?.user.id === user &&
+        !maintenanceActive && !$("selection").hidden;
+      if ($("selection").hidden) {
+        consume(); // The visitor has already navigated manually.
+      } else {
+        if (target.type.startsWith("verse-")) {
+          const verse = await requireShareVerse();
+          if (!stillOpening()) { consume(); return true; }
+          const family = target.type.slice(6);
+          game = family === "primagi" ? "primagi" : "aipri";
+          if (family !== "primagi") aipriFamily = family === "himitsu" ? "ひみつ" : "おねがい";
+          await verse.open(family, {query: target.query, latest: false});
+        } else if (target.type.startsWith("all-")) {
+          await loadModule("aikatsu-all.js");
+          if (!stillOpening()) { consume(); return true; }
+          await window.CARD_ALL.openSystem(target.type.slice(4), {query: target.query});
+        } else {
+          if (target.type !== "aikatsu") aipriFamily = target.type === "himitsu" ? "ひみつ" : "おねがい";
+          chooseGame(target.type === "aikatsu" ? "aikatsu" : "aipri", {query: target.query});
+        }
+        consume();
+      }
+      return true;
+    }
     function runNormalStartup(force = false) {
       if (!normalStartup || startupReady) return Promise.resolve(true);
       if (startupFlight) return startupFlight;
@@ -3747,11 +3810,13 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         const applied = authChanged("INITIAL_SESSION", next);
         await applied;
         if (db !== client || maintenanceActive) return true;
+        if (!session && registrationTarget && await openRegistrationTarget()) return true;
         // Card catalog and restoring the previous view are not prerequisites
         // of authentication. A failure here cannot turn login into startup failure.
         void Promise.resolve().then(async () => {
           await catalogStartup;
           if (!session || db !== client || maintenanceActive) return;
+          if (registrationTarget && await openRegistrationTarget()) return;
           if (startupProbabilityRoute) {
             chooseGame(startupProbabilityRoute === "aikatsu" ? "aikatsu" : "aipri");
             if (startupProbabilityRoute !== "aikatsu")
@@ -4071,6 +4136,10 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
       albumIdentity = result.album_id;
       renderOwnerAlbumId();
       renderAlbumOwnerSummary();
+      if (registrationTarget && normalStartup && !maintenanceActive) {
+        try { await fetchCatalog(); await openRegistrationTarget(); }
+        catch (error) { toast(error, "error"); }
+      }
     }
     $("auth-form").onsubmit = async (event) => {
       event.preventDefault();

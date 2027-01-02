@@ -385,7 +385,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         page = 1;
         byId("all-query").value = "";
       }
-      async function openSystem(id) {
+      async function openSystem(id, options = {}) {
         if (!uid() || host.maintenance()) return;
         const request = ++viewGeneration,
           user = uid();
@@ -397,6 +397,12 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         selected = null;
         if (dialog.open) dialog.close();
         resetFilters();
+        if (typeof options.query === "string" && options.query.trim()) {
+          query = options.query.trim();
+          playQrFilter = false;
+          qrFilter = "all";
+          byId("all-query").value = query;
+        }
         host.open("all-collection");
         byId("all-title").textContent = systems.find((s) => s[0] === id)?.[1] || "歴代カード";
         byId("all-cards").replaceChildren();
@@ -453,7 +459,7 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
           if (request === viewGeneration && user === uid()) {
             byId("all-progress-count").textContent = "取得率を確認できませんでした";
             status(window.CARD_ERROR.message(e), true);
-            byId("all-status").append(retryButton(id));
+            byId("all-status").append(retryButton(id, options));
           }
         }
       }
@@ -461,12 +467,12 @@ window.CARD_ADVANCED_SETTINGS ||= Object.freeze({
         byId("all-status").textContent = text;
         byId("all-status").classList.toggle("is-error", error);
       }
-      function retryButton(id) {
+      function retryButton(id, options = {}) {
         const b = document.createElement("button");
         b.type = "button";
         b.className = "text-button";
         b.textContent = "再読み込み";
-        b.onclick = () => openSystem(id);
+        b.onclick = () => openSystem(id, options);
         return b;
       }
       const preferred = [
