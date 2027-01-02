@@ -300,9 +300,12 @@
           return;
         }
         const url = new URL(rootURL);
-        url.searchParams.set("view", "browse");
-        url.searchParams.set("type", scope);
-        url.searchParams.set("q", keyword.trim());
+        // The album startup gate resolves the current authenticated shard.
+        // Guests continue to the public list with the same keyword.
+        url.searchParams.set("registrationType", scope);
+        url.searchParams.set("registrationQuery", keyword.trim());
+        if (window.CARD_DB?.key)
+          url.searchParams.set("db", window.CARD_DB.key);
         const link = document.createElement("a");
         link.href = url.href;
         link.textContent = name;
@@ -513,8 +516,8 @@
       function addRegistrationSearchHint(content) {
         const links = [...content.querySelectorAll("a")];
         if (!links.length) return;
-        const coordinate = links.some(link => new URL(link.href).searchParams.get("type")?.startsWith("verse-"));
-        const card = links.some(link => !new URL(link.href).searchParams.get("type")?.startsWith("verse-"));
+        const coordinate = links.some(link => new URL(link.href).searchParams.get("registrationType")?.startsWith("verse-"));
+        const card = links.some(link => !new URL(link.href).searchParams.get("registrationType")?.startsWith("verse-"));
         const codeOnly = links.every(link => /^[A-Z0-9_‐‑–—―-]+$/i.test(link.textContent.trim()));
         const label = coordinate && card ? "カード・コーデ名"
           : coordinate ? (codeOnly ? "コーデコード" : "コーデ名")
