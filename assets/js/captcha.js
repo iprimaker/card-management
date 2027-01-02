@@ -46,10 +46,7 @@
       wrapper.className = "card-captcha";
       const container = document.createElement("div");
       container.setAttribute("aria-label", "セキュリティ確認");
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = "確認を中止";
-      wrapper.append(container, button);
+      wrapper.append(container);
       anchor.before(wrapper);
       return { captchaToken: await new Promise((resolve, reject) => {
         let settled = false;
@@ -61,7 +58,6 @@
           else reject(failure());
         };
         cancel = () => finish(null);
-        button.addEventListener("click", cancel);
         timer = setTimeout(cancel, 120000);
         visibility = setInterval(() => {
           if (!anchor.isConnected || anchor.closest("[hidden]")) cancel();

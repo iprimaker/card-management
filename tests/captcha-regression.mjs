@@ -14,7 +14,8 @@ for (const [search, enabled] of [["", false], ["?captcha-preview=0", false], ["?
 }
 const nodes = [];
 let renders = [], removed = [], loadCount = 0, mode = "success";
-const node = () => ({
+const node = (tag = "anchor") => ({
+  tag,
   isConnected: true,
   closest() { return this.hidden ? this : null; },
   append(...children) { this.children = children; },
@@ -51,9 +52,14 @@ assert.equal((await captcha.options("A",anchor)).captchaToken,"mock-2");
 assert.equal(renders[0].sitekey,"mock-public-key"); assert.equal(renders[1].sitekey,"other-public-key");
 assert.equal(renders[0].appearance,"interaction-only"); assert.equal(loadCount,1);
 assert.deepEqual(removed,[1,2]); assert.ok(nodes.every(n=>n.removed));
+assert.ok(nodes.every(n=>n.children.length === 1 && n.children[0].tag === "div"), "CAPTCHA only, no cancel button");
 mode="error"; await assert.rejects(captcha.options("main",anchor)); assert.equal(removed.length,3);
 mode="pending"; const pending=captcha.options("main",anchor); await Promise.resolve();
 await assert.rejects(captcha.options("A",anchor)); renders.at(-1)["expired-callback"](); await assert.rejects(pending);
 assert.equal(removed.length,4); assert.ok(nodes.every(n=>n.removed));
+const timedOut=captcha.options("main",anchor); await Promise.resolve(); renders.at(-1)["timeout-callback"](); await assert.rejects(timedOut);
+assert.equal(removed.length,5);
+mode="success"; assert.ok((await captcha.options("main",anchor)).captchaToken);
+assert.ok(nodes.every(n=>n.removed && n.children.length===1));
 assert.ok(captcha.errorMessage({code:"captcha_failed"})); assert.equal(captcha.errorMessage({code:"invalid_credentials"}),null);
 console.log("PASS: disabled, missing config/key, per-database token, fresh token, one script, cleanup, failure, expiry, concurrent submission, error mapping");
