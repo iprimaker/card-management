@@ -192,6 +192,14 @@ html body .catalog-search-layout > :is(#filter-panel,#all-filter-panel,#verse-fi
   border-radius: 14px;
   background: #fff;
 }
+/* Keep the expanding surface anchored below the right-hand filter trigger.
+   Only the temporary closing surface is non-interactive. */
+html body .catalog-search-layout > details > :is(.filter-content,.verse-disclosure) {
+  transform-origin: top right;
+}
+html body .catalog-search-layout > details[data-catalog-motion="closing"] > :is(.filter-content,.verse-disclosure) {
+  pointer-events: none;
+}
 html body .catalog-search-layout :is(.filter-content,.verse-disclosure) > :is(.filter-grid,.verse-filter-grid) {
   margin-top: 0;
 }
